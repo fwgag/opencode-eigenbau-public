@@ -1,0 +1,146 @@
+diff --git a/packages/desktop/apps/desktop/src/shell/navigation/model.rs b/packages/desktop/apps/desktop/src/shell/navigation/model.rs
+--- a/packages/desktop/apps/desktop/src/shell/navigation/model.rs
++++ b/packages/desktop/apps/desktop/src/shell/navigation/model.rs
+@@ -364,6 +364,8 @@
+     pub parent_key: String,
+     pub parent_uid: String,
+     pub count: usize,
++    /// Personal patch: how many of them are working now.
++    pub active: usize,
+     pub depth: usize,
+     pub expanded: bool,
+ }
+diff --git a/packages/desktop/apps/desktop/src/shell/navigation/row.rs b/packages/desktop/apps/desktop/src/shell/navigation/row.rs
+--- a/packages/desktop/apps/desktop/src/shell/navigation/row.rs
++++ b/packages/desktop/apps/desktop/src/shell/navigation/row.rs
+@@ -80,19 +80,23 @@
+ 
+ fn logo_stack(p: &Pal, ids: &[String]) -> Option<El> {
+     if ids.is_empty() { return None; }
+-    let width = 16.0 + 9.0 * (ids.len() - 1) as f32;
++    // The current model's mark stands free. Earlier ones show their left half beside it,
++    // pale and fading toward it, with no fill behind any mark.
++    const STEP: f32 = 10.0;
++    const CUT: f32 = 8.0;
++    let width = 16.0 + STEP * (ids.len() - 1) as f32;
+     let mut stack = el().key("own-provider").size(width, 16.0);
+     for (i, id) in ids.iter().enumerate().rev() {
+-        let x = width - 16.0 - i as f32 * 9.0;
++        let x = width - 16.0 - i as f32 * STEP;
+         let mut mark = el().key(format!("own-logo-{i}")).absolute(x, 0.0).size(16.0, 16.0);
+-        if i + 1 < ids.len() {
+-            mark = mark.child(el().absolute(-2.0, -2.0).size(20.0, 20.0).radius(10.0).fill(p.bg_base));
++        if i == 0 {
++            mark = mark.child(own_logo(p, id));
++        } else {
++            // A steady pale half plus one that fades out: about 0.57 at the left edge, 0.27 at the cut.
++            mark = mark
++                .child(el().absolute(0.0, 0.0).size(CUT, 16.0).clip_x().child(own_logo(p, id).opacity(0.27)))
++                .child(el().absolute(0.0, 0.0).size(CUT, 16.0).clip_fade_x_linear(0.0, CUT).child(own_logo(p, id).opacity(0.41)));
+         }
+-        mark = mark.child(own_logo(p, id).opacity([0.75, 0.46, 0.29][i]));
+-        if i > 0 {
+-            mark = mark.child(el().absolute(0.0, 0.0).size(16.0, 16.0).radius(8.0)
+-                .linear_gradient(std::f32::consts::FRAC_PI_2, [(0.0, p.bg_base.alpha(0.63)), (0.55, p.bg_base.alpha(0.0))]));
+-        }
+         stack = stack.child(mark);
+     }
+     Some(stack)
+@@ -287,14 +291,17 @@
+             (p.theme, p.generation, p.dark, p.forced, p.readable, opencode_ui::readability::stamp()),
+             opencode_i18n::locale().id(),
+             session_view::scroller::device_scale().to_bits(),
+-            (nesting as u8, more.parent_key.as_str(), more.parent_uid.as_str(), more.count, more.depth, more.expanded, next_depth),
++            (nesting as u8, more.parent_key.as_str(), more.parent_uid.as_str(), more.count, more.active, more.depth, more.expanded, next_depth),
+         )
+             .hash(&mut h);
+         h.finish()
+     };
+     rune::memo(wrap_key.as_str(), ver, || {
+         let start = row_start(nesting, more.depth);
+-        let label = if more.expanded { t!("ui.common.showLess").to_owned() } else { t!("navigation.subagents.viewAll", count = more.count) };
++        let mut label = if more.count == 1 { "1 Unteragent".to_owned() } else { format!("{} Unteragenten", more.count) };
++        if more.active > 0 {
++            label.push_str(&format!(" · {} aktiv", more.active));
++        }
+         let btn_key = more.element_key();
+         let parent_key = more.parent_key.clone();
+         let view = if more.expanded { SubagentView::All } else { SubagentView::Preview };
+@@ -306,6 +313,10 @@
+                         tx.instant();
+                         super::subagents::set(s, &parent_key, view.step(SubagentAction::ToggleLimit));
+                     })
++                    .gap(4.0)
++                    .child(el().size(16.0, 16.0).center().child(icon(&ic::CHEVRON_DOWN, 12.0).color(p.icon_muted)
++                        .icon_rotation(if more.expanded { 0.0 } else { -std::f32::consts::FRAC_PI_2 })
++                        .mirror_in_rtl()))
+                     .child(text(label).font(UI_MED).color(p.faint).truncate()),
+             )
+     })
+@@ -546,11 +557,7 @@
+                     .child(text(word.to_owned()).font(SUB_META).color(ink));
+                 if sr.depth > 0 {
+                     return row().key("own-child").grow(1.0).shrink().min_w(0.0).gap(4.0).center_y()
+-                        .child(if fork {
+-                            head_tag(p, "own-branch", "Fork", p.muted).help("Fork")
+-                        } else {
+-                            head_tag(p, "own-sub", "Sub", p.muted).help("Subsession")
+-                        })
++                        .children(fork.then(|| head_tag(p, "own-branch", "Fork", p.muted).help("Fork")))
+                         .children(sr.subagents.map(|v| family_toggle(p, sr, v)))
+                         .child(make_title()).children(trailing_mark).child(state);
+                 }
+diff --git a/packages/desktop/apps/desktop/src/shell/navigation/view_model.rs b/packages/desktop/apps/desktop/src/shell/navigation/view_model.rs
+--- a/packages/desktop/apps/desktop/src/shell/navigation/view_model.rs
++++ b/packages/desktop/apps/desktop/src/shell/navigation/view_model.rs
+@@ -94,6 +94,34 @@
+         let mut all = kids.clone();
+         all.sort_unstable_by(self.cmp_recent);
+         let expanded = view == SubagentView::All;
++        // Personal patch: forks stay listed, delegated subagents share one row that unfolds them.
++        // Ones that need you or are selected show even while it is folded.
++        if self.limit_preview {
++            let (forks, subs): (Vec<usize>, Vec<usize>) = all.iter().copied().partition(|&c| self.input.sessions[c].parent_id.is_none());
++            out[pos].subagents = Some(view);
++            for child in forks {
++                self.push_node(child, depth + 1, false, out);
++            }
++            if !subs.is_empty() {
++                let active = subs.iter().filter(|&&c| self.input.sessions[c].status == Status::Working).count();
++                if let Some(last) = out.last_mut() {
++                    last.more.push(SubagentMore {
++                        parent_key: parent.key.to_string(),
++                        parent_uid: parent.uid.to_string(),
++                        count: subs.len(),
++                        active,
++                        depth: depth + 1,
++                        expanded,
++                    });
++                }
++                for child in subs {
++                    if expanded || self.must_show[child] {
++                        self.push_node(child, depth + 1, false, out);
++                    }
++                }
++            }
++            return;
++        }
+         let preview = if self.limit_preview {
+             cap_children(&all, |c| self.must_show[c] || self.input.sessions[c].parent_id.is_none())
+         } else {
+@@ -109,6 +137,7 @@
+                 parent_key: parent.key.to_string(),
+                 parent_uid: parent.uid.to_string(),
+                 count: all.len(),
++                active: 0,
+                 depth: depth + 1,
+                 expanded,
+             });
+@@ -524,6 +553,7 @@
+                     for m in &sr.more {
+                         m.expanded.hash(&mut h);
+                         m.count.hash(&mut h);
++                        m.active.hash(&mut h);
+                         m.depth.hash(&mut h);
+                     }
+                 }
