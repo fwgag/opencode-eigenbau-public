@@ -93,13 +93,36 @@ diff --git a/packages/desktop/apps/desktop/src/shell/navigation/row.rs b/package
 diff --git a/packages/desktop/apps/desktop/src/shell/navigation/view_model.rs b/packages/desktop/apps/desktop/src/shell/navigation/view_model.rs
 --- a/packages/desktop/apps/desktop/src/shell/navigation/view_model.rs
 +++ b/packages/desktop/apps/desktop/src/shell/navigation/view_model.rs
-@@ -94,6 +94,34 @@
+@@ -74,10 +74,9 @@
+             }
+             return;
+         };
+-        let view = match saved.copied().unwrap_or_default() {
+-            SubagentView::Preview if !self.limit_preview => SubagentView::All,
+-            view => view,
+-        };
++        // Personal patch: the group row folds subagents whatever the preview setting says.
++        let _ = self.limit_preview;
++        let view = saved.copied().unwrap_or_default();
+         // A folded branch only lists paths to the selection and requests needing input.
+         // Sort only those paths, even for a parent with hundreds of children.
+         if under_fold || view.folded() {
+@@ -94,25 +93,33 @@
          let mut all = kids.clone();
          all.sort_unstable_by(self.cmp_recent);
          let expanded = view == SubagentView::All;
+-        let preview = if self.limit_preview {
+-            cap_children(&all, |c| self.must_show[c] || self.input.sessions[c].parent_id.is_none())
+-        } else {
+-            Vec::new()
+-        };
+-        let kept = if expanded { &all } else { &preview };
+-        out[pos].subagents = Some(view);
+-        for &child in kept {
+-            self.push_node(child, depth + 1, false, out);
 +        // Personal patch: forks stay listed, delegated subagents share one row that unfolds them.
 +        // Ones that need you or are selected show even while it is folded.
-+        if self.limit_preview {
++        {
 +            let (forks, subs): (Vec<usize>, Vec<usize>) = all.iter().copied().partition(|&c| self.input.sessions[c].parent_id.is_none());
 +            out[pos].subagents = Some(view);
 +            for child in forks {
@@ -123,20 +146,20 @@ diff --git a/packages/desktop/apps/desktop/src/shell/navigation/view_model.rs b/
 +                    }
 +                }
 +            }
-+            return;
-+        }
-         let preview = if self.limit_preview {
-             cap_children(&all, |c| self.must_show[c] || self.input.sessions[c].parent_id.is_none())
-         } else {
-@@ -109,6 +137,7 @@
-                 parent_key: parent.key.to_string(),
-                 parent_uid: parent.uid.to_string(),
-                 count: all.len(),
-+                active: 0,
-                 depth: depth + 1,
-                 expanded,
-             });
-@@ -524,6 +553,7 @@
+         }
+-        if !preview.is_empty() && preview.len() < all.len() && let Some(last) = out.last_mut() {
+-            last.more.push(SubagentMore {
+-                parent_key: parent.key.to_string(),
+-                parent_uid: parent.uid.to_string(),
+-                count: all.len(),
+-                depth: depth + 1,
+-                expanded,
+-            });
+-        }
+     }
+ 
+     fn flatten_roots(&self, roots: Vec<usize>) -> Vec<SessionEntry> {
+@@ -524,6 +531,7 @@
                      for m in &sr.more {
                          m.expanded.hash(&mut h);
                          m.count.hash(&mut h);
@@ -144,3 +167,11 @@ diff --git a/packages/desktop/apps/desktop/src/shell/navigation/view_model.rs b/
                          m.depth.hash(&mut h);
                      }
                  }
+@@ -609,6 +617,7 @@
+ 
+ /// The newest `SUBAGENT_LIMIT` children, plus any that must show, preserving order
+ /// (`capChildren`, `packages/app/src/shell/navigation/view.ts`, `opencode#68891`).
++#[allow(dead_code)]
+ fn cap_children(children: &[usize], must: impl Fn(usize) -> bool) -> Vec<usize> {
+     if children.len() <= SUBAGENT_LIMIT {
+         return children.to_vec();
