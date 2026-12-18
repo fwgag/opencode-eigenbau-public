@@ -1,0 +1,242 @@
+diff --git a/packages/desktop/apps/desktop/src/shell/navigation/list.rs b/packages/desktop/apps/desktop/src/shell/navigation/list.rs
+index 64315dd..2bd7618 100644
+--- a/packages/desktop/apps/desktop/src/shell/navigation/list.rs
++++ b/packages/desktop/apps/desktop/src/shell/navigation/list.rs
+@@ -313,7 +313,8 @@ pub fn view(s: &App, p: &Pal) -> El {
+         let detailed = layout.is_some();
+         let servers_multi = input.servers.len() > 1;
+         let (show_project, show_server) = (settings.show_project, settings.show_server);
+-        let compact_subtitles = !detailed && (show_project || (show_server && servers_multi));
++        // Personal patch: compact rows carry a head line (`row::has_compact_subtitle`).
++        let compact_subtitles = !detailed;
+         let estimate = if detailed { DETAILED_EST } else { COMPACT_EST };
+         let (keys_view, keys_lines) = (Rc::clone(&list_view), Rc::clone(lines));
+         let (built_input, built_view, built_lines) = (Rc::clone(&input), Rc::clone(&list_view), Rc::clone(lines));
+diff --git a/packages/desktop/apps/desktop/src/shell/navigation/row.rs b/packages/desktop/apps/desktop/src/shell/navigation/row.rs
+index 339bed8..6bb9005 100644
+--- a/packages/desktop/apps/desktop/src/shell/navigation/row.rs
++++ b/packages/desktop/apps/desktop/src/shell/navigation/row.rs
+@@ -50,6 +50,10 @@ pub(super) fn has_compact_subtitle(
+     under_server: bool,
+ ) -> bool {
+     let Row::Session(sr) = row else { return false };
++    // Personal patch: a top-level row has a head line above its title.
++    if sr.depth == 0 {
++        return true;
++    }
+     let (project, server) = compact_subtitle_parts(
+         show_project,
+         show_server,
+@@ -61,6 +65,23 @@ pub(super) fn has_compact_subtitle(
+     project || server
+ }
+ 
++/// Personal patch: a folder's two letters, its words' initials or one word's start.
++fn folder_initials(name: &str) -> String {
++    let words: Vec<&str> = name.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).collect();
++    let picked: String = match words.as_slice() {
++        [] => String::new(),
++        [one] => one.chars().take(2).collect(),
++        [a, b, ..] => a.chars().take(1).chain(b.chars().take(1)).collect(),
++    };
++    picked.to_uppercase()
++}
++
++/// Personal patch: a small tag on a row's head line.
++fn head_tag(p: &Pal, key: &'static str, label: &str, ink: Color) -> El {
++    row().key(key).h(14.0).px(4.0).radius(4.0).center_y().fill(p.hover)
++        .child(text(label.to_owned()).font(rune::TextStyle::new(10.0, 560.0).lh(14.0)).color(ink))
++}
++
+ /// Dual-layer zero-rebuild hover swap (`sidebar.rs` `action_row` / `sections/row.rs` pattern):
+ /// `rest` stays in flow at full width to drive row height; `hovered` overlays inset by
+ /// `end_clear` so truncation shifts left of the action bar without rebuilds or layout shifts.
+@@ -355,6 +376,22 @@ fn render_session_row(
+             (p, sv) => p.or(sv),
+         }
+     }).flatten();
++    // Personal patch: a top-level compact row has a head line (the folder's letters, then the
++    // session's group, else its own project, else the folder) above its title, the model's
++    // provider beside the title, and tags for a fork and a worktree.
++    let head = !detailed && sr.depth == 0;
++    let head_label: Option<String> = head.then(|| {
++        let nav = super::state(s);
++        nav.groups.doc.group_of(&info.key).map(|g| g.name.clone())
++            .or_else(|| nav.own_projects.of(&info.key).map(str::to_owned))
++            .unwrap_or_else(|| info.project_name.to_string())
++    });
++    let head_provider: Option<String> = (head && info.server == *crate::servers::runtime::active(s))
++        .then(|| s.session_untracked(&info.id).and_then(|x| x.model.as_ref()).map(|m| m.provider.clone()))
++        .flatten()
++        .filter(|id| !id.is_empty());
++    let head_fork = head && info.title.starts_with(super::forks::MARK);
++    let head_age = (head && sr.status == Status::Idle).then(|| crate::switcher::relative_time(s.now_minute_ms(), info.activity));
+     // Read `PIN_DRAG` outside the row's `rune::memo` so the sidebar region subscribes to it; the
+     // row's drag offset and lifted flag join `row_ver` so only rows whose place changes rebuild.
+     let draggable = sr.pinned && sr.depth == 0 && !sr.archived;
+@@ -384,13 +421,13 @@ fn render_session_row(
+             (sr.status, sr.depth, sr.subagents, sr.pinned, sr.selected, sr.archived, sr.hidden_until_reply, ArchiveAction::for_row(sr)),
+             (drag_offset.to_bits(), drag_lifted),
+             (pos, size, under_project, under_server, marked, muted, has_draft, multi_selected, heard),
+-            (layout_key, actions, servers_multi, server_label.as_deref(), age_label.as_deref(), subtitle.as_deref()),
++            (layout_key, actions, servers_multi, server_label.as_deref(), age_label.as_deref(), subtitle.as_deref(), (head, head_label.as_deref(), head_provider.as_deref(), head_fork, head_age.as_deref())),
+         )
+             .hash(&mut h);
+         h.finish()
+     };
+ 
+-    let two_line = if detailed { visible_line_count > 1 } else { subtitle.is_some() };
++    let two_line = if detailed { visible_line_count > 1 } else { subtitle.is_some() || head };
+     let h = if two_line { 44.0 } else { 28.0 };
+     let row_el = rune::memo(row_key.as_str(), row_ver, || {
+         let title = crate::tabs::tab_title(&info.title);
+@@ -416,7 +453,7 @@ fn render_session_row(
+         // Like the old sidebar: the title is in the text colour while current, faint otherwise.
+         let highlighted = sr.selected || multi_selected;
+         let make_title = || {
+-            text(title.clone())
++            text(if head_fork { title.trim_start_matches(super::forks::MARK).to_owned() } else { title.clone() })
+                 // Classic Electron sidebar rows are medium weight in both states, with only the color
+                 // changing on selection (tab-nav.tsx tab-link).
+                 .font(UI_MED)
+@@ -491,13 +528,39 @@ fn render_session_row(
+             // inline actions take its place instead of overlapping; the project icon stays put.
+             let has_status = sr.status != Status::Idle;
+             let show_muted = !has_status && muted;
+-            let leading = (!(under_project || sr.depth > 0)).then(|| {
++            let leading = (!(head || under_project || sr.depth > 0)).then(|| {
+                 let project = session_project(s, sr);
+                 el().key("avatar").size(16.0, 16.0).center().child(crate::icons::badge(s, p, project.as_deref(), &info.project_name))
+             });
+             let build_compact = |hovered: bool| -> El {
+                 let trailing_mark = with_draft(show_muted.then(|| crate::view::sidebar::pins::muted_mark(p)));
+                 let content = match &subtitle {
++                    _ if head => {
++                        let mut top = row().key("own-head").w_full().h(16.0).gap(6.0).center_y()
++                            .child(head_tag(p, "own-folder", &folder_initials(&info.project_name), p.muted))
++                            .child(text(head_label.clone().unwrap_or_default()).key("own-label").font(SUB_META).color(p.faint).shrink().min_w(0.0).truncate().dir(rune::Direction::Auto));
++                        if head_fork {
++                            top = top.child(head_tag(p, "own-fork", "Fork", p.accent));
++                        }
++                        if info.worktree.is_some() {
++                            top = top.child(head_tag(p, "own-worktree", "Worktree", p.info));
++                        }
++                        let (word, ink) = match sr.status {
++                            Status::Working => ("Arbeitet", p.faint),
++                            Status::Approval => ("Genehmigung", p.warning),
++                            Status::Question => ("Eingabe", p.accent),
++                            Status::Failed => ("Fehlgeschlagen", p.danger),
++                            Status::Unread => ("Fertig", p.success),
++                            Status::Idle => (head_age.as_deref().unwrap_or(""), p.faint),
++                        };
++                        let state = row().key("own-status").h(16.0).gap(4.0).center_y()
++                            .children(status_mark(p, sr.status).map(|m| el().size(16.0, 16.0).center().child(m)))
++                            .child(text(word.to_owned()).font(SUB_META).color(ink));
++                        let top = top.child(el().grow(1.0).shrink().min_w(0.0)).children(trailing_mark).child(state);
++                        let bottom = row().key("own-title").w_full().gap(6.0).center_y().child(make_title())
++                            .children(head_provider.as_deref().map(|id| el().key("own-provider").size(16.0, 16.0).center().child(opencode_ui::widgets::provider_mark(id, p.icon_faint))));
++                        col().grow(1.0).shrink().min_w(0.0).gap(1.0).child(top).child(bottom)
++                    }
+                     Some(sub) => col()
+                         .grow(1.0)
+                         .shrink()
+@@ -509,7 +572,7 @@ fn render_session_row(
+                         None => make_title(),
+                     },
+                 };
+-                let status = if hovered {
++                let status = if hovered || head {
+                     None
+                 } else {
+                     status_mark(p, sr.status).map(|m| el().key("nav-row-status").size(16.0, 16.0).center().child(m))
+@@ -537,7 +600,7 @@ fn render_session_row(
+             .min_h(h)
+             .pl(row_start(nesting, sr.depth))
+             .pr(end_pad + if always_show_actions { end_clear } else { 0.0 })
+-            .py(if detailed || subtitle.is_some() { 6.0 } else { 0.0 })
++            .py(if detailed || subtitle.is_some() || head { 6.0 } else { 0.0 })
+             .center_y()
+             .radius(6.0)
+             .focus_inset(p)
+@@ -572,6 +635,9 @@ fn render_session_row(
+             .children(heard.map(|tab| crate::view::sidebar::pins::speaker_mark(p, tab)))
+             .children(sr.subagents.map(|view| subagent_toggle(p, sr, view)))
+             .children(inline);
++        // Personal patch: a row with nothing for the person to do is faint.
++        let calm = !highlighted && !marked && matches!(sr.status, Status::Idle | Status::Working);
++        let row_el = if calm { row_el.opacity(0.62) } else { row_el };
+         let row_el = if draggable { pinned_drag(row_el, sr.uid(), drag_offset, drag_lifted) } else { row_el };
+         if muted || has_draft {
+             let tab_status = match sr.status {
+@@ -610,7 +676,7 @@ fn render_session_row(
+     let next = sr.more.first().map(|m| m.depth).or(next_depth).unwrap_or(0);
+     el().w_full()
+         .child(row_el)
+-        .children(guides(p, nesting, sr.depth, next, if detailed || subtitle.is_some() { 8.0 } else { 6.0 }))
++        .children(guides(p, nesting, sr.depth, next, if detailed || subtitle.is_some() || head { 8.0 } else { 6.0 }))
+         .children(stem_top.map(|top| stem(p, nesting, sr.depth, top)))
+ }
+ 
+diff --git a/packages/desktop/apps/desktop/src/shell/navigation/tab_filter.rs b/packages/desktop/apps/desktop/src/shell/navigation/tab_filter.rs
+index 0788804..1ba0a6e 100644
+--- a/packages/desktop/apps/desktop/src/shell/navigation/tab_filter.rs
++++ b/packages/desktop/apps/desktop/src/shell/navigation/tab_filter.rs
+@@ -41,6 +41,19 @@ pub fn dims(s: &App, t: &Tab) -> bool {
+     !matches(s, filter, t)
+ }
+ 
++/// How faint the strips draw `t`: 2 outside the active filter, 1 with no filter on and nothing
++/// for the person to do in it (not waiting, unread or failed), else 0. The open tab is never faint.
++pub fn dim_level(s: &App, t: &Tab) -> u8 {
++    if dims(s, t) {
++        return 2;
++    }
++    if active(s).is_some() || s.current_tab_str() == Some(t.uid_str()) {
++        return 0;
++    }
++    let calls = !t.is_draft() && matches!(s.tab_status_of(t), Some(TabStatus::Attention | TabStatus::Unread | TabStatus::Failed));
++    if calls { 0 } else { 1 }
++}
++
+ fn matches(s: &App, filter: &TabFilter, t: &Tab) -> bool {
+     match filter {
+         TabFilter::Waiting => waiting(s, t),
+diff --git a/packages/desktop/apps/desktop/src/shell/view/tab_strip.rs b/packages/desktop/apps/desktop/src/shell/view/tab_strip.rs
+index b4ce826..caca0e3 100644
+--- a/packages/desktop/apps/desktop/src/shell/view/tab_strip.rs
++++ b/packages/desktop/apps/desktop/src/shell/view/tab_strip.rs
+@@ -212,7 +212,7 @@ pub(super) struct TabMeta<'a> {
+     pub menu_open: bool,
+     pub routed: bool,
+     /// Personal patch: outside the active tab filter (`navigation::tab_filter`).
+-    pub dimmed: bool,
++    pub dimmed: u8,
+ }
+ 
+ fn compute_tab_meta<'a>(
+@@ -243,7 +243,7 @@ fn compute_tab_meta<'a>(
+     let has_draft = !draft && super::sidebar::pins::session_has_draft(s, &t.server, &t.id, is_active);
+     let routed =
+         !draft && ctx.routed_session.is_some_and(|(server, root)| *server == t.server && root == t.id);
+-    let dimmed = crate::shell::navigation::tab_filter::dims(s, t);
++    let dimmed = crate::shell::navigation::tab_filter::dim_level(s, t);
+     TabMeta { face, target: tgt, mark, muted, has_draft, marked, menu_open, routed, dimmed }
+ }
+ 
+diff --git a/packages/desktop/apps/desktop/src/shell/view/tab_strip/slot.rs b/packages/desktop/apps/desktop/src/shell/view/tab_strip/slot.rs
+index 70e8ccf..5a15b55 100644
+--- a/packages/desktop/apps/desktop/src/shell/view/tab_strip/slot.rs
++++ b/packages/desktop/apps/desktop/src/shell/view/tab_strip/slot.rs
+@@ -475,7 +475,11 @@ pub(super) fn item<'a>(
+     let (count, vertical, hover_none) = (ctx.count, ctx.vertical, ctx.hover_none);
+     item.decorate(move |slot, density| {
+         // Personal patch: a tab outside the active filter is drawn faint.
+-        let slot = if dimmed { slot.opacity(0.4) } else { slot };
++        let slot = match dimmed {
++            2 => slot.opacity(0.4),
++            1 => slot.opacity(0.62),
++            _ => slot,
++        };
+         if let Some(ver) = slot_ver {
+             let slot_key = format!("t-{}", nav_ids[index]);
+             // Pre-apply `aria_tab` attributes inside the memo so `built.root` matches the

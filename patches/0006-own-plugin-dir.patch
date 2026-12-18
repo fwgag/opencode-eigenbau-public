@@ -1,0 +1,28 @@
+diff --git a/packages/desktop/apps/desktop/src/plugin_host/runtime/sources.rs b/packages/desktop/apps/desktop/src/plugin_host/runtime/sources.rs
+index ee16c68..240f672 100644
+--- a/packages/desktop/apps/desktop/src/plugin_host/runtime/sources.rs
++++ b/packages/desktop/apps/desktop/src/plugin_host/runtime/sources.rs
+@@ -262,6 +262,13 @@ pub fn builtin_by_id(id: &str) -> Option<Found> {
+     }
+ }
+ 
++/// Personal patch: the folder of own plugins, `~/AI/Claude/opencode-modellwahl/plugin`, when it is there.
++#[cfg(not(target_arch = "wasm32"))]
++fn personal_plugin_dir() -> Option<PathBuf> {
++    let dir = PathBuf::from(std::env::var_os("HOME")?).join("AI/Claude/opencode-modellwahl/plugin");
++    dir.is_dir().then_some(dir)
++}
++
+ /// The plugins in folders, highest tier first: `--plugin-dir`, then the overrides, then the
+ /// installed ones; each that asks for trust with its files' SHA-256. Reads the disk, so it runs
+ /// off the app's thread.
+@@ -275,6 +282,9 @@ pub fn folders() -> Vec<Found> {
+         let mut tiers = Vec::new();
+         if let Some(dir) = crate::arg("--plugin-dir") {
+             tiers.push((Tier::Dev, PathBuf::from(dir)));
++        } else if let Some(dir) = personal_plugin_dir() {
++            // Personal patch: the own plugins load on every start, as `--plugin-dir` would.
++            tiers.push((Tier::Dev, dir));
+         }
+         if let Some(config) = crate::dirs::config() {
+             tiers.push((Tier::Override, config.join("plugins-override")));

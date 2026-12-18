@@ -1,0 +1,13 @@
+diff --git a/packages/desktop/apps/desktop/src/shell/navigation/row_actions.rs b/packages/desktop/apps/desktop/src/shell/navigation/row_actions.rs
+--- a/packages/desktop/apps/desktop/src/shell/navigation/row_actions.rs
++++ b/packages/desktop/apps/desktop/src/shell/navigation/row_actions.rs
+@@ -44,7 +44,8 @@ fn action_visible(sr: &SessionRow, act: RowAction) -> bool {
+     match act {
+         RowAction::HideUntilReply => !sr.archived && !sr.session.archived,
+         RowAction::Archive => ArchiveAction::for_row(sr) != ArchiveAction::None,
+-        RowAction::Pin | RowAction::MarkRead => true,
++        RowAction::Pin => false, // Pin and unpin via the session context menu.
++        RowAction::MarkRead => true,
+     }
+ }
+ 

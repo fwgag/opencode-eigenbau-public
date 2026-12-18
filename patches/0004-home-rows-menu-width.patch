@@ -1,0 +1,74 @@
+diff --git a/packages/desktop/apps/desktop/src/shell/navigation/tab_filter.rs b/packages/desktop/apps/desktop/src/shell/navigation/tab_filter.rs
+index f789a81..0788804 100644
+--- a/packages/desktop/apps/desktop/src/shell/navigation/tab_filter.rs
++++ b/packages/desktop/apps/desktop/src/shell/navigation/tab_filter.rs
+@@ -68,6 +68,7 @@ fn head(s: &App, label: &str) -> Menu {
+     let now = active(s);
+     let pending = s.tabs.iter().filter(|t| s.tab_in_strip(t) && waiting(s, t)).count();
+     Menu::new(label.to_owned())
++        .width(300.0)
+         .item(Item::new(ALL, "Alle Tabs").checked(now.is_none()))
+         .item(Item::new(WAITING, "Wartet auf dich").note(count(pending)).checked(now == Some(&TabFilter::Waiting)))
+         .separator()
+diff --git a/packages/desktop/apps/desktop/src/shell/view/home/row.rs b/packages/desktop/apps/desktop/src/shell/view/home/row.rs
+index f3726ac..c094c0c 100644
+--- a/packages/desktop/apps/desktop/src/shell/view/home/row.rs
++++ b/packages/desktop/apps/desktop/src/shell/view/home/row.rs
+@@ -28,6 +28,10 @@ pub(super) struct RowMeta<'a> {
+     pub server: &'a opencode_kit::servers::ServerKey,
+     pub project: Option<&'a model::Project>,
+     pub name: String,
++    /// Personal patch: the name beside the title, led by the session's own project.
++    pub label: String,
++    /// Personal patch: the session is a fork (`navigation::forks`).
++    pub fork: bool,
+     pub open: bool,
+     pub busy: bool,
+     pub unread: bool,
+@@ -41,6 +45,12 @@ impl<'a> RowMeta<'a> {
+         let server = crate::servers::runtime::active(s);
+         let project = s.project_for_session(ses);
+         let name = project_or_dir(project, &ses.directory);
++        let own = crate::shell::navigation::state(s).own_projects.of(&crate::shell::navigation::groups::nav_key(server, ses.id.as_str()));
++        let label = match own {
++            Some(own) => [own, " · ", name.as_str()].concat(),
++            None => name.clone(),
++        };
++        let fork = crate::shell::navigation::forks::is_fork(ses);
+         // `HomeSessionIndicators`: a busy session shows its activity ring instead of the dot.
+         let marks = snap.marks(&ses.id);
+         let busy = marks.busy;
+@@ -60,7 +70,7 @@ impl<'a> RowMeta<'a> {
+             rune::Tracked::id(&s.appearance_state.icons),
+             rune::Tracked::version(&s.appearance_state.icons),
+         );
+-        Self { server, project, name, open, busy, unread, show_location, branch, icons_ver }
++        Self { server, project, name, label, fork, open, busy, unread, show_location, branch, icons_ver }
+     }
+ 
+     #[allow(clippy::too_many_arguments)]
+@@ -92,7 +102,7 @@ impl<'a> RowMeta<'a> {
+             self.server.as_str(),
+             (ses.id.as_str(), &*ses.title, ses.directory.as_str()),
+             project_key,
+-            (self.name.as_str(), self.open, self.busy, self.unread, self.show_location, self.branch),
++            (self.name.as_str(), self.label.as_str(), self.fork, self.open, self.busy, self.unread, self.show_location, self.branch),
+             (show_project, labels_w.to_bits(), stacked, gap.to_bits()),
+         )
+             .hash(h);
+@@ -244,12 +254,13 @@ impl Parts {
+         // row's far end right to left.
+         // Stacked on a narrow window, the two labels take 16 pt lines (`view.css`'s mobile rule).
+         let (title_font, project_font) = if stacked { (HOME_MED.lh(16.0), HOME.lh(16.0)) } else { (HOME_MED, HOME) };
+-        let title = text(title_of(ses)).font(title_font).color(p.text).truncate().shrink().min_w(0.0).dir(rune::Direction::Auto);
++        let shown = if meta.fork { [crate::shell::navigation::forks::MARK, title_of(ses).as_str()].concat() } else { title_of(ses) };
++        let title = text(shown).font(title_font).color(p.text).truncate().shrink().min_w(0.0).dir(rune::Direction::Auto);
+         // The room after the title grows; the name keeps to its start, beside the title, whichever way it
+         // reads (a left-to-right name in a right-to-left row would otherwise sit at the row's far end).
+         let project_el = show_project.then(|| {
+             row().key("project-room").grow(1.0).shrink().min_w(0.0).child(
+-                text(meta.name.clone())
++                text(meta.label.clone())
+                     .key("project-name")
+                     .font(project_font)
+                     .color(p.muted)

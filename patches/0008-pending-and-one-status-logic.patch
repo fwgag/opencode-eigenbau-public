@@ -1,0 +1,225 @@
+diff --git a/packages/desktop/apps/desktop/src/session/menu.rs b/packages/desktop/apps/desktop/src/session/menu.rs
+index 37ff06d..93b0903 100644
+--- a/packages/desktop/apps/desktop/src/session/menu.rs
++++ b/packages/desktop/apps/desktop/src/session/menu.rs
+@@ -53,6 +53,15 @@ impl SessionMenuHost for App {
+         App::root_of(self, id)
+     }
+ 
++    // Personal patch: a finished session calls for the person until answered or marked read.
++    fn own_pending(&self, server: &ServerKey, id: &str) -> bool {
++        crate::shell::navigation::own_pending::pending(self, server, id)
++    }
++
++    fn own_done(&mut self, server: &ServerKey, root: &str) {
++        crate::shell::navigation::own_pending::done(self, server, root);
++    }
++
+     fn browser_audio(&self, server: &ServerKey, id: &str) -> Option<bool> {
+         self.session_browser_audio(server, id)
+     }
+diff --git a/packages/desktop/apps/desktop/src/shell/navigation/groups.rs b/packages/desktop/apps/desktop/src/shell/navigation/groups.rs
+index f329761..e358410 100644
+--- a/packages/desktop/apps/desktop/src/shell/navigation/groups.rs
++++ b/packages/desktop/apps/desktop/src/shell/navigation/groups.rs
+@@ -221,6 +221,7 @@ pub fn restore(s: &mut App) {
+     nav.groups.doc = doc;
+     nav.groups.rename = Rename::Idle;
+     super::own_projects::restore(s);
++    super::own_pending::restore(s);
+ }
+ 
+ pub fn update(s: &mut App, f: impl FnOnce(&mut GroupsDoc) -> bool) {
+diff --git a/packages/desktop/apps/desktop/src/shell/navigation/mod.rs b/packages/desktop/apps/desktop/src/shell/navigation/mod.rs
+index 55b9046..0257c45 100644
+--- a/packages/desktop/apps/desktop/src/shell/navigation/mod.rs
++++ b/packages/desktop/apps/desktop/src/shell/navigation/mod.rs
+@@ -11,6 +11,7 @@ pub mod hide;
+ pub mod layout_editor;
+ pub mod list;
+ pub mod model;
++pub mod own_pending;
+ pub mod own_projects;
+ mod rename;
+ pub(crate) mod pin_drag;
+@@ -145,6 +146,7 @@ pub struct NavState {
+     pub collapsed: model::Shared<HashSet<String>>,
+     pub tab_filter: Option<tab_filter::TabFilter>,
+     pub own_projects: own_projects::Doc,
++    pub own_pending: own_pending::Doc,
+     pub subagents: Vec<(String, model::SubagentView)>,
+     pub layout_editor: Option<RowLayout>,
+     pub(crate) last_auto_archive: std::cell::Cell<Option<f64>>,
+diff --git a/packages/desktop/apps/desktop/src/shell/navigation/own_pending.rs b/packages/desktop/apps/desktop/src/shell/navigation/own_pending.rs
+new file mode 100644
+index 0000000..2df69b9
+--- /dev/null
++++ b/packages/desktop/apps/desktop/src/shell/navigation/own_pending.rs
+@@ -0,0 +1,80 @@
++//! Personal patch: a finished session keeps its mark after it was looked at. It calls for the
++//! person until they answer in it (a new run starts) or mark it read. Kept globally under
++//! `navigation.ownPending`: since when runs count, and when each session was marked read.
++
++use std::collections::HashMap;
++
++use opencode_kit::servers::ServerKey;
++use serde_json::json;
++
++use super::groups;
++use crate::App;
++
++const KEY: &str = "navigation.ownPending";
++
++#[derive(Clone, Debug, Default, PartialEq, Eq)]
++pub struct Doc {
++    /// Runs that ended before this do not count (ms).
++    pub since: i64,
++    /// When a session was last marked read (ms), by its `groups::nav_key`.
++    pub done: HashMap<String, i64>,
++}
++
++fn now_ms() -> i64 {
++    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as i64)
++}
++
++pub fn restore(s: &mut App) {
++    let stored = crate::storage::json(crate::restore::GLOBAL, KEY);
++    let fresh = stored.is_none();
++    let mut doc = Doc::default();
++    if let Some(v) = &stored {
++        doc.since = v["since"].as_i64().unwrap_or(0);
++        doc.done = v["done"].as_object().into_iter().flatten().filter_map(|(k, x)| Some((k.clone(), x.as_i64()?))).collect();
++    }
++    if fresh {
++        doc.since = now_ms();
++    }
++    super::state_mut(s).own_pending = doc;
++    if fresh {
++        save(s);
++    }
++}
++
++fn save(s: &App) {
++    if s.persists() {
++        let doc = &super::state(s).own_pending;
++        crate::storage::set_json(crate::restore::GLOBAL, KEY, &json!({ "since": doc.since, "done": doc.done }));
++    }
++}
++
++/// Whether root session `id` ended a run the person has neither answered nor marked read.
++pub fn pending(s: &App, server: &ServerKey, id: &str) -> bool {
++    if server != crate::servers::runtime::active(s) {
++        return false;
++    }
++    let Some(info) = s.session_untracked(id) else { return false };
++    if !info.parent.is_none() {
++        return false;
++    }
++    let Some(idle) = info.idle.get() else { return false };
++    let doc = &super::state(s).own_pending;
++    // Before the store loads nothing counts; `--pending-since MS` sets the time for a harness run.
++    let since = if doc.since > 0 {
++        doc.since
++    } else {
++        match crate::arg("--pending-since").and_then(|v| v.parse::<i64>().ok()) {
++            Some(ms) => ms,
++            None => return false,
++        }
++    };
++    let read = doc.done.get(&groups::nav_key(server, id)).copied().unwrap_or(0);
++    idle > since.max(read)
++}
++
++/// Marks root session `id` read as of now.
++pub fn done(s: &mut App, server: &ServerKey, id: &str) {
++    let key = groups::nav_key(server, id);
++    super::state_mut(s).own_pending.done.insert(key, now_ms());
++    save(s);
++}
+diff --git a/packages/desktop/apps/desktop/src/shell/navigation/row.rs b/packages/desktop/apps/desktop/src/shell/navigation/row.rs
+index 6bb9005..305ba2b 100644
+--- a/packages/desktop/apps/desktop/src/shell/navigation/row.rs
++++ b/packages/desktop/apps/desktop/src/shell/navigation/row.rs
+@@ -548,9 +548,9 @@ fn render_session_row(
+                         let (word, ink) = match sr.status {
+                             Status::Working => ("Arbeitet", p.faint),
+                             Status::Approval => ("Genehmigung", p.warning),
+-                            Status::Question => ("Eingabe", p.accent),
++                            Status::Question => ("Eingabe", p.warning),
+                             Status::Failed => ("Fehlgeschlagen", p.danger),
+-                            Status::Unread => ("Fertig", p.success),
++                            Status::Unread => ("Fertig", p.bg_accent),
+                             Status::Idle => (head_age.as_deref().unwrap_or(""), p.faint),
+                         };
+                         let state = row().key("own-status").h(16.0).gap(4.0).center_y()
+diff --git a/packages/desktop/apps/desktop/src/shell/navigation/tab_filter.rs b/packages/desktop/apps/desktop/src/shell/navigation/tab_filter.rs
+index 1ba0a6e..02e27ff 100644
+--- a/packages/desktop/apps/desktop/src/shell/navigation/tab_filter.rs
++++ b/packages/desktop/apps/desktop/src/shell/navigation/tab_filter.rs
+@@ -50,8 +50,7 @@ pub fn dim_level(s: &App, t: &Tab) -> u8 {
+     if active(s).is_some() || s.current_tab_str() == Some(t.uid_str()) {
+         return 0;
+     }
+-    let calls = !t.is_draft() && matches!(s.tab_status_of(t), Some(TabStatus::Attention | TabStatus::Unread | TabStatus::Failed));
+-    if calls { 0 } else { 1 }
++    if waiting(s, t) { 0 } else { 1 }
+ }
+ 
+ fn matches(s: &App, filter: &TabFilter, t: &Tab) -> bool {
+@@ -63,7 +62,8 @@ fn matches(s: &App, filter: &TabFilter, t: &Tab) -> bool {
+ }
+ 
+ fn waiting(s: &App, t: &Tab) -> bool {
+-    !t.is_draft() && s.tab_status_of(t) == Some(TabStatus::Attention)
++    // A waiting request, an unanswered finished run or a failed one: something to do.
++    !t.is_draft() && matches!(s.tab_status_of(t), Some(TabStatus::Attention | TabStatus::Unread | TabStatus::Failed))
+ }
+ 
+ fn group_of<'a>(s: &'a App, t: &Tab) -> Option<&'a str> {
+diff --git a/packages/desktop/features/session-menu/src/host.rs b/packages/desktop/features/session-menu/src/host.rs
+index 9b4b57d..3fdb8ef 100644
+--- a/packages/desktop/features/session-menu/src/host.rs
++++ b/packages/desktop/features/session-menu/src/host.rs
+@@ -243,6 +243,17 @@ pub trait SessionMenuHost: opencode_kernel::AppEnv + opencode_kernel::AppOverlay
+     /// Notifies peer windows that shared unread or preference state changed.
+     fn touch_peers(&mut self) {}
+ 
++    /// Personal patch: whether root session `id` ended a run the person has neither answered
++    /// nor marked read; it then counts as marked unread.
++    fn own_pending(&self, server: &ServerKey, id: &str) -> bool {
++        let _ = (server, id);
++        false
++    }
++    /// Personal patch: the person marked root session `root` read.
++    fn own_done(&mut self, server: &ServerKey, root: &str) {
++        let _ = (server, root);
++    }
++
+     /// Blurs competing text editors (composer, home search) when inline or dialog rename takes focus.
+     fn on_rename_focus_taken(&mut self) {}
+     /// Persists updated tab metadata (titles, removed tabs).
+diff --git a/packages/desktop/features/session-menu/src/unread.rs b/packages/desktop/features/session-menu/src/unread.rs
+index d7fc3bd..404f956 100644
+--- a/packages/desktop/features/session-menu/src/unread.rs
++++ b/packages/desktop/features/session-menu/src/unread.rs
+@@ -198,7 +198,9 @@ pub fn ready(host: &dyn SessionMenuHost) -> bool {
+ 
+ /// Whether `(server, id)` is manually marked unread.
+ pub fn manual(host: &dyn SessionMenuHost, server: &ServerKey, id: &str) -> bool {
+-    host.menus().unread_generation != 0 && MANUAL.with_borrow(|state| state.has(server.as_str(), id))
++    (host.menus().unread_generation != 0 && MANUAL.with_borrow(|state| state.has(server.as_str(), id)))
++        // Personal patch: an unanswered finished run counts as marked unread.
++        || host.own_pending(server, id)
+ }
+ 
+ /// Sets or clears the local manual-unread mark for `(server, root)`.
+@@ -216,6 +218,9 @@ pub fn set(host: &mut dyn SessionMenuHost, server: &ServerKey, root: &str, on: b
+ pub fn read(host: &mut dyn SessionMenuHost, id: &str) {
+     let root = host.root_of(id).to_owned();
+     let server = host.active_server();
++    // Personal patch: the run counts as answered; the mark's change wakes the views that cache it.
++    host.own_done(&server, &root);
++    set(host, &server, &root, true);
+     set(host, &server, &root, false);
+     host.mark_viewed(&root);
+ }

@@ -1,0 +1,44 @@
+diff --git a/packages/desktop/apps/desktop/src/shell/navigation/list.rs b/packages/desktop/apps/desktop/src/shell/navigation/list.rs
+index 1bb80db..2173589 100644
+--- a/packages/desktop/apps/desktop/src/shell/navigation/list.rs
++++ b/packages/desktop/apps/desktop/src/shell/navigation/list.rs
+@@ -404,7 +404,7 @@ pub fn view(s: &App, p: &Pal) -> El {
+                     let NavLine::Row { sec, row, .. } = est_lines[i] else { return None };
+                     let section = &est_view.sections[sec as usize];
+                     has_compact_subtitle(&section.rows[row as usize])
+-                        .then_some(DETAILED_EST)
++                        .then_some(super::row::HEAD_HEIGHT + ROW_GAP)
+                 })
+                 .virtual_row_estimates_version(est_ver);
+         }
+diff --git a/packages/desktop/apps/desktop/src/shell/navigation/row.rs b/packages/desktop/apps/desktop/src/shell/navigation/row.rs
+index f08fdae..6c7b7ec 100644
+--- a/packages/desktop/apps/desktop/src/shell/navigation/row.rs
++++ b/packages/desktop/apps/desktop/src/shell/navigation/row.rs
+@@ -23,6 +23,8 @@ use items::{LayoutCtx, SUB_META, branch_run, is_slot_status, item_shows, session
+ use nesting::{Nesting, guides, nesting_of, row_start, stem};
+ 
+ pub(super) const ROW_GAP: f32 = 2.0;
++const HEAD_GAP: f32 = 6.0;
++pub(super) const HEAD_HEIGHT: f32 = 2.0 * 16.0 + HEAD_GAP + 2.0 * 6.0;
+ 
+ /// Only parent rows reserve room for the header.
+ #[inline]
+@@ -438,7 +440,7 @@ fn render_session_row(
+     };
+ 
+     let two_line = if detailed { visible_line_count > 1 } else { head };
+-    let h = if two_line { 44.0 } else { 28.0 };
++    let h = if head { HEAD_HEIGHT } else if two_line { 44.0 } else { 28.0 };
+     let row_el = rune::memo(row_key.as_str(), row_ver, || {
+         let title = crate::tabs::tab_title(&info.title);
+         // Reserve the trailing slot beside the hover actions; the title stays at its
+@@ -565,7 +567,7 @@ fn render_session_row(
+                         let top = top.child(el().grow(1.0).shrink().min_w(0.0)).children(trailing_mark).child(state);
+                         let bottom = row().key("own-title").w_full().gap(6.0).center_y().child(make_title())
+                             .children(head_provider.as_deref().and_then(|ids| logo_stack(p, ids)));
+-                        col().grow(1.0).shrink().min_w(0.0).gap(1.0).child(top).child(bottom)
++                        col().grow(1.0).shrink().min_w(0.0).gap(HEAD_GAP).child(top).child(bottom)
+                 }
+             };
+             if hover_actions {

@@ -1,0 +1,297 @@
+diff --git a/packages/desktop/apps/desktop/src/session/timeline/fork.rs b/packages/desktop/apps/desktop/src/session/timeline/fork.rs
+index d0166db..b139695 100644
+--- a/packages/desktop/apps/desktop/src/session/timeline/fork.rs
++++ b/packages/desktop/apps/desktop/src/session/timeline/fork.rs
+@@ -13,6 +13,50 @@ use crate::{App, Route, Source};
+ 
+ pub(crate) static FORK: opencode_kernel::Slot<ForkState> = opencode_kernel::Slot::new();
+ 
++pub(crate) fn reply_actions(app: &App, p: &session_view::palette::Pal, session: &str, id: &str) -> rune::El {
++    use opencode_kit::model::{Message, Part, TextPhase};
++    use opencode_ui::focus::FocusExt as _;
++    use rune::{icon, row};
++    use rune_theme_opencode::icons as ic;
++    use session_view::style::INSTANT;
++    use session_view::working::{COPY, COPY_GLYPH};
++
++    let button = |key: &'static str, label: &'static str, glyph| {
++        row().key(key).role("button").label_static(label).help(label).help_above()
++            .size(COPY, COPY).center().radius(4.0)
++            .focus_inset(p).hover(p.hover).press(p.pressed).hover_motion(INSTANT, INSTANT)
++            .child(icon(glyph, COPY_GLYPH).color(p.icon_muted).a11y_hidden())
++    };
++    let mut actions = row().key("reply-actions").h(COPY).gap(4.0).center_y();
++    if app.session_untracked(session).is_some_and(|info| info.parent.is_none()) {
++        let (session, id) = (session.to_owned(), id.to_owned());
++        actions = actions.child(button("fork", opencode_i18n::t!("ui.message.forkMessage"), &ic::FORK)
++            .on_press(move |s: &mut App, tx: &mut Tx| {
++                s.unpack_all_cold(&session);
++                fork_after_reply(s, &session, &id, tx);
++            }));
++    }
++    let (session, id) = (session.to_owned(), id.to_owned());
++    actions.child(button("sidechat", "Seitenchat", &ic::LAYOUT_RIGHT)
++        .on_press(move |s: &mut App, tx: &mut Tx| {
++            let Some(t) = s.transcripts.get(session.as_str()) else { return };
++            let Some(index) = t.hot_index_of(&id) else { return };
++            let Message::Assistant(a) = &t.messages[index] else { return };
++            let last_tool = a.parts.iter().rposition(|part| matches!(part, Part::Tool(_)));
++            let text = a.parts.iter().enumerate().filter_map(|(i, part)| match part {
++                Part::Text { text } if !text.is_blank() => match a.text_phase(i) {
++                    Some(TextPhase::Commentary) => None,
++                    None if last_tool.is_some_and(|tool| i < tool) => None,
++                    _ => Some(text.as_cow()),
++                },
++                _ => None,
++            }).collect::<Vec<_>>().join("\n\n");
++            if text.is_empty() { return; }
++            let payload = serde_json::json!({"session": session, "message": id, "text": text}).to_string();
++            crate::plugin_host::run_slash(s, "modellwahl.sidechat", &payload, tx);
++        }))
++}
++
+ impl ForkHost for App {
+     fn fork(&self) -> &ForkState {
+         self.kernel.slots.get(&FORK)
+diff --git a/packages/desktop/apps/desktop/src/shell/view/session/host.rs b/packages/desktop/apps/desktop/src/shell/view/session/host.rs
+index b00742e..a407535 100644
+--- a/packages/desktop/apps/desktop/src/shell/view/session/host.rs
++++ b/packages/desktop/apps/desktop/src/shell/view/session/host.rs
+@@ -312,6 +312,16 @@ impl session_view::TimelineHost for App {
+     fn session_revert(&self, session: &str) -> Option<&str> {
+         self.session_untracked(session).and_then(opencode_kit::model::SessionInfo::revert)
+     }
++    fn reply_actions(&self, p: &palette::Pal, session: &str, id: &str) -> Option<rune::El> {
++        Some(crate::fork::reply_actions(self, p, session, id))
++    }
++    fn reply_fast(&self, model: &opencode_kit::model::ModelRef) -> bool {
++        let _paused = rune::tracked::Paused::new();
++        self.composer_ext.pickers.speed_of(&model.key()).map_or_else(
++            || model.id.ends_with("-fast") || model.id.ends_with("-ultrafast"),
++            |speed| speed.eq_ignore_ascii_case("fast") || speed.eq_ignore_ascii_case("ultrafast"),
++        )
++    }
+     fn session_fork(&self, session: &str) -> Option<(i64, Option<usize>)> {
+         let info = self.session_untracked(session).filter(|i| i.parent.is_none())?;
+         let source_id = info.fork_source()?;
+diff --git a/packages/desktop/crates/session-view/src/lib.rs b/packages/desktop/crates/session-view/src/lib.rs
+index d0a454e..b4d9a3f 100644
+--- a/packages/desktop/crates/session-view/src/lib.rs
++++ b/packages/desktop/crates/session-view/src/lib.rs
+@@ -270,6 +270,10 @@ pub trait TimelineHost: Sized + 'static {
+     /// Short description of the work an explicit background wait is watching.
+     fn background_wait_detail(&self, _session: &str) -> Option<String> { None }
+     fn session_revert(&self, _session: &str) -> Option<&str> { None }
++    fn reply_actions(&self, _p: &palette::Pal, _session: &str, _id: &str) -> Option<El> { None }
++    fn reply_fast(&self, model: &ModelRef) -> bool {
++        model.id.ends_with("-fast") || model.id.ends_with("-ultrafast")
++    }
+     fn session_fork(&self, _session: &str) -> Option<(i64, Option<usize>)> { None }
+     fn fork_source(&self, _session: &str) -> Option<timeline::ForkSource> { None }
+     fn for_each_tracked_session(&self, mut f: impl FnMut(&str)) {
+diff --git a/packages/desktop/crates/session-view/src/timeline/parts.rs b/packages/desktop/crates/session-view/src/timeline/parts.rs
+index a37e88e..1f1c293 100644
+--- a/packages/desktop/crates/session-view/src/timeline/parts.rs
++++ b/packages/desktop/crates/session-view/src/timeline/parts.rs
+@@ -514,11 +514,11 @@ pub(super) fn cache_bytes() -> usize {
+     ui::cache_bytes()
+ }
+ 
+-/// Lightweight memo stamp for [`reply_meta`]: avoids formatting duration, tokens/sec, and
++/// Lightweight memo stamp for [`reply_meta`]: avoids formatting duration, age, and
+ /// sent-time tooltip strings into a temporary `Vec` on every settled footer's memo hit.
+ pub(super) fn reply_meta_stamp<S: TimelineHost>(s: &S, t: &Transcript, message: usize) -> u64 {
+     let facts = ui::turn_footer_facts(t, message);
+-    let model_name = facts.model.map(|m| s.model_name(m));
++    let model_name = facts.model.map(|m| (s.model_name(m), s.reply_fast(m)));
+     let now_min = facts
+         .duration
+         .filter(|&(done, _)| done > 0)
+@@ -532,7 +532,7 @@ pub(super) fn reply_meta<S: TimelineHost>(
+     message: usize,
+ ) -> Vec<(String, bool, Option<String>)> {
+     let facts = ui::turn_footer_facts(t, message);
+-    let model_name = facts.model.map(|m| s.model_name(m));
++    let model_name = facts.model.map(|m| (s.model_name(m), s.reply_fast(m)));
+     let now_min = facts
+         .duration
+         .filter(|&(done, _)| done > 0)
+diff --git a/packages/desktop/crates/session-view/src/timeline/parts_ui.rs b/packages/desktop/crates/session-view/src/timeline/parts_ui.rs
+index 5ca993a..8d07be1 100644
+--- a/packages/desktop/crates/session-view/src/timeline/parts_ui.rs
++++ b/packages/desktop/crates/session-view/src/timeline/parts_ui.rs
+@@ -406,7 +406,6 @@ pub(super) struct TurnFooterFacts<'a> {
+     pub(super) narrow: bool,
+     pub(super) model: Option<&'a model::ModelRef>,
+     pub(super) duration: Option<(i64, i64)>,
+-    pub(super) tps: Option<f64>,
+ }
+ 
+ #[inline(never)]
+@@ -443,32 +442,36 @@ pub(super) fn turn_footer_facts(t: &Transcript, message: usize) -> TurnFooterFac
+     let duration = done
+         .zip(started.or(first_step))
+         .map(|(done, since)| (done, ((done - since).max(0) as f64 / 1000.0).round() as i64));
+-    let last = t.messages[message..end]
+-        .iter()
+-        .rposition(|m| matches!(m, Message::Assistant(_)))
+-        .map_or(message, |n| message + n);
+-    let tps = t.tokens_per_second(last);
+     TurnFooterFacts {
+         narrow,
+         model,
+         duration,
+-        tps,
+     }
+ }
+ 
+-fn capitalize_variant(variant: &str) -> Option<String> {
+-    (!variant.is_empty() && variant != "default").then(|| {
+-        let mut v = variant.chars();
+-        v.next()
+-            .map(|c| c.to_uppercase().chain(v).collect())
+-            .unwrap_or_default()
+-    })
++fn reply_model_label(name: &str, variant: &str, fast: bool) -> String {
++    let name = name.trim();
++    let name = match name.rsplit_once([' ', '-']) {
++        Some((base, speed)) if fast && (speed.eq_ignore_ascii_case("fast") || speed.eq_ignore_ascii_case("ultrafast")) => base,
++        _ => name,
++    };
++    let mut label = match name.split_once([' ', '-']) {
++        Some((prefix, rest)) if !rest.trim().is_empty()
++            && (prefix.eq_ignore_ascii_case("gpt") || prefix.eq_ignore_ascii_case("claude")) =>
++            rest.split([' ', '-']).filter(|s| !s.is_empty()).map(model::capitalize).collect::<Vec<_>>().join(" "),
++        _ => name.to_owned(),
++    };
++    if !variant.is_empty() && variant != "default" {
++        label.push(' ');
++        label.push_str(&model::effort_label(variant));
++    }
++    label
+ }
+ 
+ #[inline(never)]
+ pub(super) fn hash_reply_meta(
+     facts: &TurnFooterFacts<'_>,
+-    model_name: Option<String>,
++    model_name: Option<(String, bool)>,
+     now_min: Option<i64>,
+ ) -> u64 {
+     let mut h = DefaultHasher::new();
+@@ -488,22 +491,18 @@ pub(super) fn hash_reply_meta(
+     } else {
+         false.hash(&mut h);
+     }
+-    facts.tps.map(f64::to_bits).hash(&mut h);
+     h.finish()
+ }
+ 
+ #[inline(never)]
+ pub(super) fn build_reply_meta(
+     facts: &TurnFooterFacts<'_>,
+-    model_name: Option<String>,
++    model_name: Option<(String, bool)>,
+     now_min: Option<i64>,
+ ) -> Vec<(String, bool, Option<String>)> {
+     let mut items = Vec::new();
+-    if let Some(m) = facts.model {
+-        items.push((model_name.unwrap_or_default(), false, None));
+-        if let Some(variant) = capitalize_variant(&m.variant) {
+-            items.push((variant, true, None));
+-        }
++    if let (Some(m), Some((name, fast))) = (facts.model, model_name) {
++        items.push((reply_model_label(&name, &m.variant, fast), fast, None));
+     }
+     if let Some((done, total)) = facts.duration {
+         let tip = (done > 0).then(|| sent_time_tooltip(done, now_min.unwrap_or(0)));
+@@ -519,20 +518,10 @@ pub(super) fn build_reply_meta(
+                 seconds = opencode_i18n::integer(total % 60)
+             )
+         };
+-        items.push((label, false, tip));
+-    }
+-    // The turn's tokens per second through its last step (`session-timeline-row.tsx:550-564`), to
+-    // one decimal ("42.0 tok/s", `message-content.tsx:1204-1213`; the TUI's `toFixed(1)`,
+-    // `routes/session/index.tsx:2065-2067`).
+-    if let Some(tps) = facts.tps {
+-        items.push((
+-            opencode_i18n::t!(
+-                "ui.message.tokensPerSecond",
+-                value = opencode_i18n::fraction_digits(tps, 1, 1)
+-            ),
+-            false,
+-            None,
+-        ));
++        items.push((label, false, None));
++        if let Some(now) = now_min && done > 0 {
++            items.push((relative_age(done, now), false, tip));
++        }
+     }
+     items
+ }
+diff --git a/packages/desktop/crates/session-view/src/timeline/tail/settled.rs b/packages/desktop/crates/session-view/src/timeline/tail/settled.rs
+index 3918c46..ade0971 100644
+--- a/packages/desktop/crates/session-view/src/timeline/tail/settled.rs
++++ b/packages/desktop/crates/session-view/src/timeline/tail/settled.rs
+@@ -31,6 +31,9 @@ pub(super) fn footer<S: TimelineHost>(
+         let button = copy_button(s, p, &t.session, t.messages[i].id(), shown);
+         let margin = if chip.is_some() { 4.0 } else if label { 0.0 } else { COPY_AT.0 };
+         let mut content = row().key("actions").h(COPY).gap(4.0).center_y().child(button.ml(margin));
++        if shown && matches!(&t.messages[i], Message::Assistant(a) if a.completed.is_some()) {
++            content = content.children(s.reply_actions(p, &t.session, t.messages[i].id()));
++        }
+         if shown || leaving {
+             let meta = reply_meta(s, t, i);
+             if !meta.is_empty() { content = content.child(meta_row(p, meta)); }
+@@ -103,11 +106,11 @@ pub(super) fn copy_button<S: TimelineHost>(s: &S, p: &Pal, session: &str, id: &s
+     if enabled { copy_press(s, p, button, session, id, copy_key) } else { button.inert().a11y_hidden() }
+ }
+ 
+-/// The footer's "Model · 1s", faint, with optional sent-time tooltip on duration (`opencode#67995`).
++/// Model, duration and age; hovering the age reveals the exact timestamp.
+ pub(super) fn meta_row(p: &Pal, items: Vec<(String, bool, Option<String>)>) -> El {
+     let mut r = row().key("meta").h(COPY).gap(4.0).center_y().a11y_hidden();
+-    for (k, (label, variant, tooltip)) in items.into_iter().enumerate() {
+-        if k > 0 && !variant {
++    for (k, (label, fast, tooltip)) in items.into_iter().enumerate() {
++        if k > 0 {
+             r = r.child(text("\u{00b7}").key(format!("sep{k}")).font(META).color(p.faint));
+         }
+         let item = text(label).key(format!("item{k}")).font(META).color(p.faint);
+@@ -116,6 +119,9 @@ pub(super) fn meta_row(p: &Pal, items: Vec<(String, bool, Option<String>)>) -> E
+             None => item,
+         };
+         r = r.child(item);
++        if fast {
++            r = r.child(rune::icon(&crate::activity::tiles::BOLT_SF_F_14, 12.0).key("fast").color(p.faint).a11y_hidden());
++        }
+     }
+     crate::style::hover_reveal(r)
+ }
+diff --git a/packages/desktop/features/history/src/fork/mod.rs b/packages/desktop/features/history/src/fork/mod.rs
+index fc80fe6..ac7dcc2 100644
+--- a/packages/desktop/features/history/src/fork/mod.rs
++++ b/packages/desktop/features/history/src/fork/mod.rs
+@@ -243,6 +243,21 @@ pub fn fork_from(host: &mut dyn ForkHost, session: &str, message_id: &str, tx: &
+     fork_target(host, session, Target::Before(message_id.to_owned()), tx)
+ }
+ 
++/// The API cuts strictly before a message. Resolve the successor on press, including
++/// idle markers and notices, without restoring a later prompt in the new composer.
++pub fn fork_after_reply(host: &mut dyn ForkHost, session: &str, id: &str, tx: &mut Tx) -> bool {
++    if !is_root_session(host, session) { return false; }
++    let Some(t) = host.transcript(session) else { return false };
++    let Some(i) = t.hot_index_of(id) else { return false };
++    if !matches!(&t.messages[i], Message::Assistant(a) if a.completed.is_some()) { return false; }
++    let boundary = match t.messages.get(i + 1) {
++        Some(next) => Boundary::Before { message: next.id().to_owned(), draft: SavedDraft::default() },
++        None => Boundary::Full,
++    };
++    let now = host.clock();
++    step_fork(host, Event::Requested { surface: Surface::Inline, session: session.to_owned(), boundary, now }, tx)
++}
++
+ /// Forks `session` whole (`Target::Full`) or before one of its prompts (`Target::Before`),
+ /// matching `createSessionForkController` (`packages/app/src/session/fork.ts`, `opencode#67731`).
+ pub fn fork_target(host: &mut dyn ForkHost, session: &str, target: Target, tx: &mut Tx) -> bool {

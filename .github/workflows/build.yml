@@ -1,0 +1,140 @@
+name: build
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "OpenCode-Version, z. B. v2.6.3. Leer: neueste offizielle Version."
+        required: false
+        type: string
+      stage:
+        description: "check: nur prüfen, ob die Patches passen und kompilieren. build: prüfen und die Mac-App bauen. mac: ohne Linux-Prüfung direkt bauen."
+        required: false
+        type: choice
+        default: build
+        options: [check, build, mac]
+  schedule:
+    - cron: "23 4 * * *"
+
+permissions:
+  contents: write
+  issues: write
+
+concurrency:
+  group: build-${{ inputs.stage || 'build' }}
+  cancel-in-progress: false
+
+env:
+  UPSTREAM: anomalyco/opencode
+  CARGO_INCREMENTAL: "0"
+  GH_TOKEN: ${{ github.token }}
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      tag: ${{ steps.plan.outputs.tag }}
+      release: ${{ steps.plan.outputs.release }}
+      needed: ${{ steps.plan.outputs.needed }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: plan
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          tag=${INPUT_TAG:-}
+          [ -n "$tag" ] || tag=$(gh api "repos/$UPSTREAM/releases/latest" --jq .tag_name)
+          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::Unerwartete Version: $tag"; exit 1; }
+          release="$tag-p$(cat patches/*.patch | sha256sum | cut -c1-7)"
+          needed=true
+          if gh release view "$release" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then needed=false; fi
+          [ "$GITHUB_EVENT_NAME" != workflow_dispatch ] || needed=true
+          { echo "tag=$tag"; echo "release=$release"; echo "needed=$needed"; } >> "$GITHUB_OUTPUT"
+          echo "OpenCode $tag, Ausgabe $release, Bau nötig: $needed" >> "$GITHUB_STEP_SUMMARY"
+      - name: Patches gegen die Version prüfen
+        if: steps.plan.outputs.needed == 'true'
+        run: scripts/fetch-upstream.sh "${{ steps.plan.outputs.tag }}" upstream
+
+  check:
+    needs: plan
+    if: needs.plan.outputs.needed == 'true' && inputs.stage != 'mac'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - run: scripts/fetch-upstream.sh "${{ needs.plan.outputs.tag }}" upstream
+      - name: Linux-Abhängigkeiten
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends clang cmake pkg-config nasm \
+            libfontconfig1-dev libxkbcommon-dev libwayland-dev libx11-dev libxcb1-dev libdbus-1-dev libudev-dev libssl-dev
+      - name: Rust
+        working-directory: upstream/packages/desktop
+        run: rustup toolchain install
+      - name: cargo check
+        working-directory: upstream/packages/desktop
+        run: cargo check --locked -p opencode-desktop
+
+  build:
+    needs: [plan, check]
+    if: always() && needs.plan.result == 'success' && (needs.check.result == 'success' || needs.check.result == 'skipped') && needs.plan.outputs.needed == 'true' && inputs.stage != 'check'
+    runs-on: macos-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+      - run: scripts/fetch-upstream.sh "${{ needs.plan.outputs.tag }}" upstream
+      - name: Rust
+        working-directory: upstream/packages/desktop
+        run: rustup toolchain install
+      - name: Mac-App bauen
+        working-directory: upstream/packages/desktop
+        env:
+          TAG: ${{ needs.plan.outputs.tag }}
+          OPENCODE_RUNE_BUILD_CHANNEL: stable
+          OPENCODE_RUNE_APP_NAME: OpenCode Eigenbau
+          # Diese Kennung schaltet den eingebauten Updater ab (features/updater: is_nix_install).
+          OPENCODE_RUNE_BUNDLE_ID: ai.opencode.desktop.nix
+          OPENCODE_RUNE_SQUIRREL_BRIDGE: "0"
+          OPENCODE_RUNE_PROFILE: release-thin
+          OPENCODE_RUNE_TARGET: aarch64-apple-darwin
+        run: |
+          set -euo pipefail
+          export OPENCODE_RUNE_VERSION=${TAG#v}
+          export OPENCODE_CLI_VERSION=$OPENCODE_RUNE_VERSION
+          apps/desktop/scripts/set-crate-version.sh "$PWD" "$OPENCODE_RUNE_VERSION"
+          mkdir -p "$RUNNER_TEMP/app" "$RUNNER_TEMP/out"
+          apps/desktop/scripts/build-app.sh "$RUNNER_TEMP/app"
+          app="$RUNNER_TEMP/app/$OPENCODE_RUNE_APP_NAME.app"
+          codesign --verify --deep --strict "$app"
+          /usr/bin/ditto -c -k --norsrc --keepParent "$app" "$RUNNER_TEMP/out/opencode-eigenbau-mac-arm64.zip"
+          (cd "$RUNNER_TEMP/out" && shasum -a 256 opencode-eigenbau-mac-arm64.zip > opencode-eigenbau-mac-arm64.zip.sha256)
+      - name: Veröffentlichen
+        env:
+          RELEASE: ${{ needs.plan.outputs.release }}
+          TAG: ${{ needs.plan.outputs.tag }}
+        run: |
+          set -euo pipefail
+          gh release delete "$RELEASE" --repo "$GITHUB_REPOSITORY" --yes --cleanup-tag 2> /dev/null || true
+          # Ausgaben von anderen Zweigen sind Vorabversionen: scripts/install.sh holt sie nicht von selbst.
+          pre=""
+          [ "$GITHUB_REF_NAME" = main ] || pre="--prerelease"
+          gh release create "$RELEASE" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" $pre \
+            --title "OpenCode Eigenbau $RELEASE" --notes "OpenCode $TAG mit den Patches aus patches/." \
+            "$RUNNER_TEMP"/out/*
+
+  report:
+    needs: [plan, check, build]
+    if: failure() && github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env:
+          TAG: ${{ needs.plan.outputs.tag }}
+        run: |
+          set -euo pipefail
+          title="Eigenbau für OpenCode ${TAG:-neue Version} fehlgeschlagen"
+          url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          n=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "in:title \"$title\"" --json number --jq 'length')
+          [ "$n" != 0 ] || gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" --body "Die Patches passen nicht mehr oder der Bau bricht ab. Die installierte App bleibt unverändert. Lauf: $url"

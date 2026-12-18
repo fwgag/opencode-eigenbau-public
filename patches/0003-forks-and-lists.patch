@@ -1,0 +1,385 @@
+diff --git a/packages/desktop/apps/desktop/src/shell/navigation/forks.rs b/packages/desktop/apps/desktop/src/shell/navigation/forks.rs
+new file mode 100644
+index 0000000..98e3f89
+--- /dev/null
++++ b/packages/desktop/apps/desktop/src/shell/navigation/forks.rs
+@@ -0,0 +1,143 @@
++//! Personal patch: a fork stands beside the session it was forked from and carries a mark.
++//! The relation is the server's own (`SessionInfo::fork_source`); nothing is saved here.
++
++use opencode_kit::model::SessionInfo;
++
++use crate::tabs::Tab;
++use crate::App;
++
++/// Leads a fork's title in the strips and lists.
++pub const MARK: &str = "↳ ";
++
++/// The session tab `t`'s session was forked from, on the server the window works against.
++pub fn source_of<'a>(s: &'a App, t: &Tab) -> Option<&'a str> {
++    if t.is_draft() || t.server != *crate::servers::runtime::active(s) {
++        return None;
++    }
++    let info = s.session(&t.id)?;
++    if !is_fork(info) {
++        return None;
++    }
++    info.fork_source()
++}
++
++/// The order that puts each row behind its parent, a row's own children behind it; `None`
++/// when no row has a parent among the rows.
++fn order_by_parent(parent: &[Option<usize>]) -> Option<Vec<usize>> {
++    if parent.iter().all(Option::is_none) {
++        return None;
++    }
++    let n = parent.len();
++    let mut out = Vec::with_capacity(n);
++    let mut done = vec![false; n];
++    let mut stack: Vec<usize> = Vec::new();
++    for root in 0..n {
++        if parent[root].is_some() || done[root] {
++            continue;
++        }
++        stack.push(root);
++        while let Some(k) = stack.pop() {
++            if done[k] {
++                continue;
++            }
++            done[k] = true;
++            out.push(k);
++            for c in (0..n).rev() {
++                if parent[c] == Some(k) && !done[c] {
++                    stack.push(c);
++                }
++            }
++        }
++    }
++    for k in 0..n {
++        if !done[k] {
++            out.push(k);
++        }
++    }
++    Some(out)
++}
++
++fn family_order(s: &App, tabs: &[&Tab]) -> Option<Vec<usize>> {
++    let parent: Vec<Option<usize>> = tabs
++        .iter()
++        .enumerate()
++        .map(|(k, t)| {
++            let src = source_of(s, t)?;
++            tabs.iter().position(|o| !o.is_draft() && o.server == t.server && o.id.as_str() == src).filter(|&p| p != k)
++        })
++        .collect();
++    order_by_parent(&parent)
++}
++
++/// Whether `info` is a fork: a root session with a source.
++pub fn is_fork(info: &SessionInfo) -> bool {
++    info.parent.is_none() && info.fork_source().is_some_and(|src| src != info.id.as_str())
++}
++
++/// A session's title as the lists show it: a fork's leads with [`MARK`].
++pub fn list_title(info: &SessionInfo) -> Box<str> {
++    if is_fork(info) { [MARK, &*info.title].concat().into_boxed_str() } else { info.title.clone() }
++}
++
++/// Whether `shown` is [`list_title`] of `info`, without building it.
++pub fn list_title_is(shown: &str, info: &SessionInfo) -> bool {
++    if is_fork(info) { shown.strip_prefix(MARK) == Some(&*info.title) } else { shown == &*info.title }
++}
++
++/// Home's rows with each fork moved behind its source.
++pub fn infos_beside_source(rows: &mut Vec<&SessionInfo>) {
++    let parent: Vec<Option<usize>> = rows
++        .iter()
++        .enumerate()
++        .map(|(k, ses)| {
++            if !is_fork(ses) {
++                return None;
++            }
++            let src = ses.fork_source()?;
++            rows.iter().position(|o| o.id.as_str() == src).filter(|&p| p != k)
++        })
++        .collect();
++    if let Some(order) = order_by_parent(&parent) {
++        *rows = order.into_iter().map(|k| rows[k]).collect();
++    }
++}
++
++/// The Sessions list's rows (`list`, indices into `sessions`) with each fork moved behind its
++/// source; `forks` maps a fork's key to its source's.
++pub fn list_beside_source(sessions: &[std::rc::Rc<super::model::NavSession>], forks: &std::collections::HashMap<String, String>, list: Vec<usize>) -> Vec<usize> {
++    if forks.is_empty() {
++        return list;
++    }
++    let parent: Vec<Option<usize>> = list
++        .iter()
++        .enumerate()
++        .map(|(k, &idx)| {
++            let src = forks.get(&*sessions[idx].key)?;
++            list.iter().position(|&o| &*sessions[o].key == src.as_str()).filter(|&p| p != k)
++        })
++        .collect();
++    match order_by_parent(&parent) {
++        Some(order) => order.into_iter().map(|k| list[k]).collect(),
++        None => list,
++    }
++}
++
++/// `tabs` with each fork moved behind its source.
++pub fn tabs_beside_source<'t>(s: &App, tabs: Vec<&'t Tab>) -> Vec<&'t Tab> {
++    match family_order(s, &tabs) {
++        Some(order) => order.into_iter().map(|k| tabs[k]).collect(),
++        None => tabs,
++    }
++}
++
++/// `indices` into `s.tabs` with each fork moved behind its source.
++pub fn beside_source(s: &App, indices: Vec<usize>) -> Vec<usize> {
++    let tabs: Vec<&Tab> = indices.iter().filter_map(|&i| s.tabs.get(i)).collect();
++    if tabs.len() != indices.len() {
++        return indices;
++    }
++    match family_order(s, &tabs) {
++        Some(order) => order.into_iter().map(|k| indices[k]).collect(),
++        None => indices,
++    }
++}
+diff --git a/packages/desktop/apps/desktop/src/shell/navigation/mod.rs b/packages/desktop/apps/desktop/src/shell/navigation/mod.rs
+index d961cdf..55b9046 100644
+--- a/packages/desktop/apps/desktop/src/shell/navigation/mod.rs
++++ b/packages/desktop/apps/desktop/src/shell/navigation/mod.rs
+@@ -5,6 +5,7 @@
+ pub mod archive;
+ pub mod customize;
+ pub mod drafts;
++pub mod forks;
+ pub mod groups;
+ pub mod hide;
+ pub mod layout_editor;
+diff --git a/packages/desktop/apps/desktop/src/shell/navigation/model.rs b/packages/desktop/apps/desktop/src/shell/navigation/model.rs
+index e66132a..ee1262b 100644
+--- a/packages/desktop/apps/desktop/src/shell/navigation/model.rs
++++ b/packages/desktop/apps/desktop/src/shell/navigation/model.rs
+@@ -210,6 +210,9 @@ pub struct ViewInput {
+     pub drafts: SharedSlice<NavDraft>,
+     pub pins: SharedSlice<String>,
+     pub groups: Rc<GroupsDoc>,
++    /// Personal patch: own projects and each fork's source key (`own_projects`, `forks`).
++    pub own_projects: Rc<super::own_projects::Doc>,
++    pub forks: Rc<HashMap<String, String>>,
+     pub selected: Option<String>,
+     pub now: i64,
+     pub servers: SharedSlice<NavServer>,
+@@ -237,6 +240,8 @@ impl ViewInput {
+             && rc_eq(&self.collapsed, &other.collapsed)
+             && rc_eq(&self.subagents, &other.subagents)
+             && rc_eq(&self.groups, &other.groups)
++            && rc_eq(&self.own_projects, &other.own_projects)
++            && rc_eq(&self.forks, &other.forks)
+             && (self.sessions.ptr_eq(&other.sessions)
+                 || self.sessions.iter().zip(other.sessions.iter()).all(|(a, b)| Rc::ptr_eq(a, b)))
+     }
+diff --git a/packages/desktop/apps/desktop/src/shell/navigation/source.rs b/packages/desktop/apps/desktop/src/shell/navigation/source.rs
+index 6570278..1c04e26 100644
+--- a/packages/desktop/apps/desktop/src/shell/navigation/source.rs
++++ b/packages/desktop/apps/desktop/src/shell/navigation/source.rs
+@@ -416,7 +416,7 @@ fn collect_server<'a>(
+             if c.nav.project_id.as_deref().is_some_and(is_closed) && current_root_id != Some(info.id.as_str()) {
+                 continue;
+             }
+-            if c.nav.title == info.title
++            if super::forks::list_title_is(&c.nav.title, info)
+                 && c.nav.parent_id == info.parent
+                 && c.nav.branch.as_deref() == branch_str
+                 && c.nav.detached == detached
+@@ -435,7 +435,7 @@ fn collect_server<'a>(
+             let branch = if c.nav.branch.as_deref() == branch_str { c.nav.branch.clone() } else { branch_str.map(Rc::from) };
+             let updated = Rc::new(NavSession {
+                 key: Rc::clone(&c.nav.key), uid: Rc::clone(&c.nav.uid), server: snap.server.clone(),
+-                id: c.nav.id.clone(), parent_id: info.parent.clone(), title: info.title.clone(),
++                id: c.nav.id.clone(), parent_id: info.parent.clone(), title: super::forks::list_title(info),
+                 directory: c.nav.directory.share(), project_id: c.nav.project_id.clone(),
+                 project_name: Rc::clone(&c.nav.project_name), branch, detached, worktree: c.nav.worktree.clone(),
+                 running_children, status: st, request_since, run_since, activity, archived, hidden, hidden_at,
+@@ -479,7 +479,7 @@ fn collect_server<'a>(
+             server: snap.server.clone(),
+             id: info.id.clone(),
+             parent_id: info.parent.clone(),
+-            title: info.title.clone(),
++            title: super::forks::list_title(info),
+             directory: info.directory.share(),
+             project_id, project_name, branch: branch_str.map(Rc::from), detached, worktree,
+             running_children, status: st, request_since, run_since, activity, archived, hidden, hidden_at,
+@@ -744,7 +744,19 @@ pub fn collect_input(s: &App) -> ViewInput {
+ 
+     let selected = resolve_selected_with(s, &here, show_subagents, &server_included);
+ 
++    // Personal patch: each listed fork's source, for the list's order (`forks`).
++    let forks: HashMap<String, String> = sessions
++        .iter()
++        .filter(|n| n.server == here && n.title.starts_with(super::forks::MARK))
++        .filter_map(|n| {
++            let src = s.session_untracked(n.id.as_str())?.fork_source()?;
++            Some((n.key.to_string(), nav_key(&n.server, src)))
++        })
++        .collect();
++    let own_projects = Rc::new(nav_state.own_projects.clone());
+     ViewInput {
++        own_projects,
++        forks: Rc::new(forks),
+         sessions: SharedSlice::from(sessions),
+         drafts: SharedSlice::from(drafts),
+         pins: SharedSlice::from(pin_keys),
+diff --git a/packages/desktop/apps/desktop/src/shell/navigation/tabs.rs b/packages/desktop/apps/desktop/src/shell/navigation/tabs.rs
+index 2ab22dc..5c30472 100644
+--- a/packages/desktop/apps/desktop/src/shell/navigation/tabs.rs
++++ b/packages/desktop/apps/desktop/src/shell/navigation/tabs.rs
+@@ -61,24 +61,21 @@ pub fn visible_uids(s: &App) -> Vec<String> {
+             if nav.collapsed.contains(&sec_id) {
+                 continue;
+             }
+-            for (t, gid) in unpinned.iter().zip(&gids) {
+-                if *gid == Some(g.id.as_str()) {
+-                    let uid = t.uid_str();
+-                    if seen.insert(uid) {
+-                        added.push(uid);
+-                    }
+-                }
+-            }
+-        }
+-        for (t, gid) in unpinned.iter().zip(&gids) {
+-            let grouped = gid.is_some_and(|gid| group_ids.contains(gid));
+-            if !grouped {
++            let members: Vec<&Tab> = unpinned.iter().zip(&gids).filter(|(_, gid)| **gid == Some(g.id.as_str())).map(|(t, _)| *t).collect();
++            for t in super::forks::tabs_beside_source(s, members) {
+                 let uid = t.uid_str();
+                 if seen.insert(uid) {
+                     added.push(uid);
+                 }
+             }
+         }
++        let rest: Vec<&Tab> = unpinned.iter().zip(&gids).filter(|(_, gid)| !gid.is_some_and(|gid| group_ids.contains(gid))).map(|(t, _)| *t).collect();
++        for t in super::forks::tabs_beside_source(s, rest) {
++            let uid = t.uid_str();
++            if seen.insert(uid) {
++                added.push(uid);
++            }
++        }
+         added
+     };
+     out.reserve(extra.len());
+@@ -118,6 +115,7 @@ pub fn vertical(s: &App, p: &Pal) -> El {
+             .filter(|(_, gid)| **gid == Some(g.id.as_str()))
+             .map(|((i, _), _)| *i)
+             .collect();
++        let indices = super::forks::beside_source(s, indices);
+         if indices.is_empty() {
+             continue;
+         }
+@@ -219,6 +217,7 @@ pub fn vertical(s: &App, p: &Pal) -> El {
+         .filter(|(_, gid)| !gid.is_some_and(|gid| group_ids.contains(gid)))
+         .map(|((i, _), _)| *i)
+         .collect();
++    let ungrouped = super::forks::beside_source(s, ungrouped);
+     if !ungrouped.is_empty() {
+         if !sections.breaks.is_empty() {
+             let rest_gap_h = if last_group_expanded { REST_GAP_EXPANDED_H } else { REST_GAP_H };
+@@ -318,6 +317,7 @@ pub fn horizontal_strip_indices(s: &App, p: &Pal) -> (Vec<usize>, tab_strip::Sec
+             .filter(|(_, gid)| **gid == Some(g.id.as_str()))
+             .map(|((i, _), _)| *i)
+             .collect();
++        let members = super::forks::beside_source(s, members);
+         if members.is_empty() {
+             continue;
+         }
+@@ -333,6 +333,7 @@ pub fn horizontal_strip_indices(s: &App, p: &Pal) -> (Vec<usize>, tab_strip::Sec
+         .filter(|(_, gid)| !gid.is_some_and(|gid| group_ids.contains(gid)))
+         .map(|((i, _), _)| *i)
+         .collect();
++    let rest = super::forks::beside_source(s, rest);
+     if !shown.is_empty() && !rest.is_empty() {
+         let line = el().key("nav-top-rest-divider").size(1.0, 16.0).fill(p.border_muted).a11y_hidden();
+         sections.push_break("nav-top-rest", shown.len(), line, 1.0);
+diff --git a/packages/desktop/apps/desktop/src/shell/navigation/view_model.rs b/packages/desktop/apps/desktop/src/shell/navigation/view_model.rs
+index e7892c1..986c8dc 100644
+--- a/packages/desktop/apps/desktop/src/shell/navigation/view_model.rs
++++ b/packages/desktop/apps/desktop/src/shell/navigation/view_model.rs
+@@ -243,7 +243,7 @@ pub fn project(input: &ViewInput, settings: &NavigationSettings) -> ListView {
+     let flatten = FlattenCtx { input, children: &children, must_show: &must_show, listed_below: &listed_below, cmp_recent: &cmp_recent };
+     let build_entries = |mut list: Vec<usize>, sort: &dyn Fn(&usize, &usize) -> Ordering| -> Vec<SessionEntry> {
+         list.sort_unstable_by(sort);
+-        flatten.flatten_roots(list)
++        flatten.flatten_roots(super::forks::list_beside_source(&input.sessions, &input.forks, list))
+     };
+ 
+     let mut placed: Vec<usize> = Vec::new();
+@@ -314,6 +314,7 @@ pub fn project(input: &ViewInput, settings: &NavigationSettings) -> ListView {
+             .filter(|&idx| input.groups.membership.get(&*input.sessions[idx].key).map(String::as_str) == Some(g.id.as_str()))
+             .collect();
+         members.sort_unstable_by(&cmp_manual);
++        let members = super::forks::list_beside_source(&input.sessions, &input.forks, members);
+         specs.push(Spec::sessions(format!("group:{}", g.id), SectionKind::Group, Some(SectionHeading::Group(g.clone())), flatten.flatten_roots(members)));
+     }
+     let ungrouped = |idx: usize| input.groups.membership.get(&*input.sessions[idx].key).is_none_or(|gid| !group_ids.contains(gid.as_str()));
+@@ -323,6 +324,19 @@ pub fn project(input: &ViewInput, settings: &NavigationSettings) -> ListView {
+         body_sessions.into_iter().filter(|&idx| ungrouped(idx)).collect()
+     };
+ 
++    // Personal patch: own projects follow the manual groups, each as a section of its own.
++    let mut ungrouped_sessions = ungrouped_sessions;
++    for name in &input.own_projects.names {
++        let (members, rest): (Vec<usize>, Vec<usize>) =
++            ungrouped_sessions.into_iter().partition(|&idx| input.own_projects.of(&input.sessions[idx].key) == Some(name.as_str()));
++        ungrouped_sessions = rest;
++        if members.is_empty() {
++            continue;
++        }
++        let heading = super::groups::NavGroup { id: format!("ownproj:{name}"), name: name.clone(), color: crate::tabs::pins::PinColor::Gray };
++        specs.push(Spec::sessions(format!("group:ownproj:{name}"), SectionKind::Group, Some(SectionHeading::Group(heading)), build_entries(members, &cmp_recent)));
++    }
++
+     match settings.group_by.effective(input.servers.len()) {
+         GroupBy::None => specs.push(Spec::sessions("main", SectionKind::Main, None, build_entries(ungrouped_sessions, &cmp_recent))),
+         GroupBy::Status => {
+diff --git a/packages/desktop/apps/desktop/src/shell/view/home/list.rs b/packages/desktop/apps/desktop/src/shell/view/home/list.rs
+index 6134737..84e5258 100644
+--- a/packages/desktop/apps/desktop/src/shell/view/home/list.rs
++++ b/packages/desktop/apps/desktop/src/shell/view/home/list.rs
+@@ -140,6 +140,17 @@ impl App {
+                 }
+             }
+         }
++        // Personal patch: own projects' sessions together, each fork behind its source.
++        {
++            let own = &crate::shell::navigation::state(self).own_projects;
++            let here = crate::servers::runtime::active(self);
++            for list in rows.iter_mut() {
++                if !own.names.is_empty() {
++                    list.sort_by_key(|ses| own.rank(&crate::shell::navigation::groups::nav_key(here, ses.id.as_str())));
++                }
++                crate::shell::navigation::forks::infos_beside_source(list);
++            }
++        }
+         if let Some(h) = hold {
+             let place = |ses: &&SessionInfo| h.get(ses.id.as_str()).map_or(usize::MAX, |&(at, _)| at);
+             for list in rows.iter_mut().chain(folds.iter_mut().flat_map(|f| f.iter_mut().map(|f| &mut f.sessions))) {
+diff --git a/packages/desktop/apps/desktop/src/shell/view/tab_strip.rs b/packages/desktop/apps/desktop/src/shell/view/tab_strip.rs
+index 8611fa7..b4ce826 100644
+--- a/packages/desktop/apps/desktop/src/shell/view/tab_strip.rs
++++ b/packages/desktop/apps/desktop/src/shell/view/tab_strip.rs
+@@ -224,7 +224,11 @@ fn compute_tab_meta<'a>(
+     marks_snap: Option<&crate::session::meta::status::MarksSnapshot<'_>>,
+ ) -> TabMeta<'a> {
+     let draft = t.is_draft();
+-    let face = tab_face(s, t);
++    let mut face = tab_face(s, t);
++    // Personal patch: a fork's title leads with its mark (`navigation::forks`).
++    if crate::shell::navigation::forks::source_of(s, t).is_some() {
++        face.title = Cow::Owned([crate::shell::navigation::forks::MARK, face.title.as_ref()].concat());
++    }
+     let tgt = target(s, t);
+     let multi = ctx.sel_on && super::sidebar::selection::is_selected(s, &format!("tab:{uid}"));
+     let menu_open = ctx.menu_on == Some(&tgt);

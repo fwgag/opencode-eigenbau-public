@@ -1,0 +1,297 @@
+diff --git a/packages/desktop/apps/desktop/src/shell/navigation/mod.rs b/packages/desktop/apps/desktop/src/shell/navigation/mod.rs
+index 17b6462..4da3bba 100644
+--- a/packages/desktop/apps/desktop/src/shell/navigation/mod.rs
++++ b/packages/desktop/apps/desktop/src/shell/navigation/mod.rs
+@@ -15,6 +15,7 @@ pub(crate) mod pin_drag;
+ mod row;
+ mod row_actions;
+ pub mod source;
++pub mod tab_filter;
+ pub(crate) mod subagents;
+ pub mod tabs;
+ pub mod view_model;
+@@ -140,6 +141,7 @@ pub(crate) enum DeferredFocus {
+ pub struct NavState {
+     pub groups: groups::Store,
+     pub collapsed: model::Shared<HashSet<String>>,
++    pub tab_filter: Option<tab_filter::TabFilter>,
+     pub subagents: Vec<(String, model::SubagentView)>,
+     pub layout_editor: Option<RowLayout>,
+     pub(crate) last_auto_archive: std::cell::Cell<Option<f64>>,
+diff --git a/packages/desktop/apps/desktop/src/shell/navigation/tab_filter.rs b/packages/desktop/apps/desktop/src/shell/navigation/tab_filter.rs
+new file mode 100644
+index 0000000..cc229ad
+--- /dev/null
++++ b/packages/desktop/apps/desktop/src/shell/navigation/tab_filter.rs
+@@ -0,0 +1,152 @@
++//! Personal patch: a filter for the open tabs, set from two titlebar buttons (projects and
++//! manual groups). A filtered strip keeps every tab and draws the ones outside the filter faint. The filter lives for the window's run and is not saved.
++
++use rune::{PopupAnchor, Tx};
++
++use super::groups;
++use crate::popup::{self, Item, Menu};
++use crate::tabs::Tab;
++use crate::{App, TabStatus};
++
++/// Element keys of the two titlebar buttons, which anchor their menus.
++pub const PROJECTS_KEY: &str = "tab-filter-projects";
++pub const GROUPS_KEY: &str = "tab-filter-groups";
++
++const ALL: &str = "tabfilter:all";
++const WAITING: &str = "tabfilter:waiting";
++const PROJECT: &str = "tabfilter:project:";
++const GROUP: &str = "tabfilter:group:";
++
++#[derive(Clone, Debug, PartialEq, Eq)]
++pub enum TabFilter {
++    /// Tabs whose session waits for an answer or a permission.
++    Waiting,
++    /// Tabs of one project (its id, or the folder of a tab without a project).
++    Project(String),
++    /// Tabs of one manual group (its id).
++    Group(String),
++}
++
++pub fn active(s: &App) -> Option<&TabFilter> {
++    super::state(s).tab_filter.as_ref()
++}
++
++/// Whether the strips draw `t` faint: a filter is on, `t` is outside it and is not the open tab.
++pub fn dims(s: &App, t: &Tab) -> bool {
++    let Some(filter) = active(s) else { return false };
++    if s.current_tab_str() == Some(t.uid_str()) {
++        return false;
++    }
++    !matches(s, filter, t)
++}
++
++fn matches(s: &App, filter: &TabFilter, t: &Tab) -> bool {
++    match filter {
++        TabFilter::Waiting => waiting(s, t),
++        TabFilter::Project(key) => project_of(s, t).0 == *key,
++        TabFilter::Group(id) => group_of(s, t).is_some_and(|g| g == id.as_str()),
++    }
++}
++
++fn waiting(s: &App, t: &Tab) -> bool {
++    !t.is_draft() && s.tab_status_of(t) == Some(TabStatus::Attention)
++}
++
++/// A tab's project as `(key, name)`.
++fn project_of(s: &App, t: &Tab) -> (String, String) {
++    let face = crate::view::tab_strip::face(s, t);
++    let folder = |dir: &str| {
++        let name = opencode_kit::path::basename(dir.trim_end_matches(['/', '\\']));
++        if name.is_empty() { dir.to_owned() } else { name.to_owned() }
++    };
++    match face.project {
++        Some(pr) => {
++            let name = if pr.name.as_str().is_empty() { folder(pr.directory.as_str()) } else { pr.name.as_str().to_owned() };
++            (pr.id.as_str().to_owned(), name)
++        }
++        None => (face.dir.to_owned(), folder(face.dir)),
++    }
++}
++
++fn group_of<'a>(s: &'a App, t: &Tab) -> Option<&'a str> {
++    if t.is_draft() {
++        return None;
++    }
++    super::state(s).groups.doc.membership.get(&groups::nav_key(&t.server, &t.id)).map(String::as_str)
++}
++
++fn count(n: usize) -> String {
++    n.to_string()
++}
++
++fn head(s: &App, label: &str) -> Menu {
++    let now = active(s);
++    let pending = s.tabs.iter().filter(|t| s.tab_in_strip(t) && waiting(s, t)).count();
++    Menu::new(label.to_owned())
++        .item(Item::new(ALL, "Alle Tabs").checked(now.is_none()))
++        .item(Item::new(WAITING, "Wartet auf dich").note(count(pending)).checked(now == Some(&TabFilter::Waiting)))
++        .separator()
++}
++
++fn projects_menu(s: &App) -> Menu {
++    let now = active(s);
++    let mut rows: Vec<(String, String, usize)> = Vec::new();
++    for t in s.tabs.iter().filter(|t| s.tab_in_strip(t)) {
++        let (key, name) = project_of(s, t);
++        match rows.iter_mut().find(|r| r.0 == key) {
++            Some(r) => r.2 += 1,
++            None => rows.push((key, name, 1)),
++        }
++    }
++    let mut menu = head(s, "Projekte");
++    for (key, name, n) in rows {
++        let on = matches!(now, Some(TabFilter::Project(k)) if *k == key);
++        menu = menu.item(Item::new(format!("{PROJECT}{key}"), name).note(count(n)).checked(on));
++    }
++    menu
++}
++
++fn groups_menu(s: &App) -> Menu {
++    let now = active(s);
++    let mut menu = head(s, "Gruppen");
++    let doc = &super::state(s).groups.doc;
++    if doc.groups.is_empty() {
++        return menu.item(Item::new("tabfilter:none", "Keine Gruppen").enabled(false));
++    }
++    for g in &doc.groups {
++        let n = s.tabs.iter().filter(|t| s.tab_in_strip(t) && group_of(s, t) == Some(g.id.as_str())).count();
++        let on = matches!(now, Some(TabFilter::Group(id)) if *id == g.id);
++        menu = menu.item(Item::new(format!("{GROUP}{}", g.id), g.name.clone()).note(count(n)).checked(on));
++    }
++    menu
++}
++
++fn open(s: &mut App, menu: Menu, key: &str, tx: &mut Tx) {
++    tx.instant();
++    popup::open(s, menu, PopupAnchor::Key(key.to_owned()), tx, |s: &mut App, picked, tx| {
++        let Some(id) = picked else { return };
++        tx.instant();
++        let filter = if id == ALL {
++            None
++        } else if id == WAITING {
++            Some(TabFilter::Waiting)
++        } else if let Some(key) = id.strip_prefix(PROJECT) {
++            Some(TabFilter::Project(key.to_owned()))
++        } else if let Some(gid) = id.strip_prefix(GROUP) {
++            Some(TabFilter::Group(gid.to_owned()))
++        } else {
++            return;
++        };
++        super::state_mut(s).tab_filter = filter;
++    });
++}
++
++pub fn open_projects(s: &mut App, tx: &mut Tx) {
++    let menu = projects_menu(s);
++    open(s, menu, PROJECTS_KEY, tx);
++}
++
++pub fn open_groups(s: &mut App, tx: &mut Tx) {
++    let menu = groups_menu(s);
++    open(s, menu, GROUPS_KEY, tx);
++}
+diff --git a/packages/desktop/apps/desktop/src/shell/view/tab_strip.rs b/packages/desktop/apps/desktop/src/shell/view/tab_strip.rs
+index 13ae54f..8611fa7 100644
+--- a/packages/desktop/apps/desktop/src/shell/view/tab_strip.rs
++++ b/packages/desktop/apps/desktop/src/shell/view/tab_strip.rs
+@@ -211,6 +211,8 @@ pub(super) struct TabMeta<'a> {
+     pub marked: bool,
+     pub menu_open: bool,
+     pub routed: bool,
++    /// Personal patch: outside the active tab filter (`navigation::tab_filter`).
++    pub dimmed: bool,
+ }
+ 
+ fn compute_tab_meta<'a>(
+@@ -237,7 +239,8 @@ fn compute_tab_meta<'a>(
+     let has_draft = !draft && super::sidebar::pins::session_has_draft(s, &t.server, &t.id, is_active);
+     let routed =
+         !draft && ctx.routed_session.is_some_and(|(server, root)| *server == t.server && root == t.id);
+-    TabMeta { face, target: tgt, mark, muted, has_draft, marked, menu_open, routed }
++    let dimmed = crate::shell::navigation::tab_filter::dims(s, t);
++    TabMeta { face, target: tgt, mark, muted, has_draft, marked, menu_open, routed, dimmed }
+ }
+ 
+ /// Checks whether a cross-window drag is hovering over `tab_drag` without cloning an idle
+@@ -322,7 +325,7 @@ fn strip_memo_ver(
+             m.face.title.as_ref(),
+             m.face.dir,
+             project_key,
+-            (m.mark, m.muted, m.has_draft, m.marked, m.menu_open, m.routed),
++            (m.mark, m.muted, m.has_draft, m.marked, m.menu_open, m.routed, m.dimmed),
+         )
+             .hash(&mut h);
+     }
+@@ -399,7 +402,9 @@ fn strip(
+         ren.spot == Spot::Tab
+             && indices.iter().filter_map(|&i| tabs_ref.get(i)).any(|t| t.id == ren.id && t.server == ren.server)
+     });
+-    let can_memo_strip = !dragging_any && sections.breaks.is_empty() && !renaming_any;
++    // Personal patch: a filtered strip dims tabs by state the strip's cache does not key on.
++    let can_memo_strip = !dragging_any && sections.breaks.is_empty() && !renaming_any
++        && crate::shell::navigation::tab_filter::active(s).is_none();
+     let pal_key = (p.theme, p.generation, p.dark, p.forced, p.readable, opencode_ui::readability::stamp());
+     let icons_ver = cache::cell_ver(&s.appearance_state.icons);
+     let scale_bits = session_view::scroller::device_scale().to_bits();
+diff --git a/packages/desktop/apps/desktop/src/shell/view/tab_strip/slot.rs b/packages/desktop/apps/desktop/src/shell/view/tab_strip/slot.rs
+index f2d1993..70e8ccf 100644
+--- a/packages/desktop/apps/desktop/src/shell/view/tab_strip/slot.rs
++++ b/packages/desktop/apps/desktop/src/shell/view/tab_strip/slot.rs
+@@ -379,6 +379,7 @@ pub(super) fn item<'a>(
+     let mark = meta.mark;
+     let unread = mark == Some(TabItemStatus::Unread);
+     let muted = meta.muted;
++    let dimmed = meta.dimmed;
+     let display_mark = if muted { None } else { mark };
+     let is_active = ctx.active_index == Some(index);
+     let prev_is_active = !ctx.vertical && index > 0 && ctx.active_index == Some(index - 1);
+@@ -418,7 +419,7 @@ pub(super) fn item<'a>(
+     let slot_ver = can_memo_slot.then(|| {
+         let mut h = DefaultHasher::new();
+         (
+-            (uid.as_str(), t.server.as_str(), is_active, is_adjacent_to_active, prev_is_active, mark, display_mark, muted, has_draft, unread),
++            (uid.as_str(), t.server.as_str(), is_active, is_adjacent_to_active, prev_is_active, mark, display_mark, muted, has_draft, unread, dimmed),
+             (face.title.as_ref(), drag_active, ctx.drag_pressed, marked, active, flight.as_deref(), heard),
+             (strip_key, ctx.vertical, index, tab_index, ctx.count, ctx.viewport_bits, ctx.width_lock_bits, ctx.nav_ids_ver, ctx.order_ver, prev_id, slot_breaks),
+             (ctx.pal_key, ctx.icons_ver, ctx.scale_bits, ctx.locale_id),
+@@ -473,6 +474,8 @@ pub(super) fn item<'a>(
+     }
+     let (count, vertical, hover_none) = (ctx.count, ctx.vertical, ctx.hover_none);
+     item.decorate(move |slot, density| {
++        // Personal patch: a tab outside the active filter is drawn faint.
++        let slot = if dimmed { slot.opacity(0.4) } else { slot };
+         if let Some(ver) = slot_ver {
+             let slot_key = format!("t-{}", nav_ids[index]);
+             // Pre-apply `aria_tab` attributes inside the memo so `built.root` matches the
+diff --git a/packages/desktop/apps/desktop/src/shell/view/titlebar.rs b/packages/desktop/apps/desktop/src/shell/view/titlebar.rs
+index 01cf9e6..e85d9b8 100644
+--- a/packages/desktop/apps/desktop/src/shell/view/titlebar.rs
++++ b/packages/desktop/apps/desktop/src/shell/view/titlebar.rs
+@@ -134,7 +134,8 @@ pub(super) fn titlebar(s: &App, p: &Pal, cx: &mut Cx<App>) -> Option<El> {
+     }
+     // `-me-0.5`: the first tab's avatar 10 from Search, past the row's gap and the tab's own inset (#63108).
+     let nav = row().key("titlebar-nav").gap(2.0).mr(-2.0).center_y()
+-        .child(home_button(s, p)).child(search_button(p)).child(automations_button(s, p));
++        .child(home_button(s, p)).child(search_button(p)).child(automations_button(s, p))
++        .child(projects_button(s, p)).child(groups_button(s, p));
+     let pinned_bar = super::sidebar::pinned_area::horizontal(s, p);
+     let (visible_indices, sections) = crate::shell::navigation::tabs::horizontal_strip_indices(s, p);
+     // Floor-quantize overflowing strip widths to 8 pt steps so the budget never exceeds the
+@@ -205,6 +206,31 @@ fn automations_button(s: &App, p: &Pal) -> El {
+         .on_press(|s: &mut App, tx: &mut Tx| crate::automations::toggle(s, tx))
+ }
+ 
++/// Personal patch: two layers, the glyph of the manual groups' tab filter.
++static TAB_GROUPS: Icon = Icon {
++    name: "tab-filter-groups",
++    view: 16.0,
++    body: r#"<path d="M8 2.5L14 5.5L8 8.5L2 5.5L8 2.5ZM2.5 8.5L8 11.25L13.5 8.5M2.5 11L8 13.75L13.5 11" stroke-linecap="round" stroke-linejoin="round" stroke="currentColor"/>"#,
++};
++
++/// Personal patch: the tab filter by project (`navigation::tab_filter`).
++fn projects_button(s: &App, p: &Pal) -> El {
++    use crate::shell::navigation::tab_filter::{self, TabFilter};
++    let on = matches!(tab_filter::active(s), Some(TabFilter::Project(_) | TabFilter::Waiting));
++    nav_button(p, tab_filter::PROJECTS_KEY, "Projekte", &ic::FOLDER, on)
++        .help("Projekte")
++        .on_press(|s: &mut App, tx: &mut Tx| tab_filter::open_projects(s, tx))
++}
++
++/// Personal patch: the tab filter by manual group (`navigation::tab_filter`).
++fn groups_button(s: &App, p: &Pal) -> El {
++    use crate::shell::navigation::tab_filter::{self, TabFilter};
++    let on = matches!(tab_filter::active(s), Some(TabFilter::Group(_) | TabFilter::Waiting));
++    nav_button(p, tab_filter::GROUPS_KEY, "Gruppen", &TAB_GROUPS, on)
++        .help("Gruppen")
++        .on_press(|s: &mut App, tx: &mut Tx| tab_filter::open_groups(s, tx))
++}
++
+ fn home_button(s: &App, p: &Pal) -> El {
+     let label = t!("home.title");
+     nav_button(p, "home", label, &super::sidebar::pinned_area::SESSIONS_STACK, s.home_shown())
