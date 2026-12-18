@@ -1,0 +1,76 @@
+diff --git a/packages/desktop/apps/desktop/src/shell/navigation/row.rs b/packages/desktop/apps/desktop/src/shell/navigation/row.rs
+index 4f4b177..dd5617b 100644
+--- a/packages/desktop/apps/desktop/src/shell/navigation/row.rs
++++ b/packages/desktop/apps/desktop/src/shell/navigation/row.rs
+@@ -255,12 +255,10 @@ fn render_draft_row_inner(p: &Pal, uid: &str, id: &str, title: String, selected:
+     })
+ }
+ 
+-fn family_badge(p: &Pal, sr: &SessionRow, tag: &'static str, caption: &str, description: &str) -> El {
+-    let badge = head_tag(p, tag, caption, p.muted);
+-    let Some(view) = sr.subagents else { return badge.help(description.to_owned()) };
++fn family_toggle(p: &Pal, sr: &SessionRow, view: SubagentView) -> El {
+     let key = sr.session.key.clone();
+     let action = if view.folded() { "Unterhaltungen ausklappen" } else { "Unterhaltungen einklappen" };
+-    let label = format!("{description}: {action}");
++    let label = action.to_owned();
+     row().key(format!("nav-sub-toggle-{}", sr.uid()))
+         .role("button")
+         .label(label.clone())
+@@ -268,15 +266,14 @@ fn family_badge(p: &Pal, sr: &SessionRow, tag: &'static str, caption: &str, desc
+         .expanded(!view.folded())
+         .focusable(true)
+         .focus_inset(p)
+-        .h(16.0).center_y().gap(1.0)
++        .size(16.0, 16.0).center()
+         .radius(4.0)
+         .hover(p.layer2)
+         .on_press(move |s: &mut App, tx: &mut Tx| {
+             tx.instant();
+             super::subagents::set(s, &key, view.step(SubagentAction::ToggleBranch));
+         })
+-        .child(badge)
+-        .child(icon(&ic::CHEVRON_DOWN, 10.0).color(p.icon_muted)
++        .child(icon(&ic::CHEVRON_DOWN, 12.0).color(p.icon_muted)
+             .icon_rotation(if view.folded() { -std::f32::consts::FRAC_PI_2 } else { 0.0 })
+             .mirror_in_rtl())
+ }
+@@ -550,15 +547,16 @@ fn render_session_row(
+                 if sr.depth > 0 {
+                     return row().key("own-child").grow(1.0).shrink().min_w(0.0).gap(4.0).center_y()
+                         .child(if fork {
+-                            family_badge(p, sr, "own-branch", "Fork", "Fork")
++                            head_tag(p, "own-branch", "Fork", p.muted).help("Fork")
+                         } else {
+-                            family_badge(p, sr, "own-sub", "Sub", "Subsession")
++                            head_tag(p, "own-sub", "Sub", p.muted).help("Subsession")
+                         })
++                        .children(sr.subagents.map(|v| family_toggle(p, sr, v)))
+                         .child(make_title()).children(trailing_mark).child(state);
+                 }
+                 {
+                         let mut top = row().key("own-head").w_full().h(16.0).gap(6.0).center_y()
+-                            .child(family_badge(p, sr, "own-folder", &folder_initials(&info.project_name), &info.project_name))
++                            .child(head_tag(p, "own-folder", &folder_initials(&info.project_name), p.muted).help(info.project_name.to_string()))
+                             .child(text(head_label.clone().unwrap_or_default()).key("own-label").font(SUB_META).color(p.faint).shrink().min_w(0.0).truncate().dir(rune::Direction::Auto));
+                         if head_fork {
+                             top = top.child(head_tag(p, "own-fork", "Fork", p.accent));
+@@ -567,7 +565,8 @@ fn render_session_row(
+                             top = top.child(head_tag(p, "own-worktree", "Worktree", p.info));
+                         }
+                         let top = top.child(el().grow(1.0).shrink().min_w(0.0)).children(trailing_mark).child(state);
+-                        let bottom = row().key("own-title").w_full().gap(6.0).center_y().child(make_title())
++                        let bottom = row().key("own-title").w_full().gap(6.0).center_y()
++                            .children(sr.subagents.map(|v| family_toggle(p, sr, v))).child(make_title())
+                             .children(head_provider.as_deref().and_then(|ids| logo_stack(p, ids)));
+                         col().grow(1.0).shrink().min_w(0.0).gap(HEAD_GAP).child(top).child(bottom)
+                 }
+@@ -591,7 +590,7 @@ fn render_session_row(
+             .w_full()
+             .min_h(h)
+             .pl(row_start(nesting, sr.depth))
+-            .children((detailed && sr.subagents.is_some()).then(|| family_badge(p, sr, "own-group", "…", "Sitzung")))
++            .children(sr.subagents.filter(|_| detailed).map(|v| family_toggle(p, sr, v)))
+             .pr(end_pad + if always_show_actions { end_clear } else { 0.0 })
+             .py(if detailed || head { 6.0 } else { 0.0 })
+             .center_y()

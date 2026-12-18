@@ -57,5 +57,9 @@ scripts/install.sh                         # neueste Ausgabe installieren
 | `0020-family-badges.patch` | Ordnerkürzel und Kennzeichnungen „Sub“ und „Fork“ klappen vorhandene Untereinträge links auf und zu. Der rechte Rand bleibt für Status und Modelllogos frei. |
 | `0021-one-model-trigger.patch` | Logo, Name, Denkstufe und Blitz öffnen als eine Schaltfläche die Modellwahl. |
 | `0022-reply-actions.patch` | Unter Antworten stehen Kopieren, Fork bis einschließlich dieser Antwort, temporärer Seitenchat, Modell mit Denkstufe und Fast-Blitz, Dauer und relatives Alter. Der Seitenchat benötigt das Modellwahl-Plugin. |
+| `0023-project-filter.patch` | Der Projektfilter zeigt erkannte Projekte und persönliche Zuordnungen getrennt an. |
+| `0024-list-input.patch` | Ein Zeilenumbruch im Eingabefeld setzt Markdown-Listen fort. Ein leerer Eintrag beendet die Liste. |
+| `0025-title-toggle.patch` | Der Pfeil zum Aufklappen steht direkt vor dem Sitzungstitel. |
+| `0026-layout-and-modes.patch` | Der Seitenleistenknopf wechselt zwischen Liste und Tabs. Walk und Sleep rufen Befehle des lokalen Plugins auf. |
 
 Einen Patch ändern: OpenCode-Quellcode der Zielversion auschecken, Patches einspielen, Code anpassen, `git diff` zurück nach `patches/` schreiben.

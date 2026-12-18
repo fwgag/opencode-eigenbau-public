@@ -1,0 +1,128 @@
+diff --git a/packages/desktop/apps/desktop/src/shell/nav/layout_state.rs b/packages/desktop/apps/desktop/src/shell/nav/layout_state.rs
+index c1c5a3a..bc6f3ea 100644
+--- a/packages/desktop/apps/desktop/src/shell/nav/layout_state.rs
++++ b/packages/desktop/apps/desktop/src/shell/nav/layout_state.rs
+@@ -285,6 +285,31 @@ impl App {
+         }
+     }
+ 
++    /// The header button switches navigation modes. A sidebar collapsed by shortcut
++    /// can still be reopened from its peek without changing the navigation mode.
++    pub(crate) fn toggle_session_layout(&mut self, tx: &mut Tx) {
++        use crate::settings::new_navigation::{NavMode, TabPosition};
++
++        if self.narrow() {
++            return;
++        }
++        if self.shows_sidebar() && !*self.sidebar_open {
++            self.toggle_sidebar(tx);
++            return;
++        }
++        let mode = if self.shows_sidebar() { NavMode::Tabs } else { NavMode::Sessions };
++        if mode == NavMode::Sessions {
++            *self.sidebar_open = true;
++        }
++        self.change_settings(|x| {
++            x.new_navigation.mode = mode;
++            if mode == NavMode::Tabs {
++                x.new_navigation.tab_position = TabPosition::Top;
++            }
++        });
++        self.sync_tab_layout(tx);
++    }
++
+     /// Reconciles the shell layout with Settings' Layout and Tab position, and starts the switch.
+     /// It ends a tab drag, a rename and the peek first, so nothing is mid-gesture while the tabs fly.
+     pub fn sync_tab_layout(&mut self, tx: &mut Tx) {
+diff --git a/packages/desktop/apps/desktop/src/shell/view/sidebar.rs b/packages/desktop/apps/desktop/src/shell/view/sidebar.rs
+index 3a94024..c3e03b6 100644
+--- a/packages/desktop/apps/desktop/src/shell/view/sidebar.rs
++++ b/packages/desktop/apps/desktop/src/shell/view/sidebar.rs
+@@ -433,6 +433,8 @@ fn own_footer(p: &Pal) -> El {
+     };
+     row().key("own-footer").w_full().h(28.0).mt(8.0).gap(2.0).center_y()
+         .child(button("own-settings-foot", "Einstellungen", &super::titlebar::OWN_GEAR).on_press(|s: &mut App, tx: &mut Tx| s.run_command("settings", tx)))
++        .child(button("own-walk-foot", "Walk", &super::titlebar::OWN_WALK).on_press(|s: &mut App, tx: &mut Tx| s.run_command("modellwahl.walk-foot", tx)))
++        .child(button("own-sleep-foot", "Sleep", &super::titlebar::OWN_SLEEP).on_press(|s: &mut App, tx: &mut Tx| s.run_command("modellwahl.sleep-foot", tx)))
+         .child(button("own-usage-foot", "Nutzung", &super::titlebar::OWN_USAGE).on_press(|s: &mut App, tx: &mut Tx| s.run_command("modellwahl.usage-foot", tx)))
+ }
+ 
+diff --git a/packages/desktop/apps/desktop/src/shell/view/sidebar/peek_chrome.rs b/packages/desktop/apps/desktop/src/shell/view/sidebar/peek_chrome.rs
+index 3cf1995..c47245c 100644
+--- a/packages/desktop/apps/desktop/src/shell/view/sidebar/peek_chrome.rs
++++ b/packages/desktop/apps/desktop/src/shell/view/sidebar/peek_chrome.rs
+@@ -81,7 +81,7 @@ fn can_peek(s: &App) -> bool {
+ /// crossfades the icons and keeps its `bg_base` unread ring inside the fading outline layer.
+ pub(crate) fn toggle_button(s: &App, p: &Pal, open: bool, handoff: bool) -> El {
+     let current = s.current_tab();
+-    let unread = !open
++    let unread = !open && s.shows_sidebar()
+         && s.tabs.iter().any(|t| {
+             s.tab_visible(t)
+                 && Some(t.uid()) != current
+@@ -102,7 +102,6 @@ pub(crate) fn toggle_button(s: &App, p: &Pal, open: bool, handoff: bool) -> El {
+         .role("button")
+         .label(if unread { t!("command.sidebar.toggle.unread") } else { t!("command.sidebar.toggle") })
+         .help(t!("command.sidebar.toggle"))
+-        .help_keys(crate::keymap::Bind::Sidebar.keycaps())
+         .size(28.0, 28.0)
+         .radius(6.0)
+         .focus_inset(p)
+@@ -111,7 +110,7 @@ pub(crate) fn toggle_button(s: &App, p: &Pal, open: bool, handoff: bool) -> El {
+         .press(p.pressed)
+         .hover_motion(INSTANT, INSTANT)
+         .on_press(|s: &mut App, tx: &mut Tx| {
+-            s.toggle_sidebar(tx);
++            s.toggle_session_layout(tx);
+         });
+     if handoff {
+         let outline = el()
+@@ -197,4 +196,4 @@ pub(crate) fn collapsed_slot(s: &App) -> El {
+     } else {
+         slot
+     }
+-}
+\ No newline at end of file
++}
+diff --git a/packages/desktop/apps/desktop/src/shell/view/titlebar.rs b/packages/desktop/apps/desktop/src/shell/view/titlebar.rs
+index a127488..cc96d57 100644
+--- a/packages/desktop/apps/desktop/src/shell/view/titlebar.rs
++++ b/packages/desktop/apps/desktop/src/shell/view/titlebar.rs
+@@ -132,11 +132,17 @@ pub(super) fn titlebar(s: &App, p: &Pal, cx: &mut Cx<App>) -> Option<El> {
+         };
+         return Some(bar.leading(toggle).build(&crate::palette::kit(p)));
+     }
++    let bar = bar.leading(toggle_button(s, p, false, false));
+     // `-me-0.5`: the first tab's avatar 10 from Search, past the row's gap and the tab's own inset (#63108).
+     let nav = row().key("titlebar-nav").gap(2.0).mr(-2.0).center_y()
+         .child(home_button(s, p)).child(search_button(p)).child(automations_button(s, p))
+         .child(projects_button(s, p)).child(groups_button(s, p))
+-        .child(own_settings_button(s, p)).child(own_usage_button(p));
++        .child(own_settings_button(s, p))
++        .child(nav_button(p, "own-walk", "Walk", &OWN_WALK, false).help("Walk")
++            .on_press(|s: &mut App, tx: &mut Tx| s.run_command("modellwahl.walk", tx)))
++        .child(nav_button(p, "own-sleep", "Sleep", &OWN_SLEEP, false).help("Sleep")
++            .on_press(|s: &mut App, tx: &mut Tx| s.run_command("modellwahl.sleep", tx)))
++        .child(own_usage_button(p));
+     let pinned_bar = super::sidebar::pinned_area::horizontal(s, p);
+     let (visible_indices, sections) = crate::shell::navigation::tabs::horizontal_strip_indices(s, p);
+     // Floor-quantize overflowing strip widths to 8 pt steps so the budget never exceeds the
+@@ -214,6 +220,18 @@ pub(crate) static TAB_GROUPS: Icon = Icon {
+     body: r#"<path d="M8 2.5L14 5.5L8 8.5L2 5.5L8 2.5ZM2.5 8.5L8 11.25L13.5 8.5M2.5 11L8 13.75L13.5 11" stroke-linecap="round" stroke-linejoin="round" stroke="currentColor"/>"#,
+ };
+ 
++pub(crate) static OWN_WALK: Icon = Icon {
++    name: "own-walk",
++    view: 16.0,
++    body: r#"<path d="M10 2.4a1.2 1.2 0 1 1-2.4 0 1.2 1.2 0 1 1 2.4 0ZM3 8l1-2.3 4-1.1 2.2 2.9 2.7.7M8 4.6 6.7 9l3.5 2.1 1 3.4M6.7 9l-1.1 3.1-2.8 2.2" stroke-linecap="round" stroke-linejoin="round" stroke="currentColor"/>"#,
++};
++
++pub(crate) static OWN_SLEEP: Icon = Icon {
++    name: "own-sleep",
++    view: 16.0,
++    body: r#"<path d="M7.3 1.7A6.4 6.4 0 1 0 14.3 9 5.6 5.6 0 0 1 7.3 1.7Z" stroke-linejoin="round" stroke="currentColor"/>"#,
++};
++
+ /// Personal patch: three bars, the glyph of the plans' usage.
+ pub(crate) static OWN_USAGE: Icon = Icon {
+     name: "own-usage",
