@@ -1,0 +1,94 @@
+diff --git a/packages/desktop/apps/desktop/src/shell/navigation/row.rs b/packages/desktop/apps/desktop/src/shell/navigation/row.rs
+index ace082e..adb06a7 100644
+--- a/packages/desktop/apps/desktop/src/shell/navigation/row.rs
++++ b/packages/desktop/apps/desktop/src/shell/navigation/row.rs
+@@ -550,9 +550,10 @@ fn render_session_row(
+                 })
+                 .child(body)
+                 .children(heard.map(|tab| crate::view::sidebar::pins::speaker_mark(p, tab)));
+-            // Personal patch: a row with nothing for the person to do is faint.
++            // Personal patch: a row with nothing for the person to do is faint, less so while it works.
+             let calm = !highlighted && !marked && matches!(sr.status, Status::Idle | Status::Working);
+-            let row_el = if calm { row_el.opacity(0.62) } else { row_el };
++            let strength = if sr.status == Status::Working { super::tab_filter::BUSY } else { super::tab_filter::REST };
++            let row_el = if calm { row_el.opacity(strength) } else { row_el };
+             let row_el = if draggable { pinned_drag(row_el, sr.uid(), drag_offset, drag_lifted) } else { row_el };
+             if muted || has_draft {
+                 let tab_status = match sr.status {
+diff --git a/packages/desktop/apps/desktop/src/shell/navigation/tab_filter.rs b/packages/desktop/apps/desktop/src/shell/navigation/tab_filter.rs
+index 6c8c3f9..0902713 100644
+--- a/packages/desktop/apps/desktop/src/shell/navigation/tab_filter.rs
++++ b/packages/desktop/apps/desktop/src/shell/navigation/tab_filter.rs
+@@ -169,8 +169,24 @@ fn sections(s: &App) -> &crate::tabs::sections::Doc {
+     &crate::tabs::sections::state(s).doc
+ }
+ 
+-/// How faint the strips draw `t`: 2 outside the active filter, 1 with no filter on and nothing
+-/// for the person to do in it (not waiting, unread or failed), else 0. The open tab is never faint.
++/// Personal patch: how strongly a row or tab at rest, and one that works, is drawn. One that
++/// waits for the person or is open is drawn in full.
++pub const REST: f32 = 0.62;
++pub const BUSY: f32 = 0.8;
++
++/// The strength of a tab's `dim_level`.
++pub fn dim_opacity(level: u8) -> Option<f32> {
++    match level {
++        3 => Some(BUSY),
++        2 => Some(0.4),
++        1 => Some(REST),
++        _ => None,
++    }
++}
++
++/// How faint the strips draw `t`: 2 outside the active filter, with no filter on 3 while it
++/// works and 1 with nothing for the person to do in it (not waiting, unread or failed), else 0.
++/// The open tab is never faint.
+ pub fn dim_level(s: &App, t: &Tab) -> u8 {
+     if dims(s, t) {
+         return 2;
+@@ -178,7 +194,13 @@ pub fn dim_level(s: &App, t: &Tab) -> u8 {
+     if active(s).is_some() || s.current_tab_str() == Some(t.uid_str()) {
+         return 0;
+     }
+-    if waiting(s, t) { 0 } else { 1 }
++    if waiting(s, t) {
++        0
++    } else if !t.is_draft() && s.tab_status_of(t) == Some(TabStatus::Busy) {
++        3
++    } else {
++        1
++    }
+ }
+ 
+ fn matches(s: &App, filter: &TabFilter, t: &Tab) -> bool {
+diff --git a/packages/desktop/apps/desktop/src/shell/view/tab_strip/cache.rs b/packages/desktop/apps/desktop/src/shell/view/tab_strip/cache.rs
+index c22f98b..9f855e9 100644
+--- a/packages/desktop/apps/desktop/src/shell/view/tab_strip/cache.rs
++++ b/packages/desktop/apps/desktop/src/shell/view/tab_strip/cache.rs
+@@ -601,7 +601,7 @@ pub(super) fn build_cached_strip_data(
+         } else {
+             let calls = !draft
+                 && matches!(mark_closed, Some(TabItemStatus::Attention | TabItemStatus::Unread | TabItemStatus::Failed));
+-            if calls { 0 } else { 1 }
++            if calls { 0 } else if !draft && mark_closed == Some(TabItemStatus::Busy) { 3 } else { 1 }
+         };
+         let hide_av = hide_avatars || bare.get(idx).copied().unwrap_or(false);
+         let lbl = vertical
+diff --git a/packages/desktop/apps/desktop/src/shell/view/tab_strip/slot.rs b/packages/desktop/apps/desktop/src/shell/view/tab_strip/slot.rs
+index a98f9d1..5e73b9c 100644
+--- a/packages/desktop/apps/desktop/src/shell/view/tab_strip/slot.rs
++++ b/packages/desktop/apps/desktop/src/shell/view/tab_strip/slot.rs
+@@ -512,10 +512,9 @@ pub(super) fn item<'a>(
+     let (count, vertical, hover_none) = (ctx.count, ctx.vertical, ctx.hover_none);
+     item.decorate(move |slot, density| {
+         // Personal patch: a tab outside the active filter is drawn faint.
+-        let slot = match dimmed {
+-            2 => slot.opacity(0.4),
+-            1 => slot.opacity(0.62),
+-            _ => slot,
++        let slot = match crate::shell::navigation::tab_filter::dim_opacity(dimmed) {
++            Some(strength) => slot.opacity(strength),
++            None => slot,
+         };
+         if let Some(ver) = slot_ver {
+             let slot_nav_ids = Rc::clone(&nav_ids);

@@ -85,6 +85,8 @@ Die App ist nicht signiert. Nach dem Laden über den Browser zeigt Windows beim 
 | `0033-session-keys.patch` | ⌘↑ und ⌘↓ wechseln in der Reihenfolge der Sitzungsliste zwischen Sessions mit Eingabefeld. Unteragenten werden übersprungen, Forks zählen nur bei ausgeklappter Gruppe. |
 | `0034-plugin-code-blocks.patch` | Codeblöcke der Sprachen `plotly` und `inline-image` gehen wie `ui-html` an Plugins. Ein Plugin darf 32 statt 16 Webansichten gleichzeitig halten. |
 | `0035-done-green.patch` | Der Status „Fertig“ erscheint grün wie abgeschlossene Schritte im Chat. Eingerückte Zeilen zeigen ihren Status nur als Symbol. |
+| `0036-active-child-rows.patch` | Unteragenten und Forks, die arbeiten oder warten, stehen immer unter ihrer Hauptsession, höchstens drei einzeln, wartende zuerst. Der Rest steckt in der Sammelzeile. |
+| `0037-title-levels.patch` | Arbeitende Sessions erscheinen in Sitzungsliste und Tabs heller als ruhende und dunkler als wartende. |
 
 Die früheren Patches 0010, 0017, 0018, 0020 und 0025 änderten nur die Sitzungszeile. Seit der Umstellung auf OpenCode v2.6.6 steckt ihr Endstand in `0007-sidebar-row-head.patch`.
 
