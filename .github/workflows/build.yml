@@ -118,9 +118,11 @@ jobs:
           TAG: ${{ needs.plan.outputs.tag }}
         run: scripts/publish.sh "$RELEASE" "$TAG" "$RUNNER_TEMP"/out/*
 
+  # Im täglichen Lauf baut Windows mit, sobald eine neue Ausgabe nötig ist. Mac und Windows hängen nicht
+  # voneinander ab: bricht eine Seite ab, legt die andere ihre Datei trotzdem ab.
   windows:
     needs: [plan, check]
-    if: always() && needs.plan.result == 'success' && (needs.check.result == 'success' || needs.check.result == 'skipped') && needs.plan.outputs.needed == 'true' && (inputs.stage == 'windows' || inputs.stage == 'all')
+    if: always() && needs.plan.result == 'success' && (needs.check.result == 'success' || needs.check.result == 'skipped') && needs.plan.outputs.needed == 'true' && (inputs.stage == 'windows' || inputs.stage == 'all' || github.event_name == 'schedule')
     runs-on: windows-latest
     timeout-minutes: 180
     defaults:
@@ -205,16 +207,17 @@ jobs:
           scripts/install.ps1 -Release $env:RELEASE
 
   report:
-    needs: [plan, check, build]
+    needs: [plan, check, build, windows]
     if: failure() && github.event_name == 'schedule'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - env:
           TAG: ${{ needs.plan.outputs.tag }}
+          PARTS: "Plan ${{ needs.plan.result }}, Prüfung ${{ needs.check.result }}, Mac ${{ needs.build.result }}, Windows ${{ needs.windows.result }}"
         run: |
           set -euo pipefail
           title="Eigenbau für OpenCode ${TAG:-neue Version} fehlgeschlagen"
           url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
           n=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "in:title \"$title\"" --json number --jq 'length')
-          [ "$n" != 0 ] || gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" --body "Die Patches passen nicht mehr oder der Bau bricht ab. Die installierte App bleibt unverändert. Lauf: $url"
+          [ "$n" != 0 ] || gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" --body "Die Patches passen nicht mehr oder der Bau bricht ab. Die installierte App bleibt unverändert. Stand der Teile: $PARTS. Fehlt nur die Windows-Datei, lässt sie sich mit der Stufe windows nachbauen. Lauf: $url"

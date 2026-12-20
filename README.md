@@ -5,7 +5,7 @@ Baut OpenCode Desktop für den Mac und auf Wunsch für Windows aus dem offiziell
 ## Aufbau
 
 - `patches/`: die eigenen Änderungen als Patch-Dateien, in Namensreihenfolge eingespielt.
-- `.github/workflows/build.yml`: prüft täglich, ob es eine neue OpenCode-Version gibt, spielt die Patches ein, prüft und baut die Mac-App und legt sie als Release ab. Die Windows-App baut er nur, wenn die Stufe `windows` oder `all` gewählt ist.
+- `.github/workflows/build.yml`: prüft täglich, ob es eine neue OpenCode-Version gibt, spielt die Patches ein, prüft und baut die Mac-App und legt sie als Release ab. Die Windows-App baut er im täglichen Lauf mit und von Hand über die Stufen `windows` und `all`.
 - `scripts/install.sh`: installiert die neueste gebaute App nach `/Applications`.
 - `scripts/install.ps1`: installiert die neueste gebaute Windows-App für den angemeldeten Benutzer.
 - `scripts/publish.sh`: hängt die gebauten Dateien an die Ausgabe, ohne die Dateien der anderen Plattform zu entfernen.
@@ -14,8 +14,8 @@ Baut OpenCode Desktop für den Mac und auf Wunsch für Windows aus dem offiziell
 
 1. Der tägliche Lauf findet die neue Version.
 2. Die Patches werden eingespielt und der Code wird auf Linux geprüft. Das ist günstig und fängt die meisten Fehler ab.
-3. Erst danach wird die Mac-App gebaut und als Release `<version>-p<patchstand>` abgelegt.
-4. Passt ein Patch nicht mehr, bricht der Lauf ab und legt ein Issue an. Die installierte App bleibt, wie sie ist.
+3. Erst danach werden die Mac-App und die Windows-App gebaut und als Release `<version>-p<patchstand>` abgelegt. Beide Bauten laufen unabhängig: scheitert einer, legt der andere seine Datei trotzdem ab.
+4. Passt ein Patch nicht mehr oder bricht ein Bau ab, legt der Lauf ein Issue an. Die installierte App bleibt, wie sie ist. Fehlt danach nur die Windows-Datei, lässt sie sich mit `stage=windows` nachbauen. Der tägliche Lauf holt sie nicht von selbst nach, solange die Ausgabe besteht.
 
 Vor dem Anpassen eines Patches prüfen, ob OpenCode die Funktion inzwischen selbst mitbringt. Dann den Patch entfernen statt nachziehen.
 
@@ -33,7 +33,7 @@ Ein Lauf auf einem anderen Zweig als `main` legt eine Vorabversion mit dem Zweig
 
 ## Windows
 
-Die Windows-Fassung (x64) hängt als `opencode-eigenbau-windows-x64.zip` mit Prüfsumme an derselben Ausgabe wie die Mac-App. Der tägliche Lauf baut sie nicht mit.
+Die Windows-Fassung (x64) hängt als `opencode-eigenbau-windows-x64.zip` mit Prüfsumme an derselben Ausgabe wie die Mac-App.
 
 Installieren oder aktualisieren, in PowerShell:
 
