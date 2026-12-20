@@ -12,10 +12,10 @@ index c608733..6094dce 100644
          Store::OpenIn => s.load_open_in(),
 diff --git a/packages/desktop/apps/desktop/src/shell/navigation/folds.rs b/packages/desktop/apps/desktop/src/shell/navigation/folds.rs
 new file mode 100644
-index 0000000..8c10581
+index 0000000..90b5168
 --- /dev/null
 +++ b/packages/desktop/apps/desktop/src/shell/navigation/folds.rs
-@@ -0,0 +1,31 @@
+@@ -0,0 +1,47 @@
 +//! Personal patch: which of a person's sections are folded in the Recent sidebar, and the list
 +//! of sessions in none. Kept globally under `navigation.sectionFolds`, as the sections are.
 +
@@ -37,6 +37,22 @@ index 0000000..8c10581
 +    let c = &mut super::state_mut(s).collapsed;
 +    c.retain(|id| !kept(id));
 +    c.extend(folded);
++}
++
++/// `--sections FILE` gives a harness run its sections, as `sidebar.sections` saves them, and
++/// with `folded` the ids folded in the list. Such a run keeps no store to restore them from.
++pub(crate) fn harness(s: &mut App) -> bool {
++    if super::state(s).sections_arg {
++        return false;
++    }
++    super::state_mut(s).sections_arg = true;
++    let Some(value) = crate::arg("--sections").and_then(|path| std::fs::read_to_string(path).ok()).and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok()) else {
++        return false;
++    };
++    crate::tabs::sections::state_mut(s).doc = crate::tabs::sections::Doc::from_json(&value);
++    let folded: Vec<String> = value["folded"].as_array().into_iter().flatten().filter_map(|v| v.as_str()).filter(|id| kept(id)).map(str::to_owned).collect();
++    super::state_mut(s).collapsed.extend(folded);
++    true
 +}
 +
 +/// Saves the folds after section `id` changed; another section's fold is not kept.
@@ -103,7 +119,7 @@ index 176677d..80da8e1 100644
              }
              hdr = if tray {
 diff --git a/packages/desktop/apps/desktop/src/shell/navigation/mod.rs b/packages/desktop/apps/desktop/src/shell/navigation/mod.rs
-index 277447c..cf5e0f1 100644
+index 277447c..ba8612b 100644
 --- a/packages/desktop/apps/desktop/src/shell/navigation/mod.rs
 +++ b/packages/desktop/apps/desktop/src/shell/navigation/mod.rs
 @@ -5,6 +5,7 @@
@@ -114,15 +130,25 @@ index 277447c..cf5e0f1 100644
  pub mod forks;
  pub mod hide;
  pub mod layout_editor;
-@@ -154,6 +155,8 @@ pub struct NavState {
+@@ -154,6 +155,10 @@ pub struct NavState {
      pub own_projects: own_projects::Doc,
      pub own_pending: own_pending::Doc,
      pub subagents: Vec<(String, model::SubagentView)>,
 +    /// Personal patch: drafts started from a section's +, each with its section's id.
 +    pub section_drafts: Vec<(String, String)>,
++    /// Whether `--sections FILE` was looked at (`folds::harness`).
++    pub(crate) sections_arg: bool,
      pub layout_editor: Option<RowLayout>,
      pub(crate) reply_prune_stamp: std::cell::Cell<Option<ReplyPruneStamp>>,
      pub(crate) session_cache: std::cell::RefCell<source::SessionCache>,
+@@ -470,6 +475,7 @@ impl Feature<App> for NewNavigationFeature {
+                     changed = true;
+                 }
+             }
++            changed |= folds::harness(s);
+             changed |= pin_drag::poll(s) | list::group_drag::poll(s);
+             changed | archive::poll(s, now, tx)
+         });
 diff --git a/packages/desktop/apps/desktop/src/shell/tabs/actions.rs b/packages/desktop/apps/desktop/src/shell/tabs/actions.rs
 index 4bd3d98..1b2582c 100644
 --- a/packages/desktop/apps/desktop/src/shell/tabs/actions.rs
