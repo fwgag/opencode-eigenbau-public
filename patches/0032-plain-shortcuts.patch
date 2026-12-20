@@ -1,0 +1,405 @@
+diff --git a/packages/desktop/apps/desktop/src/shell/menus/popup/context.rs b/packages/desktop/apps/desktop/src/shell/menus/popup/context.rs
+index 4a49d26..7ab6c2a 100644
+--- a/packages/desktop/apps/desktop/src/shell/menus/popup/context.rs
++++ b/packages/desktop/apps/desktop/src/shell/menus/popup/context.rs
+@@ -160,7 +160,7 @@ pub fn menu(s: &App, at: &MenuAt) -> Option<Menu> {
+     let selected = at.message.as_deref().and_then(|m| crate::quote::selected_in(s, m));
+     if let Some(selected) = selected.as_deref() {
+         menu = menu
+-            .item(Item::new(COPY_SELECTION, opencode_i18n::t!("ui.message.copy")).icon(&ic::OUTLINE_COPY))
++            .item(Item::new(COPY_SELECTION, opencode_i18n::t!("ui.message.copy")).icon(&ic::OUTLINE_COPY).bind(opencode_ui::keymap::Bind::CopySelection))
+             .item(Item::new(QUOTE_SELECTION, opencode_i18n::t!("rune.message.quote")).icon(&crate::quote::OUTLINE_QUOTE).enabled(crate::quote::can_quote(s, selected)));
+         any = true;
+     }
+diff --git a/packages/desktop/apps/desktop/src/shell/navigation/row_actions.rs b/packages/desktop/apps/desktop/src/shell/navigation/row_actions.rs
+index 30ed95d..9f38de7 100644
+--- a/packages/desktop/apps/desktop/src/shell/navigation/row_actions.rs
++++ b/packages/desktop/apps/desktop/src/shell/navigation/row_actions.rs
+@@ -145,7 +145,8 @@ pub(crate) fn hide_menu(title: &str, verb: bool) -> Menu {
+             m.item(Item::new(format!("hide:{id}"), label))
+         })
+         .separator()
+-        .item(Item::new("hide:reply", reply))
++        // Personal patch: the keys of "hide until reply".
++        .item(Item::new("hide:reply", reply).bind(opencode_ui::keymap::Bind::ArchiveSession))
+         .item(Item::new("hide:forever", forever))
+ }
+ 
+@@ -274,7 +275,7 @@ pub(super) fn open_session_menu(
+     let copy_sub = crate::servers::runtime::with_server(s, server, |s| crate::session_menu::copy::submenu(s, server, id)).flatten();
+     let muted = crate::session_menu::preferences::muted(server, id);
+     // Rename, Copy and Export first, then everything else.
+-    let mut menu = Menu::new(t!("command.category.session")).item(Item::new("rename", t!("common.rename")).enabled(!regenerating));
++    let mut menu = Menu::new(t!("command.category.session")).item(Item::new("rename", t!("common.rename")).enabled(!regenerating).bind(opencode_ui::keymap::Bind::Rename));
+     if let Some(crate::session_menu::Line::Sub { id: sid, title, menu: sub }) = copy_sub {
+         menu = menu.submenu(sid, title, sub);
+     }
+diff --git a/packages/desktop/apps/desktop/src/shell/view/mod.rs b/packages/desktop/apps/desktop/src/shell/view/mod.rs
+index 644f743..4c9d654 100644
+--- a/packages/desktop/apps/desktop/src/shell/view/mod.rs
++++ b/packages/desktop/apps/desktop/src/shell/view/mod.rs
+@@ -228,7 +228,8 @@ pub fn app(s: &App, cx: &mut Cx<App>) -> El {
+             .font(tip_font)
+             .help_look()
+             .keycaps(opencode_ui::keycap::fill(p, opencode_ui::keycap::Tone::Row), p.muted, tip_key_font, true)
+-            .keycap_shape(15.0, 4.0, 3.5, 2.5, 6.0),
++            // Personal patch: plain keys, close together.
++            .keycap_shape(15.0, 1.0, 0.0, 1.0, 6.0),
+     );
+     // A quote's source stays lit in the timeline while its comment is written.
+     cx.mark_texts(crate::quote::marks(s));
+diff --git a/packages/desktop/apps/desktop/src/shell/view/sidebar/pinned_area.rs b/packages/desktop/apps/desktop/src/shell/view/sidebar/pinned_area.rs
+index 55bb7b3..d92af8c 100644
+--- a/packages/desktop/apps/desktop/src/shell/view/sidebar/pinned_area.rs
++++ b/packages/desktop/apps/desktop/src/shell/view/sidebar/pinned_area.rs
+@@ -674,7 +674,7 @@ fn open_pin_menu(s: &mut App, r: &PinRef, vertical: bool, press: rune::PointerPr
+     let known = copy_sub.is_some();
+     let regenerating = s.kernel.slots.get(&crate::session_menu::MENUS).generating(&server, &id);
+     let mut lines = vec![
+-        crate::session_menu::Line::Extra(Item::new("rename", t!("common.rename")).enabled(!regenerating)),
++        crate::session_menu::Line::Extra(Item::new("rename", t!("common.rename")).enabled(!regenerating).bind(opencode_ui::keymap::Bind::Rename)),
+     ];
+     lines.extend(pins::menu_lines(s, &server, &id));
+     if vertical && let Some((at, count)) = pin_drag::position_in_area(s, &server, &id).filter(|&(_, count)| count > 1) {
+@@ -699,7 +699,7 @@ fn open_pin_menu(s: &mut App, r: &PinRef, vertical: bool, press: rune::PointerPr
+         Item::new("export", format!("{}\u{2026}", t!("common.export"))).enabled(known && !s.exporting(&server, &id)),
+     ));
+     lines.push(crate::session_menu::Line::Sep);
+-    lines.push(crate::session_menu::Line::Extra(Item::new("close", t!("common.closeTab"))));
++    lines.push(crate::session_menu::Line::Extra(Item::new("close", t!("common.closeTab")).bind(opencode_ui::keymap::Bind::TabClose)));
+     let menu = crate::session_menu::menu(&lines);
+     s.kernel.slots.get_mut(&crate::session_menu::MENUS).on = Some(target.clone());
+     tx.instant();
+diff --git a/packages/desktop/apps/desktop/src/surfaces/terminal/mod.rs b/packages/desktop/apps/desktop/src/surfaces/terminal/mod.rs
+index 9eb1f6b..9d3543e 100644
+--- a/packages/desktop/apps/desktop/src/surfaces/terminal/mod.rs
++++ b/packages/desktop/apps/desktop/src/surfaces/terminal/mod.rs
+@@ -302,7 +302,18 @@ impl TerminalSurfaceHost for App {
+         for entry in spec.entries {
+             menu = match entry {
+                 ContextMenuEntry::Item { id, label, enabled } => {
+-                    menu.item(crate::popup::Item::new(id, label).enabled(enabled))
++                    // Personal patch: the terminal's own keys for its edit commands.
++                    let bind = match id {
++                        "copy" => Some(opencode_ui::keymap::Bind::TerminalCopy),
++                        "paste" => Some(opencode_ui::keymap::Bind::TerminalPaste),
++                        "select-all" => Some(opencode_ui::keymap::Bind::TerminalSelectAll),
++                        _ => None,
++                    };
++                    let item = crate::popup::Item::new(id, label).enabled(enabled);
++                    menu.item(match bind {
++                        Some(bind) => item.bind(bind),
++                        None => item,
++                    })
+                 }
+                 ContextMenuEntry::Separator => menu.separator(),
+             };
+diff --git a/packages/desktop/crates/opencode-ui/src/keycap.rs b/packages/desktop/crates/opencode-ui/src/keycap.rs
+index dfe44a0..fcb6032 100644
+--- a/packages/desktop/crates/opencode-ui/src/keycap.rs
++++ b/packages/desktop/crates/opencode-ui/src/keycap.rs
+@@ -15,15 +15,15 @@ use crate::metrics_cache::StampCache;
+ use crate::palette::Pal;
+ 
+ /// Label typography for [`Size::Md`] (`18×18`): 11 pt weight 530, tabular/lining figures.
+-pub const LABEL_MD: TextStyle = TextStyle::new(11.0, 530.0)
+-    .lh(11.0)
+-    .tracking(0.05)
++pub const LABEL_MD: TextStyle = TextStyle::new(12.0, 440.0)
++    .lh(16.0)
++    .tracking(0.0)
+     .features("\"tnum\", \"lnum\"");
+ 
+ /// Label typography for [`Size::Sm`] (`15×15`): 10 pt weight 530, tabular/lining figures.
+-pub const LABEL_SM: TextStyle = TextStyle::new(10.0, 530.0)
+-    .lh(10.0)
+-    .tracking(0.05)
++pub const LABEL_SM: TextStyle = TextStyle::new(11.0, 440.0)
++    .lh(14.0)
++    .tracking(0.0)
+     .features("\"tnum\", \"lnum\"");
+ 
+ /// How far horizontal optical centering leans from a glyph's ink bounds toward its centre of mass
+@@ -181,8 +181,9 @@ impl Size {
+     #[inline]
+     pub const fn metrics(self) -> (f32, f32, f32, f32, TextStyle) {
+         match self {
+-            Self::Sm => (15.0, 4.0, 3.5, 2.5, LABEL_SM),
+-            Self::Md => (18.0, 5.0, 4.0, 3.0, LABEL_MD),
++            // Personal patch: plain keys sit 1 pt apart, as in a macOS menu.
++            Self::Sm => (15.0, 0.0, 0.0, 1.0, LABEL_SM),
++            Self::Md => (18.0, 0.0, 0.0, 1.0, LABEL_MD),
+         }
+     }
+ 
+@@ -223,20 +224,18 @@ pub enum Tone {
+ /// single neutral hue temperature and caps brighten cleanly over hovered surfaces.
+ #[inline]
+ pub fn fill(p: &Pal, tone: Tone) -> Color {
+-    match tone {
+-        Tone::Row => p.text.alpha(if p.dark { 0.082 } else { 0.062 }),
+-        Tone::Selected => p.text.alpha(if p.dark { 0.135 } else { 0.098 }),
+-        Tone::Quiet => p.text.alpha(if p.dark { 0.05 } else { 0.04 }),
+-        Tone::Outline => Color::TRANSPARENT,
+-    }
++    // Personal patch: keys are plain text on every surface.
++    let _ = (p, tone);
++    Color::TRANSPARENT
+ }
+ 
+ /// Foreground glyph ink for `tone`.
+ #[inline]
+ pub fn ink(p: &Pal, tone: Tone) -> Color {
+     match tone {
+-        Tone::Row | Tone::Outline => p.muted,
+-        Tone::Selected => p.text,
++        Tone::Row => p.muted,
++        // A lit row's keys and the picked digit read in the text's ink.
++        Tone::Selected | Tone::Outline => p.text,
+         Tone::Quiet => p.faint,
+     }
+ }
+@@ -378,51 +377,31 @@ fn fallback_offset(upper: &str, ratio: f32) -> (f32, f32) {
+     (0.0, dy * ratio)
+ }
+ 
+-/// Renders a single keycap (`"⌘"`, `"`"`, `"Esc"`, `"Ctrl"`).
+-pub fn cap(p: &Pal, label: &str, size: Size, tone: Tone) -> El {
+-    let (side, pad, radius, _, font) = size.metrics();
+-    let (glyph, dx, dy, single) = if let &[byte] = label.as_bytes()
+-        && byte.is_ascii()
+-    {
+-        let buf = [byte.to_ascii_uppercase()];
+-        // A single ASCII byte is always valid UTF-8.
+-        let upper = std::str::from_utf8(&buf).unwrap_or(label);
+-        let (dx, dy) = optical_offset(upper, font);
+-        (text(upper), dx, dy, true)
+-    } else if label.is_empty() {
+-        (text(""), 0.0, 0.0, true)
+-    } else if label.is_ascii() && label.len() <= 32 {
+-        let mut buf = [0u8; 32];
+-        for (dst, &src) in buf.iter_mut().zip(label.as_bytes()) {
+-            *dst = src.to_ascii_uppercase();
+-        }
+-        // All bytes are ASCII, so UTF-8 validation always succeeds.
+-        let upper = std::str::from_utf8(&buf[..label.len()]).unwrap_or(label);
+-        (text(upper), 0.0, 0.0, false)
+-    } else if label.is_ascii() {
+-        (text(label.to_ascii_uppercase()), 0.0, 0.0, false)
+-    } else {
+-        let upper = label.to_uppercase();
+-        let (dx, dy) = optical_offset(&upper, font);
+-        let single = is_at_most_one_char(&upper);
+-        (text(upper), dx, dy, single)
+-    };
+-    let glyph = glyph.font(font).color(ink(p, tone)).offset(dx, dy);
+-    let box_el = if single {
+-        row().w(side).h(side)
+-    } else {
+-        row().h(side).min_w(side).px(pad)
+-    };
+-    let box_el = box_el.center().radius(radius).fill(fill(p, tone)).child(glyph);
+-    if tone == Tone::Outline {
+-        box_el.box_shadow(Pal::ring_in(p.q.border_strong))
+-    } else if p.forced {
+-        box_el.box_shadow(Pal::ring_in(p.border))
++/// Personal patch: a key's label as it reads in a macOS menu. One letter is upper case; a word
++/// (`Esc`, `Tab`, `Ctrl`) keeps its case.
++fn plain_label(label: &str) -> std::borrow::Cow<'_, str> {
++    if is_at_most_one_char(label) && label.chars().any(char::is_lowercase) {
++        std::borrow::Cow::Owned(label.to_uppercase())
+     } else {
+-        box_el
++        std::borrow::Cow::Borrowed(label)
+     }
+ }
+ 
++/// Side padding of a word key, so two words in a chord read apart.
++const WORD_PAD: f32 = 2.0;
++
++/// Renders a single key (`"⌘"`, `"`"`, `"Esc"`, `"Ctrl"`).
++///
++/// Personal patch: quiet text as in a macOS menu, with no box and no fill. The key stays as tall
++/// as the keycap it replaces, so rows keep their height.
++pub fn cap(p: &Pal, label: &str, size: Size, tone: Tone) -> El {
++    let (side, _, _, _, font) = size.metrics();
++    let shown = plain_label(label);
++    let word = !is_at_most_one_char(&shown);
++    let glyph = text(shown.into_owned()).font(font).color(ink(p, tone));
++    row().h(side).px(if word { WORD_PAD } else { 0.0 }).center().child(glyph)
++}
++
+ /// Renders a left-to-right chord of keycaps (`["⌥", "⌘", "B"]`, `["Ctrl", "Shift", "P"]`).
+ #[inline]
+ pub fn chord<I, S>(p: &Pal, caps: I, size: Size, tone: Tone) -> El
+@@ -442,34 +421,16 @@ fn chord_inner(size: Size, next: &mut dyn FnMut() -> Option<El>) -> El {
+     r
+ }
+ 
+-/// Exact laid-out width in points of a single [`cap`].
++/// Exact laid-out width in points of a single [`cap`], rounded up so a row that reserves it
++/// never clips the key.
+ pub fn cap_width(label: &str, size: Size) -> f32 {
+-    let (side, pad, _, _, font) = size.metrics();
+-    if label.is_ascii() {
+-        if label.len() <= 1 {
+-            return side;
+-        }
+-        let mut buf = [0u8; 32];
+-        if label.len() <= buf.len() {
+-            for (dst, &src) in buf.iter_mut().zip(label.as_bytes()) {
+-                *dst = src.to_ascii_uppercase();
+-            }
+-            // All bytes are ASCII, so UTF-8 validation always succeeds.
+-            let upper = std::str::from_utf8(&buf[..label.len()]).unwrap_or(label);
+-            return (rune::text::measure(upper, &[], font, None).0 + 2.0 * pad).max(side);
+-        }
+-    } else if let Some(ch) = single_char(label) {
+-        let mut up = ch.to_uppercase();
+-        if up.next().is_some() && up.next().is_none() {
+-            return side;
+-        }
+-    }
+-    let upper = label.to_uppercase();
+-    if is_at_most_one_char(&upper) {
+-        side
+-    } else {
+-        (rune::text::measure(&upper, &[], font, None).0 + 2.0 * pad).max(side)
++    let font = size.font();
++    let shown = plain_label(label);
++    if shown.is_empty() {
++        return 0.0;
+     }
++    let pad = if is_at_most_one_char(&shown) { 0.0 } else { 2.0 * WORD_PAD };
++    (rune::text::measure(&shown, &[], font, None).0 + pad).ceil()
+ }
+ 
+ /// Exact laid-out width in points of [`chord`], used by palette and composer truncation math.
+diff --git a/packages/desktop/crates/opencode-ui/src/popup/menu.rs b/packages/desktop/crates/opencode-ui/src/popup/menu.rs
+index 8b79603..f884a5b 100644
+--- a/packages/desktop/crates/opencode-ui/src/popup/menu.rs
++++ b/packages/desktop/crates/opencode-ui/src/popup/menu.rs
+@@ -235,6 +235,13 @@ impl Item {
+         self
+     }
+ 
++    /// Personal patch: the keys `bind` has in the keymap now, changed ones included; none when
++    /// it is unbound.
++    pub fn bind(self, bind: crate::keymap::Bind) -> Item {
++        let label = bind.label();
++        self.keycaps(bind.keycaps()).shortcut(label)
++    }
++
+     /// The keys that do the same, at the row's end ("Ctrl+Shift+N"); none when empty.
+     #[inline] pub fn shortcut(self, keys: impl Into<String>) -> Item { self.shortcut_in(keys.into()) }
+     #[inline(never)]
+diff --git a/packages/desktop/crates/project-icon/src/keycap.rs b/packages/desktop/crates/project-icon/src/keycap.rs
+index 7a61502..65e7a63 100644
+--- a/packages/desktop/crates/project-icon/src/keycap.rs
++++ b/packages/desktop/crates/project-icon/src/keycap.rs
+@@ -132,39 +132,13 @@ pub(crate) fn tile(pal: &Palette, body: Body<'_>, size: f32) -> El {
+     lift(pal, surface, size).a11y_hidden()
+ }
+ 
+-/// Crisp `1..=9` soft-candy keycap shown immediately while Mod is held.
++/// The `1..=9` digit shown immediately while Mod is held.
++///
++/// Personal patch: plain quiet text in the tile's place, as every other key hint reads.
+ pub fn shortcut(pal: &Palette, label: &str, size: f32) -> El {
+-    let radius = size * RADIUS;
+-    let font = TextStyle::new(size * 11.0 / 16.0, 600.0).lh(size).features("\"tnum\"");
+-    if pal.forced {
+-        return el()
+-            .size(size, size)
+-            .radius(radius)
+-            .center()
+-            .fill(pal.bg)
+-            .box_shadow(Shadow { spread: 1.0, color: pal.ring, inset: true, ..Shadow::default() })
+-            .child(text(label).key("avatar-label").font(font).color(pal.ink).a11y_hidden())
+-            .a11y_hidden();
+-    }
+-    let dark = pal.dark;
+-    let fill = if dark { w(0.10) } else { b(0.045) };
+-    let dome_peak = if dark { w(0.32) } else { w(0.92) };
+-    let (rim_hi, rim_lo) = if dark { (w(0.24), w(0.06)) } else { (b(0.09), b(0.18)) };
+-    let digit_ink = if dark { w(0.94) } else { b(0.80) };
+-    let ring = el().key("ring").absolute(0.0, 0.0).size(size, size).radius(radius).border_gradient(0.5, rim_hi, rim_lo);
+-    let mut surface = el()
+-        .size(size, size)
+-        .radius(radius)
+-        .center()
+-        .fill(fill)
+-        .child(dome_layer(size, radius, dome_peak))
+-        .child(text(label).key("avatar-label").font(font).color(digit_ink).a11y_hidden())
+-        .child(ring);
+-    if !dark {
+-        let k = size / 16.0;
+-        surface = surface.box_shadow(Shadow { y: 0.5 * k, blur: 1.0 * k, color: b(0.10), ..Shadow::default() });
+-    }
+-    surface.a11y_hidden()
++    let font = TextStyle::new(size * 11.0 / 16.0, 440.0).lh(size).features("\"tnum\"");
++    let ink = if pal.forced { pal.ink } else if pal.dark { w(0.6) } else { b(0.55) };
++    el().size(size, size).center().child(text(label).key("avatar-label").font(font).color(ink).a11y_hidden()).a11y_hidden()
+ }
+ 
+ /// `a` at `aa` over `b` at `ba` in straight-alpha sRGB.
+diff --git a/packages/desktop/crates/session-view/src/dock/question/shared.rs b/packages/desktop/crates/session-view/src/dock/question/shared.rs
+index 6518226..f2c61a6 100644
+--- a/packages/desktop/crates/session-view/src/dock/question/shared.rs
++++ b/packages/desktop/crates/session-view/src/dock/question/shared.rs
+@@ -496,10 +496,12 @@ pub(super) fn shortcut(p: &Pal, n: usize, picked: bool, keyboard: bool) -> El {
+     let ease = feedback(keyboard);
+     let (side, _, radius, _, font) = Size::Sm.metrics();
+     let label = n.to_string();
+-    let (dx, dy) = optical_offset(&label, font);
++    let (dx, dy) = (0.0, 0.0);
++    let _ = optical_offset;
+     let layer = |key: &'static str, on: bool| el().key(key).absolute(0.0, 0.0).w_full().h_full().radius(radius).opacity(if on { 1.0 } else { 0.0 }).opacity_motion(ease);
+     let fill = layer("fill", !picked).fill(cap_fill(p, Tone::Row));
+-    let ring = layer("ring", picked).fill(cap_fill(p, Tone::Selected)).box_shadow(Shadow { spread: 0.75, color: p.q.border_strong, inset: true, ..Shadow::default() });
++    // Personal patch: the digit is plain text; a picked one reads in the text's ink.
++    let ring = layer("ring", picked).fill(cap_fill(p, Tone::Selected));
+     let glyph = text(label).font(font).color(cap_ink(p, if picked { Tone::Selected } else { Tone::Row })).offset(dx, dy);
+     row().key("shortcut").h(20.0).self_center().center_y().child(row().key("cap").w(side).h(side).center().radius(radius).child(fill).child(ring).child(glyph))
+ }
+diff --git a/packages/desktop/features/browser/src/context_menu.rs b/packages/desktop/features/browser/src/context_menu.rs
+index 83ab37a..904ee0a 100644
+--- a/packages/desktop/features/browser/src/context_menu.rs
++++ b/packages/desktop/features/browser/src/context_menu.rs
+@@ -134,7 +134,10 @@ fn open_page_menu(
+     groups.push(vec![
+         Item::new("back", t!("rune.browser.menu.back")).enabled(can_back),
+         Item::new("forward", t!("rune.browser.menu.forward")).enabled(can_forward),
+-        Item::new("reload", t!("rune.browser.menu.reload")),
++        // Personal patch: the keys of the page reload.
++        Item::new("reload", t!("rune.browser.menu.reload"))
++            .keycaps(opencode_ui::keymap::BROWSER_RELOAD_PAGE.keycaps())
++            .shortcut(opencode_ui::keymap::BROWSER_RELOAD_PAGE.label()),
+         Item::new("hard-reload", t!("rune.browser.menu.hardReload")),
+     ]);
+ 
+diff --git a/packages/desktop/features/session-menu/src/lib.rs b/packages/desktop/features/session-menu/src/lib.rs
+index ab5cc95..5329be7 100644
+--- a/packages/desktop/features/session-menu/src/lib.rs
++++ b/packages/desktop/features/session-menu/src/lib.rs
+@@ -371,10 +371,19 @@ pub fn lines(host: &dyn SessionMenuHost, t: &Target) -> Vec<Line> {
+     }
+ }
+ 
++/// Personal patch: a row whose command has keys shows them, as the keymap has them now.
++fn with_keys(id: &str, item: popup::Item) -> popup::Item {
++    match id {
++        "rename" => item.bind(Bind::Rename),
++        "close" => item.bind(Bind::TabClose),
++        _ => item,
++    }
++}
++
+ /// `lines` as the menu that shows them.
+ pub fn menu(lines: &[Line]) -> Menu {
+     lines.iter().fold(Menu::new(opencode_i18n::t!("command.category.session")).min_width(160.0), |m, l| match l {
+-        Line::Item(i) => m.item(popup::Item::new(i.id, i.title.clone()).enabled(i.enabled).danger(i.danger)),
++        Line::Item(i) => m.item(with_keys(i.id, popup::Item::new(i.id, i.title.clone()).enabled(i.enabled).danger(i.danger))),
+         Line::Sep => m.separator(),
+         Line::Extra(i) => m.item(i.clone()),
+         Line::Sub { id, title, menu } => m.submenu(id.clone(), title.clone(), menu.clone()),
