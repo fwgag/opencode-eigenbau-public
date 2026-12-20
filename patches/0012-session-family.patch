@@ -1,258 +1,8 @@
-diff --git a/packages/desktop/apps/desktop/src/shell/navigation/list.rs b/packages/desktop/apps/desktop/src/shell/navigation/list.rs
-index 2bd7618..1bb80db 100644
---- a/packages/desktop/apps/desktop/src/shell/navigation/list.rs
-+++ b/packages/desktop/apps/desktop/src/shell/navigation/list.rs
-@@ -349,9 +349,7 @@ pub fn view(s: &App, p: &Pal) -> El {
-                             let under_server = matches!(section.heading, Some(SectionHeading::Server { .. }));
-                             let (row, pos, size) = (&section.rows[row_idx], pos as usize, size as usize);
-                             let (layout, servers) = (built_layout.as_ref(), &built_input.servers);
--                            let padded = detailed
--                                || (compact_subtitles
--                                    && has_compact_subtitle(row, show_project, show_server, servers_multi, under_project, under_server));
-+                            let padded = detailed || has_compact_subtitle(row);
-                             (
-                                 render_row(s, &pal, row, next_depth, pos, size, layout, servers, under_project, under_server, &built_actions),
-                                 padded,
-@@ -405,9 +403,7 @@ pub fn view(s: &App, p: &Pal) -> El {
-                 .virtual_row_estimates(move |_: &App, i| -> Option<f32> {
-                     let NavLine::Row { sec, row, .. } = est_lines[i] else { return None };
-                     let section = &est_view.sections[sec as usize];
--                    let under_project = matches!(section.heading, Some(SectionHeading::Project { .. }));
--                    let under_server = matches!(section.heading, Some(SectionHeading::Server { .. }));
--                    has_compact_subtitle(&section.rows[row as usize], show_project, show_server, servers_multi, under_project, under_server)
-+                    has_compact_subtitle(&section.rows[row as usize])
-                         .then_some(DETAILED_EST)
-                 })
-                 .virtual_row_estimates_version(est_ver);
-diff --git a/packages/desktop/apps/desktop/src/shell/navigation/row.rs b/packages/desktop/apps/desktop/src/shell/navigation/row.rs
-index 8d22fa0..4433869 100644
---- a/packages/desktop/apps/desktop/src/shell/navigation/row.rs
-+++ b/packages/desktop/apps/desktop/src/shell/navigation/row.rs
-@@ -23,46 +23,10 @@ use nesting::{Nesting, guides, nesting_of, row_start, stem};
- 
- pub(super) const ROW_GAP: f32 = 2.0;
- 
--/// Returns `(show_project, show_server)` for a compact session row's second-line subtitle.
-+/// Only parent rows reserve room for the header.
- #[inline]
--fn compact_subtitle_parts(
--    show_project: bool,
--    show_server: bool,
--    project_name: &str,
--    servers_multi: bool,
--    under_project: bool,
--    under_server: bool,
--) -> (bool, bool) {
--    (
--        show_project && !under_project && !project_name.is_empty(),
--        show_server && servers_multi && !under_server,
--    )
--}
--
--/// Whether `row` shows a compact second-line subtitle (`"project · server"`).
--#[inline]
--pub(super) fn has_compact_subtitle(
--    row: &Row,
--    show_project: bool,
--    show_server: bool,
--    servers_multi: bool,
--    under_project: bool,
--    under_server: bool,
--) -> bool {
--    let Row::Session(sr) = row else { return false };
--    // Personal patch: a top-level row has a head line above its title.
--    if sr.depth == 0 {
--        return true;
--    }
--    let (project, server) = compact_subtitle_parts(
--        show_project,
--        show_server,
--        &sr.session.project_name,
--        servers_multi,
--        under_project,
--        under_server,
--    );
--    project || server
-+pub(super) fn has_compact_subtitle(row: &Row) -> bool {
-+    matches!(row, Row::Session(sr) if sr.depth == 0)
- }
- 
- /// Personal patch: a folder's two letters, its words' initials or one word's start.
-@@ -377,24 +341,6 @@ fn render_session_row(
-         .map(|pr| (pr.id.as_str(), pr.name.as_str(), pr.directory.as_str(), pr.icon.source(&pr.id), pr.icon.color.as_str()));
-     let server_label = (detailed && !under_server && servers_multi)
-         .then(|| items::server_name(s, servers, &info.server));
--    // Compact rows' second line: "project · server", each part as the sidebar's menu turns it on.
--    let subtitle = (!detailed).then(|| {
--        let nav = &s.settings.new_navigation;
--        let (show_project, show_server) = compact_subtitle_parts(
--            nav.show_project,
--            nav.show_server,
--            &info.project_name,
--            servers_multi,
--            under_project,
--            under_server,
--        );
--        let project = show_project.then(|| info.project_name.to_string());
--        let server = show_server.then(|| items::server_name(s, servers, &info.server));
--        match (project, server) {
--            (Some(p), Some(sv)) => Some(format!("{p} · {sv}")),
--            (p, sv) => p.or(sv),
--        }
--    }).flatten();
-     // Personal patch: a top-level compact row has a head line (the folder's letters, then the
-     // session's group, else its own project, else the folder) above its title, the model's
-     // provider beside the title, and tags for a fork and a worktree.
-@@ -410,7 +356,7 @@ fn render_session_row(
-         .flatten()
-         .filter(|id| !id.is_empty());
-     let head_fork = head && info.title.starts_with(super::forks::MARK);
--    let head_age = (head && sr.status == Status::Idle).then(|| crate::switcher::relative_time(s.now_minute_ms(), info.activity));
-+    let head_age = (!detailed && sr.status == Status::Idle).then(|| crate::switcher::relative_time(s.now_minute_ms(), info.activity));
-     // Read `PIN_DRAG` outside the row's `rune::memo` so the sidebar region subscribes to it; the
-     // row's drag offset and lifted flag join `row_ver` so only rows whose place changes rebuild.
-     let draggable = sr.pinned && sr.depth == 0 && !sr.archived;
-@@ -440,13 +386,13 @@ fn render_session_row(
-             (sr.status, sr.depth, sr.subagents, sr.pinned, sr.selected, sr.archived, sr.hidden_until_reply, ArchiveAction::for_row(sr)),
-             (drag_offset.to_bits(), drag_lifted),
-             (pos, size, under_project, under_server, marked, muted, has_draft, multi_selected, heard),
--            (layout_key, actions, servers_multi, server_label.as_deref(), age_label.as_deref(), subtitle.as_deref(), (head, head_label.as_deref(), head_provider.as_deref(), head_fork, head_age.as_deref())),
-+            (layout_key, actions, servers_multi, server_label.as_deref(), age_label.as_deref(), (head, head_label.as_deref(), head_provider.as_deref(), head_fork, head_age.as_deref())),
-         )
-             .hash(&mut h);
-         h.finish()
-     };
- 
--    let two_line = if detailed { visible_line_count > 1 } else { subtitle.is_some() || head };
-+    let two_line = if detailed { visible_line_count > 1 } else { head };
-     let h = if two_line { 44.0 } else { 28.0 };
-     let row_el = rune::memo(row_key.as_str(), row_ver, || {
-         let title = crate::tabs::tab_title(&info.title);
-@@ -542,19 +488,26 @@ fn render_session_row(
-                 (true, None) => Some(el().key("nav-row-draft").size(16.0, 16.0).center().child(crate::view::sidebar::pins::draft_mark(p))),
-                 (false, e) => e,
-             };
--            // Status sits at the right end of the row at rest: the activity ring while working, a
--            // dot when unread (blue), waiting on you (yellow) or failed (red). On hover, omit it so
--            // inline actions take its place instead of overlapping; the project icon stays put.
-             let has_status = sr.status != Status::Idle;
-             let show_muted = !has_status && muted;
--            let leading = (!(head || under_project || sr.depth > 0)).then(|| {
--                let project = session_project(s, sr);
--                el().key("avatar").size(16.0, 16.0).center().child(crate::icons::badge(s, p, project.as_deref(), &info.project_name))
--            });
--            let build_compact = |hovered: bool| -> El {
-+            let build_compact = || -> El {
-                 let trailing_mark = with_draft(show_muted.then(|| crate::view::sidebar::pins::muted_mark(p)));
--                let content = match &subtitle {
--                    _ if head => {
-+                let (word, ink) = match sr.status {
-+                    Status::Working => ("Arbeitet", hex_ink(if p.dark { 0xB8936A } else { 0x8B5E3C })),
-+                    Status::Approval => ("Genehmigung", p.warning),
-+                    Status::Question => ("Eingabe", p.warning),
-+                    Status::Failed => ("Fehlgeschlagen", p.danger),
-+                    Status::Unread => ("Fertig", p.bg_accent),
-+                    Status::Idle => (head_age.as_deref().unwrap_or(""), p.faint),
-+                };
-+                let state = row().key("own-status").h(16.0).gap(4.0).center_y()
-+                    .children(status_mark(p, sr.status).map(|m| el().size(16.0, 16.0).center().child(m)))
-+                    .child(text(word.to_owned()).font(SUB_META).color(ink));
-+                if sr.depth > 0 {
-+                    return row().key("own-child").grow(1.0).shrink().min_w(0.0).gap(4.0).center_y()
-+                        .child(make_title()).children(trailing_mark).child(state);
-+                }
-+                {
-                         let mut top = row().key("own-head").w_full().h(16.0).gap(6.0).center_y()
-                             .child(head_tag(p, "own-folder", &folder_initials(&info.project_name), p.muted))
-                             .child(text(head_label.clone().unwrap_or_default()).key("own-label").font(SUB_META).color(p.faint).shrink().min_w(0.0).truncate().dir(rune::Direction::Auto));
-@@ -564,46 +517,17 @@ fn render_session_row(
-                         if info.worktree.is_some() {
-                             top = top.child(head_tag(p, "own-worktree", "Worktree", p.info));
-                         }
--                        let (word, ink) = match sr.status {
--                            Status::Working => ("Arbeitet", hex_ink(if p.dark { 0xB8936A } else { 0x8B5E3C })),
--                            Status::Approval => ("Genehmigung", p.warning),
--                            Status::Question => ("Eingabe", p.warning),
--                            Status::Failed => ("Fehlgeschlagen", p.danger),
--                            Status::Unread => ("Fertig", p.bg_accent),
--                            Status::Idle => (head_age.as_deref().unwrap_or(""), p.faint),
--                        };
--                        let state = row().key("own-status").h(16.0).gap(4.0).center_y()
--                            .children(status_mark(p, sr.status).map(|m| el().size(16.0, 16.0).center().child(m)))
--                            .child(text(word.to_owned()).font(SUB_META).color(ink));
-                         let top = top.child(el().grow(1.0).shrink().min_w(0.0)).children(trailing_mark).child(state);
-                         let bottom = row().key("own-title").w_full().gap(6.0).center_y().child(make_title())
-                             .children(head_provider.as_deref().map(|id| el().key("own-provider").size(16.0, 16.0).center().child(opencode_ui::widgets::provider_mark(id, provider_ink(p, id)))));
-                         col().grow(1.0).shrink().min_w(0.0).gap(1.0).child(top).child(bottom)
--                    }
--                    Some(sub) => col()
--                        .grow(1.0)
--                        .shrink()
--                        .min_w(0.0)
--                        .child(row().key("line1").w_full().gap(8.0).center_y().child(make_title()).children(trailing_mark))
--                        .child(text(sub.clone()).key("subtitle").font(SUB_META).color(p.icon_faint).w_full().truncate().dir(rune::Direction::Auto)),
--                    None => match trailing_mark {
--                        Some(t) => row().grow(1.0).shrink().min_w(0.0).gap(8.0).center_y().child(make_title()).child(t),
--                        None => make_title(),
--                    },
--                };
--                let status = if hovered || head {
--                    None
--                } else {
--                    status_mark(p, sr.status).map(|m| el().key("nav-row-status").size(16.0, 16.0).center().child(m))
--                };
--                row().grow(1.0).shrink().min_w(0.0).gap(8.0).center_y().child(content).children(status)
-+                }
-             };
--            let body = if hover_actions {
--                hover_swap("body", build_compact(false), build_compact(true), end_clear)
-+            if hover_actions {
-+                hover_swap("body", build_compact(), build_compact(), end_clear)
-             } else {
--                build_compact(false)
--            };
--            row().grow(1.0).shrink().min_w(0.0).gap(8.0).center_y().children(leading).child(body)
-+                build_compact()
-+            }
-         };
- 
-         let highlighted = sr.selected || multi_selected;
-@@ -619,7 +543,7 @@ fn render_session_row(
-             .min_h(h)
-             .pl(row_start(nesting, sr.depth))
-             .pr(end_pad + if always_show_actions { end_clear } else { 0.0 })
--            .py(if detailed || subtitle.is_some() || head { 6.0 } else { 0.0 })
-+            .py(if detailed || head { 6.0 } else { 0.0 })
-             .center_y()
-             .radius(6.0)
-             .focus_inset(p)
-@@ -695,7 +619,7 @@ fn render_session_row(
-     let next = sr.more.first().map(|m| m.depth).or(next_depth).unwrap_or(0);
-     el().w_full()
-         .child(row_el)
--        .children(guides(p, nesting, sr.depth, next, if detailed || subtitle.is_some() || head { 8.0 } else { 6.0 }))
-+        .children(guides(p, nesting, sr.depth, next, if detailed || head { 8.0 } else { 6.0 }))
-         .children(stem_top.map(|top| stem(p, nesting, sr.depth, top)))
- }
- 
-diff --git a/packages/desktop/apps/desktop/src/shell/navigation/row/nesting.rs b/packages/desktop/apps/desktop/src/shell/navigation/row/nesting.rs
-index 5a50825..faebf06 100644
---- a/packages/desktop/apps/desktop/src/shell/navigation/row/nesting.rs
-+++ b/packages/desktop/apps/desktop/src/shell/navigation/row/nesting.rs
-@@ -31,7 +31,7 @@ pub(super) fn nesting_of(layout: Option<&RowLayout>, under_project: bool) -> Nes
-             }
-         }
-         None if under_project => Nesting::Iconless,
--        None => Nesting::Compact,
-+        None => Nesting::Iconless,
-     }
- }
- 
 diff --git a/packages/desktop/apps/desktop/src/shell/navigation/source.rs b/packages/desktop/apps/desktop/src/shell/navigation/source.rs
-index 1c04e26..1a29706 100644
+index 4870e09..09d672d 100644
 --- a/packages/desktop/apps/desktop/src/shell/navigation/source.rs
 +++ b/packages/desktop/apps/desktop/src/shell/navigation/source.rs
-@@ -225,7 +225,7 @@ fn auto_accepts_on<'a>(
+@@ -227,7 +227,7 @@ fn auto_accepts_on<'a>(
  fn collect_server<'a>(
      s: &'a App,
      snap: &ServerSnapshot<'a>,
@@ -261,7 +11,7 @@ index 1c04e26..1a29706 100644
      sc: &mut ServerSessionCache,
      sessions: &mut Vec<Rc<NavSession>>,
  ) {
-@@ -317,7 +317,7 @@ fn collect_server<'a>(
+@@ -327,7 +327,7 @@ fn collect_server<'a>(
              }
              let root = index.root_of(session);
              family_attention_ids.insert(root);
@@ -270,7 +20,7 @@ index 1c04e26..1a29706 100644
                  session.as_str()
              } else {
                  root
-@@ -342,6 +342,9 @@ fn collect_server<'a>(
+@@ -358,6 +358,9 @@ fn collect_server<'a>(
          if crate::view::is_automation(&info.title) {
              continue;
          }
@@ -280,7 +30,7 @@ index 1c04e26..1a29706 100644
          let (has_perm, has_form) = requests_by_id.get(info.id.as_str()).copied().unwrap_or((false, false));
          let st = if has_perm {
              Status::Approval
-@@ -413,7 +416,7 @@ fn collect_server<'a>(
+@@ -434,7 +437,7 @@ fn collect_server<'a>(
              && c.raw_dir == info.directory
          {
              // A closed project's sessions stay out of the list until used again, except the one on screen (`opencode#69108`).
@@ -289,7 +39,7 @@ index 1c04e26..1a29706 100644
                  continue;
              }
              if super::forks::list_title_is(&c.nav.title, info)
-@@ -459,7 +462,7 @@ fn collect_server<'a>(
+@@ -480,7 +483,7 @@ fn collect_server<'a>(
              .map(|np| Rc::clone(&np.id))
              .or_else(|| project.map(|p| Rc::from(p.id.as_str())))
              .or_else(|| (!projectless && !info.project.is_empty() && info.project != "global").then(|| Rc::from(info.project.as_str())));
@@ -298,34 +48,34 @@ index 1c04e26..1a29706 100644
              continue;
          }
          let project_name: Rc<str> = nav_proj
-@@ -507,7 +510,6 @@ fn collect_server<'a>(
+@@ -562,7 +565,6 @@ impl ServerFilter {
  fn resolve_selected_with(
      s: &App,
      here: &ServerKey,
 -    show_subagents: bool,
-     server_included: &dyn Fn(&ServerKey) -> bool,
+     server_filter: &ServerFilter,
  ) -> Option<String> {
      if s.settings_open() {
-@@ -516,7 +518,7 @@ fn resolve_selected_with(
+@@ -571,7 +573,7 @@ fn resolve_selected_with(
      match rune::Tracked::untracked(&s.route) {
-         Route::Session { server, id } if server_included(server) => {
+         Route::Session { server, id } if server_filter.includes(server) => {
              let target = if server == here {
 -                if show_subagents && !s.session_untracked(id).is_some_and(|i| crate::view::is_automation(&i.title)) {
 +                if !s.session_untracked(id).is_some_and(|i| crate::view::is_automation(&i.title)) {
                      id.as_str()
                  } else {
                      s.root_of(id)
-@@ -550,8 +552,7 @@ pub(super) fn resolve_selected(s: &App) -> Option<String> {
-             && !(hidden_servers.contains(key) && !visible_keys.contains(key))
-             && !crate::servers::runtime::signed_out(key)
-     };
+@@ -597,8 +599,7 @@ fn resolve_selected_with(
+ pub(super) fn resolve_selected(s: &App) -> Option<String> {
+     let here = crate::servers::runtime::active(s);
+     let server_filter = ServerFilter::new(s);
 -    let show_subagents = rune::Tracked::untracked(&s.settings).new_navigation.subagents;
--    resolve_selected_with(s, here, show_subagents, &server_included)
-+    resolve_selected_with(s, here, &server_included)
+-    resolve_selected_with(s, here, show_subagents, &server_filter)
++    resolve_selected_with(s, here, &server_filter)
  }
  
  /// Builds a [`ViewInput`] from live [`App`] state across the active server and every visible,
-@@ -585,7 +586,8 @@ pub fn collect_input(s: &App) -> ViewInput {
+@@ -625,7 +626,8 @@ pub fn collect_input(s: &App) -> ViewInput {
          ordered_keys.push(key);
      }
  
@@ -335,7 +85,7 @@ index 1c04e26..1a29706 100644
      let sandboxes_ver = opencode_kit::model::project_sandboxes_version();
      let archives = &s.sidebar_inbox.state_untracked().archives;
  
-@@ -631,7 +633,7 @@ pub fn collect_input(s: &App) -> ViewInput {
+@@ -671,7 +673,7 @@ pub fn collect_input(s: &App) -> ViewInput {
                  projects_stamp, is_active: true,
              };
              let sc = cache.servers.entry(here.clone()).or_default();
@@ -344,7 +94,7 @@ index 1c04e26..1a29706 100644
              visited.insert(here.clone());
              next_projects_key.push((here.clone(), projects_stamp));
              continue;
-@@ -646,7 +648,7 @@ pub fn collect_input(s: &App) -> ViewInput {
+@@ -690,7 +692,7 @@ pub fn collect_input(s: &App) -> ViewInput {
                  };
                  let sc = cache.servers.entry(key.clone()).or_default();
                  opencode_kit::project::with_project_scope(key.as_str(), || {
@@ -353,12 +103,19 @@ index 1c04e26..1a29706 100644
                  });
                  projects_stamp
              })
-@@ -742,17 +744,7 @@ pub fn collect_input(s: &App) -> ViewInput {
+@@ -756,7 +758,7 @@ pub fn collect_input(s: &App) -> ViewInput {
          }
      }
  
--    let selected = resolve_selected_with(s, &here, show_subagents, &server_included);
--
+-    let selected = resolve_selected_with(s, &here, show_subagents, &server_filter);
++    let selected = resolve_selected_with(s, &here, &server_filter);
+ 
+     sessions.retain(|row| !crate::plugin_host::services::session::owners::is_hidden(s, &row.id));
+     for row in &mut sessions {
+@@ -765,15 +767,6 @@ pub fn collect_input(s: &App) -> ViewInput {
+             Rc::make_mut(row).title = next.into_boxed_str();
+         }
+     }
 -    // Personal patch: each listed fork's source, for the list's order (`forks`).
 -    let forks: HashMap<String, String> = sessions
 -        .iter()
@@ -368,27 +125,27 @@ index 1c04e26..1a29706 100644
 -            Some((n.key.to_string(), nav_key(&n.server, src)))
 -        })
 -        .collect();
-+    let selected = resolve_selected_with(s, &here, &server_included);
      let own_projects = Rc::new(nav_state.own_projects.clone());
      ViewInput {
          own_projects,
 diff --git a/packages/desktop/apps/desktop/src/shell/navigation/subagents.rs b/packages/desktop/apps/desktop/src/shell/navigation/subagents.rs
-index e447db6..63c21e5 100644
+index c4d0691..cffb8aa 100644
 --- a/packages/desktop/apps/desktop/src/shell/navigation/subagents.rs
 +++ b/packages/desktop/apps/desktop/src/shell/navigation/subagents.rs
-@@ -47,7 +47,6 @@ fn remember(s: &mut App, key: String, view: SubagentView) -> bool {
+@@ -46,7 +46,7 @@ fn remember(s: &mut App, key: String, view: SubagentView) -> bool {
+ 
  pub(crate) fn enabled(s: &App) -> bool {
      let settings = rune::Tracked::untracked(&s.settings);
-     settings.new_navigation.mode == crate::settings::new_navigation::NavMode::Sessions
--        && settings.new_navigation.subagents
+-    settings.new_navigation.recent_list() && settings.new_navigation.subagents
++    settings.new_navigation.recent_list()
  }
  
  /// An empty list from the server retires a stale disclosure. A new child must
 diff --git a/packages/desktop/apps/desktop/src/shell/navigation/view_model.rs b/packages/desktop/apps/desktop/src/shell/navigation/view_model.rs
-index 986c8dc..28a874b 100644
+index df59328..26f97c6 100644
 --- a/packages/desktop/apps/desktop/src/shell/navigation/view_model.rs
 +++ b/packages/desktop/apps/desktop/src/shell/navigation/view_model.rs
-@@ -58,7 +58,7 @@ struct FlattenCtx<'a> {
+@@ -64,7 +64,7 @@ struct FlattenCtx<'a> {
      input: &'a ViewInput,
      children: &'a FxHashMap<usize, Vec<usize>>,
      must_show: &'a [bool],
@@ -397,7 +154,7 @@ index 986c8dc..28a874b 100644
      cmp_recent: &'a dyn Fn(&usize, &usize) -> Ordering,
  }
  
-@@ -74,12 +74,15 @@ impl FlattenCtx<'_> {
+@@ -80,12 +80,15 @@ impl FlattenCtx<'_> {
              }
              return;
          };
@@ -415,7 +172,7 @@ index 986c8dc..28a874b 100644
              }
              let mut forced: Vec<_> = kids.iter().copied().filter(|&c| self.must_show[c]).collect();
              forced.sort_unstable_by(self.cmp_recent);
-@@ -91,14 +94,12 @@ impl FlattenCtx<'_> {
+@@ -97,14 +100,12 @@ impl FlattenCtx<'_> {
          let mut all = kids.clone();
          all.sort_unstable_by(self.cmp_recent);
          let expanded = view == SubagentView::All;
@@ -435,9 +192,9 @@ index 986c8dc..28a874b 100644
          out[pos].subagents = Some(view);
          for &child in kept {
              self.push_node(child, depth + 1, false, out);
-@@ -126,26 +127,14 @@ impl FlattenCtx<'_> {
- 
- pub fn project(input: &ViewInput, settings: &NavigationSettings) -> ListView {
+@@ -134,26 +135,14 @@ impl FlattenCtx<'_> {
+ /// before it. `dropped`: a pinned row was just let go after a drag, and lands where it was dropped.
+ pub fn project(input: &ViewInput, settings: &NavigationSettings, prev: Option<&ListView>, dropped: bool) -> ListView {
      let n = input.sessions.len();
 -    let requests = family_requests(&input.sessions, settings.subagents);
 +    let requests = family_requests(&input.sessions);
@@ -466,7 +223,7 @@ index 986c8dc..28a874b 100644
              s.archived
          } else {
              let anc = ancestors[idx];
-@@ -153,7 +142,7 @@ pub fn project(input: &ViewInput, settings: &NavigationSettings) -> ListView {
+@@ -161,7 +150,7 @@ pub fn project(input: &ViewInput, settings: &NavigationSettings, prev: Option<&L
          }
      };
      let eff_hidden = |idx: usize, s: &NavSession| -> bool {
@@ -475,7 +232,7 @@ index 986c8dc..28a874b 100644
              is_hidden(s)
          } else {
              is_hidden(s) || ancestors[idx].hidden
-@@ -163,9 +152,6 @@ pub fn project(input: &ViewInput, settings: &NavigationSettings) -> ListView {
+@@ -171,9 +160,6 @@ pub fn project(input: &ViewInput, settings: &NavigationSettings, prev: Option<&L
          if needs_you(idx) {
              return true;
          }
@@ -485,7 +242,7 @@ index 986c8dc..28a874b 100644
          !eff_archived(idx, s) && !eff_hidden(idx, s)
      };
  
-@@ -175,24 +161,16 @@ pub fn project(input: &ViewInput, settings: &NavigationSettings) -> ListView {
+@@ -183,24 +169,16 @@ pub fn project(input: &ViewInput, settings: &NavigationSettings, prev: Option<&L
      let mut zones: Vec<Option<Zone>> = Vec::with_capacity(n);
      let mut base_count = 0usize;
      for (idx, s) in input.sessions.iter().enumerate() {
@@ -493,27 +250,27 @@ index 986c8dc..28a874b 100644
          let is_active = active(idx, s);
          let is_sel = selected_key == Some(s.key.as_ref());
 -        let orphan_subagent = settings.subagents && s.parent_id.is_some() && ancestors[idx].missing;
--        if is_listed && !orphan_subagent && (is_active || settings.archived) {
+         // Hidden for any while (an hour to forever, or until reply): listed only in Hidden, at the
+         // bottom. Server-archived sessions aren't read into the list, so they stay out.
+-        let in_hidden = !is_active && !orphan_subagent && eff_hidden(idx, s) && !eff_archived(idx, s);
+-        if is_listed && !orphan_subagent && (is_active || in_hidden) {
 -            base_count += 1;
 -        }
 -        if !is_listed || (orphan_subagent && !is_sel && !needs_you(idx)) {
 -            zones.push(None);
 -            continue;
 -        }
--        if !is_sel && !is_active && !settings.archived {
-+        if by_key.get(&*s.key) != Some(&idx) || (!is_sel && !is_active && !settings.archived) {
+-        if !is_sel && !is_active && !in_hidden {
++        let in_hidden = !is_active && eff_hidden(idx, s) && !eff_archived(idx, s);
++        if by_key.get(&*s.key) != Some(&idx) || (!is_sel && !is_active && !in_hidden) {
              zones.push(None);
              continue;
          }
 +        base_count += 1;
-         let z = if pin_set.contains(&*s.key) && (is_active || is_sel) {
-             Zone::Pinned
--        } else if !is_active && settings.archived && !orphan_subagent {
-+        } else if !is_active && settings.archived {
-             Zone::Archived
-         } else {
-             Zone::Active
-@@ -202,20 +180,27 @@ pub fn project(input: &ViewInput, settings: &NavigationSettings) -> ListView {
+         let z = if in_hidden {
+             Zone::Hidden
+         } else if pin_set.contains(&*s.key) && (is_active || is_sel) {
+@@ -213,20 +191,27 @@ pub fn project(input: &ViewInput, settings: &NavigationSettings, prev: Option<&L
  
      let mut parent_idx: Vec<Option<usize>> = vec![None; n];
      let mut children: FxHashMap<usize, Vec<usize>> = FxHashMap::default();
@@ -527,7 +284,7 @@ index 986c8dc..28a874b 100644
 -            let Some(pid) = s.parent_id.as_deref() else { continue };
 -            let Some(&pidx) = by_key.get(nav_key_in(&mut pkey, &s.server, pid)) else { continue };
 -            let Some(pz) = zones[pidx] else { continue };
--            if (pz == Zone::Archived) == (oz == Zone::Archived) {
+-            if (pz == Zone::Hidden) == (oz == Zone::Hidden) {
 -                parent_idx[idx] = Some(pidx);
 -                children.entry(pidx).or_default().push(idx);
 +    // Resolve both link types before bucketing. Only roots choose a project, group or shelf.
@@ -554,7 +311,7 @@ index 986c8dc..28a874b 100644
          }
      }
  
-@@ -235,15 +220,10 @@ pub fn project(input: &ViewInput, settings: &NavigationSettings) -> ListView {
+@@ -240,15 +225,10 @@ pub fn project(input: &ViewInput, settings: &NavigationSettings, prev: Option<&L
      };
  
      let must_show = family::must_show(input, &requests, &children);
@@ -572,7 +329,7 @@ index 986c8dc..28a874b 100644
      };
  
      let mut placed: Vec<usize> = Vec::new();
-@@ -252,18 +232,6 @@ pub fn project(input: &ViewInput, settings: &NavigationSettings) -> ListView {
+@@ -257,18 +237,6 @@ pub fn project(input: &ViewInput, settings: &NavigationSettings, prev: Option<&L
          if parent_idx[idx].is_some() {
              continue;
          }
@@ -590,36 +347,21 @@ index 986c8dc..28a874b 100644
 -        }
          match zones[idx] {
              Some(Zone::Active) => placed.push(idx),
-             Some(Zone::Archived) => archived_list.push(idx),
-@@ -271,10 +239,12 @@ pub fn project(input: &ViewInput, settings: &NavigationSettings) -> ListView {
-         }
-     }
+             Some(Zone::Hidden) => hidden_list.push(idx),
+@@ -278,10 +246,11 @@ pub fn project(input: &ViewInput, settings: &NavigationSettings, prev: Option<&L
  
+     let mut pinned_roots: Vec<usize> = Vec::new();
+     let mut hidden_pins = Vec::new();
 +    let mut seen_pins = FxHashSet::default();
-     let pinned_roots: Vec<usize> = input
-         .pins
-         .iter()
-         .filter_map(|k| by_key.get(k.as_str()).copied().filter(|&idx| zones[idx] == Some(Zone::Pinned)))
-+        .filter(|&idx| parent_idx[idx].is_none() && seen_pins.insert(idx))
-         .collect();
-     let pinned_entries = flatten.flatten_roots(pinned_roots);
-     let archived_entries = build_entries(archived_list, &cmp_recent);
-@@ -310,12 +280,10 @@ pub fn project(input: &ViewInput, settings: &NavigationSettings) -> ListView {
-     // User-created manual groups always show first, regardless of GroupBy (`model.ts:12`, `opencode#67795`).
-     let group_ids: FxHashSet<&str> = input.groups.groups.iter().map(|g| g.id.as_str()).collect();
-     for g in &input.groups.groups {
--        let mut members: Vec<usize> = body_sessions.iter().copied()
-+        let members: Vec<usize> = body_sessions.iter().copied()
-             .filter(|&idx| input.groups.membership.get(&*input.sessions[idx].key).map(String::as_str) == Some(g.id.as_str()))
-             .collect();
--        members.sort_unstable_by(&cmp_manual);
--        let members = super::forks::list_beside_source(&input.sessions, &input.forks, members);
--        specs.push(Spec::sessions(format!("group:{}", g.id), SectionKind::Group, Some(SectionHeading::Group(g.clone())), flatten.flatten_roots(members)));
-+        specs.push(Spec::sessions(format!("group:{}", g.id), SectionKind::Group, Some(SectionHeading::Group(g.clone())), build_entries(members, &cmp_manual)));
-     }
-     let ungrouped = |idx: usize| input.groups.membership.get(&*input.sessions[idx].key).is_none_or(|gid| !group_ids.contains(gid.as_str()));
-     let ungrouped_sessions: Vec<usize> = if group_ids.is_empty() {
-@@ -531,6 +499,7 @@ fn compute_lines_version(sections: &[Rc<Section>], lines: &[NavLine]) -> u64 {
+     for k in &input.pins {
+         if let Some(&idx) = by_key.get(k.as_str()) {
+             match zones[idx] {
+-                Some(Zone::Pinned) => pinned_roots.push(idx),
++                Some(Zone::Pinned) if parent_idx[idx].is_none() && seen_pins.insert(idx) => pinned_roots.push(idx),
+                 Some(Zone::Hidden) => {
+                     let s = &input.sessions[idx];
+                     hidden_pins.push((s.server.clone(), s.id.clone()));
+@@ -591,6 +560,7 @@ fn compute_lines_version(sections: &[Rc<Section>], lines: &[NavLine]) -> u64 {
                  1u8.hash(&mut h);
                  if let Row::Session(sr) = &sections[sec as usize].rows[row as usize] {
                      sr.subagents.hash(&mut h);
@@ -627,14 +369,14 @@ index 986c8dc..28a874b 100644
                      sr.more.len().hash(&mut h);
                      for m in &sr.more {
                          m.expanded.hash(&mut h);
-@@ -579,6 +548,7 @@ pub(super) fn try_patch_selection(
-                             || sr.session.hidden
-                             || sr.hidden_until_reply
-                             || sr.session.parent_id.is_some()
-+                            || sr.depth > 0
-                             || sr.subagents.is_some()
-                         {
-                             return None;
+@@ -627,6 +597,7 @@ pub(super) fn try_patch_selection(
+                                 || sr.session.hidden
+                                 || sr.hidden_until_reply
+                                 || sr.session.parent_id.is_some()
++                                || sr.depth > 0
+                                 || sr.subagents.is_some());
+                         }
+                         _ => {}
 diff --git a/packages/desktop/apps/desktop/src/shell/navigation/view_model/family.rs b/packages/desktop/apps/desktop/src/shell/navigation/view_model/family.rs
 index 6d55228..64793e8 100644
 --- a/packages/desktop/apps/desktop/src/shell/navigation/view_model/family.rs

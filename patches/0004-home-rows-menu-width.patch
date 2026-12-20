@@ -1,8 +1,8 @@
 diff --git a/packages/desktop/apps/desktop/src/shell/navigation/tab_filter.rs b/packages/desktop/apps/desktop/src/shell/navigation/tab_filter.rs
-index f789a81..0788804 100644
+index 8ecc88e..0dfdb65 100644
 --- a/packages/desktop/apps/desktop/src/shell/navigation/tab_filter.rs
 +++ b/packages/desktop/apps/desktop/src/shell/navigation/tab_filter.rs
-@@ -68,6 +68,7 @@ fn head(s: &App, label: &str) -> Menu {
+@@ -105,6 +105,7 @@ fn head(s: &App, label: &str) -> Menu {
      let now = active(s);
      let pending = s.tabs.iter().filter(|t| s.tab_in_strip(t) && waiting(s, t)).count();
      Menu::new(label.to_owned())
@@ -11,13 +11,13 @@ index f789a81..0788804 100644
          .item(Item::new(WAITING, "Wartet auf dich").note(count(pending)).checked(now == Some(&TabFilter::Waiting)))
          .separator()
 diff --git a/packages/desktop/apps/desktop/src/shell/view/home/row.rs b/packages/desktop/apps/desktop/src/shell/view/home/row.rs
-index f3726ac..c094c0c 100644
+index 5b46c7b..0c14996 100644
 --- a/packages/desktop/apps/desktop/src/shell/view/home/row.rs
 +++ b/packages/desktop/apps/desktop/src/shell/view/home/row.rs
-@@ -28,6 +28,10 @@ pub(super) struct RowMeta<'a> {
+@@ -147,6 +147,10 @@ pub(super) struct RowMeta<'a> {
      pub server: &'a opencode_kit::servers::ServerKey,
      pub project: Option<&'a model::Project>,
-     pub name: String,
+     pub name: Cow<'a, str>,
 +    /// Personal patch: the name beside the title, led by the session's own project.
 +    pub label: String,
 +    /// Personal patch: the session is a fork (`navigation::forks`).
@@ -25,20 +25,20 @@ index f3726ac..c094c0c 100644
      pub open: bool,
      pub busy: bool,
      pub unread: bool,
-@@ -41,6 +45,12 @@ impl<'a> RowMeta<'a> {
+@@ -160,6 +164,12 @@ impl<'a> RowMeta<'a> {
          let server = crate::servers::runtime::active(s);
          let project = s.project_for_session(ses);
-         let name = project_or_dir(project, &ses.directory);
-+        let own = crate::shell::navigation::state(s).own_projects.of(&crate::shell::navigation::groups::nav_key(server, ses.id.as_str()));
+         let name = project_or_dir_cow(project, &ses.directory);
++        let own = crate::shell::navigation::state(s).own_projects.of(&crate::shell::navigation::nav_key(server, ses.id.as_str()));
 +        let label = match own {
-+            Some(own) => [own, " · ", name.as_str()].concat(),
-+            None => name.clone(),
++            Some(own) => [own, " · ", &*name].concat(),
++            None => name.to_string(),
 +        };
 +        let fork = crate::shell::navigation::forks::is_fork(ses);
          // `HomeSessionIndicators`: a busy session shows its activity ring instead of the dot.
          let marks = snap.marks(&ses.id);
          let busy = marks.busy;
-@@ -60,7 +70,7 @@ impl<'a> RowMeta<'a> {
+@@ -179,7 +189,7 @@ impl<'a> RowMeta<'a> {
              rune::Tracked::id(&s.appearance_state.icons),
              rune::Tracked::version(&s.appearance_state.icons),
          );
@@ -47,16 +47,16 @@ index f3726ac..c094c0c 100644
      }
  
      #[allow(clippy::too_many_arguments)]
-@@ -92,7 +102,7 @@ impl<'a> RowMeta<'a> {
+@@ -211,7 +221,7 @@ impl<'a> RowMeta<'a> {
              self.server.as_str(),
              (ses.id.as_str(), &*ses.title, ses.directory.as_str()),
              project_key,
--            (self.name.as_str(), self.open, self.busy, self.unread, self.show_location, self.branch),
-+            (self.name.as_str(), self.label.as_str(), self.fork, self.open, self.busy, self.unread, self.show_location, self.branch),
+-            (&*self.name, self.open, self.busy, self.unread, self.show_location, self.branch),
++            (&*self.name, self.label.as_str(), self.fork, self.open, self.busy, self.unread, self.show_location, self.branch),
              (show_project, labels_w.to_bits(), stacked, gap.to_bits()),
          )
              .hash(h);
-@@ -244,12 +254,13 @@ impl Parts {
+@@ -363,12 +373,13 @@ impl Parts {
          // row's far end right to left.
          // Stacked on a narrow window, the two labels take 16 pt lines (`view.css`'s mobile rule).
          let (title_font, project_font) = if stacked { (HOME_MED.lh(16.0), HOME.lh(16.0)) } else { (HOME_MED, HOME) };
@@ -67,7 +67,7 @@ index f3726ac..c094c0c 100644
          // reads (a left-to-right name in a right-to-left row would otherwise sit at the row's far end).
          let project_el = show_project.then(|| {
              row().key("project-room").grow(1.0).shrink().min_w(0.0).child(
--                text(meta.name.clone())
+-                text(&*meta.name)
 +                text(meta.label.clone())
                      .key("project-name")
                      .font(project_font)

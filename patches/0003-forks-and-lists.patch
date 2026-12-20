@@ -147,8 +147,29 @@ index 0000000..98e3f89
 +        None => indices,
 +    }
 +}
+diff --git a/packages/desktop/apps/desktop/src/shell/navigation/list/section.rs b/packages/desktop/apps/desktop/src/shell/navigation/list/section.rs
+index 801eae5..176677d 100644
+--- a/packages/desktop/apps/desktop/src/shell/navigation/list/section.rs
++++ b/packages/desktop/apps/desktop/src/shell/navigation/list/section.rs
+@@ -24,7 +24,7 @@ fn section_title(heading: &SectionHeading) -> String {
+         SectionHeading::Status(StatusBucket::Idle) => t!("navigation.section.recent").to_owned(),
+         SectionHeading::Date(date) => date_title(*date).to_owned(),
+         SectionHeading::Project { name, .. } if name.is_empty() => t!("navigation.section.noProject").to_owned(),
+-        SectionHeading::Project { name, .. } | SectionHeading::Server { name } | SectionHeading::User { name, .. } => name.clone(),
++        SectionHeading::Project { name, .. } | SectionHeading::Server { name } | SectionHeading::User { name, .. } | SectionHeading::Own { name } => name.clone(),
+         SectionHeading::Running => t!("navigation.section.running").to_owned(),
+         SectionHeading::Hidden => t!("rune.navigation.section.hidden").to_owned(),
+     }
+@@ -114,6 +114,7 @@ pub(super) fn render_section_header(s: &App, p: &Pal, sec: &Section, options: bo
+             SectionHeading::Running => 5u8.hash(&mut h),
+             SectionHeading::Hidden => 6u8.hash(&mut h),
+             SectionHeading::Date(d) => (7u8, d.id()).hash(&mut h),
++            SectionHeading::Own { name } => (8u8, name.as_str()).hash(&mut h),
+         }
+         sec.unread.len().hash(&mut h);
+         for (srv, id) in sec.unread.iter() {
 diff --git a/packages/desktop/apps/desktop/src/shell/navigation/mod.rs b/packages/desktop/apps/desktop/src/shell/navigation/mod.rs
-index d961cdf..55b9046 100644
+index ef9a404..abf2664 100644
 --- a/packages/desktop/apps/desktop/src/shell/navigation/mod.rs
 +++ b/packages/desktop/apps/desktop/src/shell/navigation/mod.rs
 @@ -5,6 +5,7 @@
@@ -156,37 +177,55 @@ index d961cdf..55b9046 100644
  pub mod customize;
  pub mod drafts;
 +pub mod forks;
- pub mod groups;
  pub mod hide;
  pub mod layout_editor;
+ pub mod list;
+@@ -301,7 +302,7 @@ fn section_rc_bytes(sec: &Rc<model::Section>, seen_bytes: &mut HashSet<usize>) -
+                 .map_or(0, String::capacity)
+                 .saturating_add(name.capacity())
+                 .saturating_add(shelf.as_ref().map_or(0, |l| source::rc_str_bytes(&l.first_uid, seen_bytes))),
+-            model::SectionHeading::Server { name } => name.capacity(),
++            model::SectionHeading::Server { name } | model::SectionHeading::Own { name } => name.capacity(),
+             model::SectionHeading::User { id, name } => id.capacity().saturating_add(name.capacity()),
+             model::SectionHeading::Status(_)
+             | model::SectionHeading::Date(_)
 diff --git a/packages/desktop/apps/desktop/src/shell/navigation/model.rs b/packages/desktop/apps/desktop/src/shell/navigation/model.rs
-index e66132a..ee1262b 100644
+index 4dcdd8a..64d19e7 100644
 --- a/packages/desktop/apps/desktop/src/shell/navigation/model.rs
 +++ b/packages/desktop/apps/desktop/src/shell/navigation/model.rs
-@@ -210,6 +210,9 @@ pub struct ViewInput {
+@@ -215,6 +215,9 @@ pub struct ViewInput {
+     pub sessions: SharedSlice<Rc<NavSession>>,
      pub drafts: SharedSlice<NavDraft>,
      pub pins: SharedSlice<String>,
-     pub groups: Rc<GroupsDoc>,
 +    /// Personal patch: own projects and each fork's source key (`own_projects`, `forks`).
 +    pub own_projects: Rc<super::own_projects::Doc>,
 +    pub forks: Rc<HashMap<String, String>>,
      pub selected: Option<String>,
      pub now: i64,
      pub servers: SharedSlice<NavServer>,
-@@ -237,6 +240,8 @@ impl ViewInput {
-             && rc_eq(&self.collapsed, &other.collapsed)
+@@ -247,6 +250,8 @@ impl ViewInput {
              && rc_eq(&self.subagents, &other.subagents)
-             && rc_eq(&self.groups, &other.groups)
+             && (Rc::ptr_eq(&self.user_sections, &other.user_sections) || self.user_sections == other.user_sections)
+             && (Rc::ptr_eq(&self.group_order, &other.group_order) || self.group_order == other.group_order)
 +            && rc_eq(&self.own_projects, &other.own_projects)
 +            && rc_eq(&self.forks, &other.forks)
              && (self.sessions.ptr_eq(&other.sessions)
                  || self.sessions.iter().zip(other.sessions.iter()).all(|(a, b)| Rc::ptr_eq(a, b)))
      }
+@@ -307,6 +312,8 @@ pub enum SectionHeading {
+     Server { name: String },
+     /// A person's own section (`tabs::sections`), drawn with side tabs' header.
+     User { id: String, name: String },
++    /// Personal patch: an own project (`own_projects`), by its name.
++    Own { name: String },
+     Running,
+     Hidden,
+ }
 diff --git a/packages/desktop/apps/desktop/src/shell/navigation/source.rs b/packages/desktop/apps/desktop/src/shell/navigation/source.rs
-index 6570278..1c04e26 100644
+index f38d88e..4870e09 100644
 --- a/packages/desktop/apps/desktop/src/shell/navigation/source.rs
 +++ b/packages/desktop/apps/desktop/src/shell/navigation/source.rs
-@@ -416,7 +416,7 @@ fn collect_server<'a>(
+@@ -437,7 +437,7 @@ fn collect_server<'a>(
              if c.nav.project_id.as_deref().is_some_and(is_closed) && current_root_id != Some(info.id.as_str()) {
                  continue;
              }
@@ -195,7 +234,7 @@ index 6570278..1c04e26 100644
                  && c.nav.parent_id == info.parent
                  && c.nav.branch.as_deref() == branch_str
                  && c.nav.detached == detached
-@@ -435,7 +435,7 @@ fn collect_server<'a>(
+@@ -456,7 +456,7 @@ fn collect_server<'a>(
              let branch = if c.nav.branch.as_deref() == branch_str { c.nav.branch.clone() } else { branch_str.map(Rc::from) };
              let updated = Rc::new(NavSession {
                  key: Rc::clone(&c.nav.key), uid: Rc::clone(&c.nav.uid), server: snap.server.clone(),
@@ -204,7 +243,7 @@ index 6570278..1c04e26 100644
                  directory: c.nav.directory.share(), project_id: c.nav.project_id.clone(),
                  project_name: Rc::clone(&c.nav.project_name), branch, detached, worktree: c.nav.worktree.clone(),
                  running_children, status: st, request_since, run_since, activity, archived, hidden, hidden_at,
-@@ -479,7 +479,7 @@ fn collect_server<'a>(
+@@ -507,7 +507,7 @@ fn collect_server<'a>(
              server: snap.server.clone(),
              id: info.id.clone(),
              parent_id: info.parent.clone(),
@@ -213,10 +252,10 @@ index 6570278..1c04e26 100644
              directory: info.directory.share(),
              project_id, project_name, branch: branch_str.map(Rc::from), detached, worktree,
              running_children, status: st, request_since, run_since, activity, archived, hidden, hidden_at,
-@@ -744,7 +744,19 @@ pub fn collect_input(s: &App) -> ViewInput {
- 
-     let selected = resolve_selected_with(s, &here, show_subagents, &server_included);
- 
+@@ -765,7 +765,19 @@ pub fn collect_input(s: &App) -> ViewInput {
+             Rc::make_mut(row).title = next.into_boxed_str();
+         }
+     }
 +    // Personal patch: each listed fork's source, for the list's order (`forks`).
 +    let forks: HashMap<String, String> = sessions
 +        .iter()
@@ -234,80 +273,36 @@ index 6570278..1c04e26 100644
          drafts: SharedSlice::from(drafts),
          pins: SharedSlice::from(pin_keys),
 diff --git a/packages/desktop/apps/desktop/src/shell/navigation/tabs.rs b/packages/desktop/apps/desktop/src/shell/navigation/tabs.rs
-index 2ab22dc..5c30472 100644
+index 92c4ef0..3bd796c 100644
 --- a/packages/desktop/apps/desktop/src/shell/navigation/tabs.rs
 +++ b/packages/desktop/apps/desktop/src/shell/navigation/tabs.rs
-@@ -61,24 +61,21 @@ pub fn visible_uids(s: &App) -> Vec<String> {
-             if nav.collapsed.contains(&sec_id) {
-                 continue;
-             }
--            for (t, gid) in unpinned.iter().zip(&gids) {
--                if *gid == Some(g.id.as_str()) {
--                    let uid = t.uid_str();
--                    if seen.insert(uid) {
--                        added.push(uid);
--                    }
--                }
--            }
--        }
--        for (t, gid) in unpinned.iter().zip(&gids) {
--            let grouped = gid.is_some_and(|gid| group_ids.contains(gid));
--            if !grouped {
-+            let members: Vec<&Tab> = unpinned.iter().zip(&gids).filter(|(_, gid)| **gid == Some(g.id.as_str())).map(|(t, _)| *t).collect();
-+            for t in super::forks::tabs_beside_source(s, members) {
-                 let uid = t.uid_str();
-                 if seen.insert(uid) {
-                     added.push(uid);
-                 }
-             }
-         }
-+        let rest: Vec<&Tab> = unpinned.iter().zip(&gids).filter(|(_, gid)| !gid.is_some_and(|gid| group_ids.contains(gid))).map(|(t, _)| *t).collect();
-+        for t in super::forks::tabs_beside_source(s, rest) {
-+            let uid = t.uid_str();
-+            if seen.insert(uid) {
-+                added.push(uid);
-+            }
-+        }
-         added
-     };
-     out.reserve(extra.len());
-@@ -118,6 +115,7 @@ pub fn vertical(s: &App, p: &Pal) -> El {
-             .filter(|(_, gid)| **gid == Some(g.id.as_str()))
-             .map(|((i, _), _)| *i)
-             .collect();
-+        let indices = super::forks::beside_source(s, indices);
-         if indices.is_empty() {
-             continue;
-         }
-@@ -219,6 +217,7 @@ pub fn vertical(s: &App, p: &Pal) -> El {
-         .filter(|(_, gid)| !gid.is_some_and(|gid| group_ids.contains(gid)))
-         .map(|((i, _), _)| *i)
-         .collect();
-+    let ungrouped = super::forks::beside_source(s, ungrouped);
-     if !ungrouped.is_empty() {
-         if !sections.breaks.is_empty() {
-             let rest_gap_h = if last_group_expanded { REST_GAP_EXPANDED_H } else { REST_GAP_H };
-@@ -318,6 +317,7 @@ pub fn horizontal_strip_indices(s: &App, p: &Pal) -> (Vec<usize>, tab_strip::Sec
-             .filter(|(_, gid)| **gid == Some(g.id.as_str()))
-             .map(|((i, _), _)| *i)
-             .collect();
-+        let members = super::forks::beside_source(s, members);
-         if members.is_empty() {
-             continue;
-         }
-@@ -333,6 +333,7 @@ pub fn horizontal_strip_indices(s: &App, p: &Pal) -> (Vec<usize>, tab_strip::Sec
-         .filter(|(_, gid)| !gid.is_some_and(|gid| group_ids.contains(gid)))
-         .map(|((i, _), _)| *i)
-         .collect();
-+    let rest = super::forks::beside_source(s, rest);
-     if !shown.is_empty() && !rest.is_empty() {
-         let line = el().key("nav-top-rest-divider").size(1.0, 16.0).fill(p.border_muted).a11y_hidden();
-         sections.push_break("nav-top-rest", shown.len(), line, 1.0);
+@@ -15,8 +15,11 @@ const EMPTY_TEXT: TextStyle = TextStyle::new(12.0, 500.0).lh(16.0);
+ /// Visible tab UIDs in exact rendered order (pins, then the open tabs, a folded section's hidden).
+ pub fn visible_uids(s: &App) -> Vec<String> {
+     let mut out = pins::visible_uids(s);
+-    let rest = crate::tabs::sections::visible_uids(s)
+-        .unwrap_or_else(|| s.tabs.iter().filter(|t| s.tab_in_strip(t) && !pins::holds(s, t)).map(Tab::uid).collect());
++    // Personal patch: outside the sections' own order, a fork follows its source (`forks`).
++    let rest = crate::tabs::sections::visible_uids(s).unwrap_or_else(|| {
++        let unpinned: Vec<&Tab> = s.tabs.iter().filter(|t| s.tab_in_strip(t) && !pins::holds(s, t)).collect();
++        super::forks::tabs_beside_source(s, unpinned).into_iter().map(Tab::uid).collect()
++    });
+     let pinned = out.len();
+     out.reserve(rest.len());
+     for uid in rest {
+@@ -45,5 +48,7 @@ pub fn vertical(s: &App, p: &Pal) -> El {
+ /// Ordered horizontal tab indices for top tabs (no breaks between them).
+ pub fn horizontal_strip_indices(s: &App) -> (Vec<usize>, tab_strip::Sections) {
+     let shown = s.tabs.iter().enumerate().filter(|(_, t)| s.tab_in_strip(t) && !pins::holds(s, t)).map(|(i, _)| i).collect();
++    // Personal patch: a fork follows its source (`forks`).
++    let shown = super::forks::beside_source(s, shown);
+     (shown, tab_strip::Sections::default())
+ }
 diff --git a/packages/desktop/apps/desktop/src/shell/navigation/view_model.rs b/packages/desktop/apps/desktop/src/shell/navigation/view_model.rs
-index e7892c1..986c8dc 100644
+index a6b9612..df59328 100644
 --- a/packages/desktop/apps/desktop/src/shell/navigation/view_model.rs
 +++ b/packages/desktop/apps/desktop/src/shell/navigation/view_model.rs
-@@ -243,7 +243,7 @@ pub fn project(input: &ViewInput, settings: &NavigationSettings) -> ListView {
+@@ -248,7 +248,7 @@ pub fn project(input: &ViewInput, settings: &NavigationSettings, prev: Option<&L
      let flatten = FlattenCtx { input, children: &children, must_show: &must_show, listed_below: &listed_below, cmp_recent: &cmp_recent };
      let build_entries = |mut list: Vec<usize>, sort: &dyn Fn(&usize, &usize) -> Ordering| -> Vec<SessionEntry> {
          list.sort_unstable_by(sort);
@@ -316,36 +311,27 @@ index e7892c1..986c8dc 100644
      };
  
      let mut placed: Vec<usize> = Vec::new();
-@@ -314,6 +314,7 @@ pub fn project(input: &ViewInput, settings: &NavigationSettings) -> ListView {
-             .filter(|&idx| input.groups.membership.get(&*input.sessions[idx].key).map(String::as_str) == Some(g.id.as_str()))
-             .collect();
-         members.sort_unstable_by(&cmp_manual);
-+        let members = super::forks::list_beside_source(&input.sessions, &input.forks, members);
-         specs.push(Spec::sessions(format!("group:{}", g.id), SectionKind::Group, Some(SectionHeading::Group(g.clone())), flatten.flatten_roots(members)));
+@@ -330,6 +330,18 @@ pub fn project(input: &ViewInput, settings: &NavigationSettings, prev: Option<&L
+         }
      }
-     let ungrouped = |idx: usize| input.groups.membership.get(&*input.sessions[idx].key).is_none_or(|gid| !group_ids.contains(gid.as_str()));
-@@ -323,6 +324,19 @@ pub fn project(input: &ViewInput, settings: &NavigationSettings) -> ListView {
-         body_sessions.into_iter().filter(|&idx| ungrouped(idx)).collect()
-     };
  
-+    // Personal patch: own projects follow the manual groups, each as a section of its own.
-+    let mut ungrouped_sessions = ungrouped_sessions;
++    // Personal patch: own projects follow the person's sections, each as a section of its own.
 +    for name in &input.own_projects.names {
 +        let (members, rest): (Vec<usize>, Vec<usize>) =
-+            ungrouped_sessions.into_iter().partition(|&idx| input.own_projects.of(&input.sessions[idx].key) == Some(name.as_str()));
-+        ungrouped_sessions = rest;
++            std::mem::take(&mut body_sessions).into_iter().partition(|&idx| input.own_projects.of(&input.sessions[idx].key) == Some(name.as_str()));
++        body_sessions = rest;
 +        if members.is_empty() {
 +            continue;
 +        }
-+        let heading = super::groups::NavGroup { id: format!("ownproj:{name}"), name: name.clone(), color: crate::tabs::pins::PinColor::Gray };
-+        specs.push(Spec::sessions(format!("group:ownproj:{name}"), SectionKind::Group, Some(SectionHeading::Group(heading)), build_entries(members, &cmp_recent)));
++        let heading = SectionHeading::Own { name: name.clone() };
++        specs.push(Spec::sessions(format!("group:ownproj:{name}"), SectionKind::Group, Some(heading), build_entries(members, &cmp_recent)));
 +    }
 +
      match settings.group_by.effective(input.servers.len()) {
-         GroupBy::None => specs.push(Spec::sessions("main", SectionKind::Main, None, build_entries(ungrouped_sessions, &cmp_recent))),
-         GroupBy::Status => {
+         GroupBy::None => specs.push(Spec::sessions(
+             "main",
 diff --git a/packages/desktop/apps/desktop/src/shell/view/home/list.rs b/packages/desktop/apps/desktop/src/shell/view/home/list.rs
-index 6134737..84e5258 100644
+index 6b348e0..2c81923 100644
 --- a/packages/desktop/apps/desktop/src/shell/view/home/list.rs
 +++ b/packages/desktop/apps/desktop/src/shell/view/home/list.rs
 @@ -140,6 +140,17 @@ impl App {
@@ -358,7 +344,7 @@ index 6134737..84e5258 100644
 +            let here = crate::servers::runtime::active(self);
 +            for list in rows.iter_mut() {
 +                if !own.names.is_empty() {
-+                    list.sort_by_key(|ses| own.rank(&crate::shell::navigation::groups::nav_key(here, ses.id.as_str())));
++                    list.sort_by_key(|ses| own.rank(&crate::shell::navigation::nav_key(here, ses.id.as_str())));
 +                }
 +                crate::shell::navigation::forks::infos_beside_source(list);
 +            }
@@ -367,10 +353,10 @@ index 6134737..84e5258 100644
              let place = |ses: &&SessionInfo| h.get(ses.id.as_str()).map_or(usize::MAX, |&(at, _)| at);
              for list in rows.iter_mut().chain(folds.iter_mut().flat_map(|f| f.iter_mut().map(|f| &mut f.sessions))) {
 diff --git a/packages/desktop/apps/desktop/src/shell/view/tab_strip.rs b/packages/desktop/apps/desktop/src/shell/view/tab_strip.rs
-index 8611fa7..b4ce826 100644
+index 6276e9c..c75267e 100644
 --- a/packages/desktop/apps/desktop/src/shell/view/tab_strip.rs
 +++ b/packages/desktop/apps/desktop/src/shell/view/tab_strip.rs
-@@ -224,7 +224,11 @@ fn compute_tab_meta<'a>(
+@@ -150,7 +150,11 @@ fn compute_tab_meta<'a>(
      marks_snap: Option<&crate::session::meta::status::MarksSnapshot<'_>>,
  ) -> TabMeta<'a> {
      let draft = t.is_draft();
@@ -380,6 +366,24 @@ index 8611fa7..b4ce826 100644
 +    if crate::shell::navigation::forks::source_of(s, t).is_some() {
 +        face.title = Cow::Owned([crate::shell::navigation::forks::MARK, face.title.as_ref()].concat());
 +    }
-     let tgt = target(s, t);
-     let multi = ctx.sel_on && super::sidebar::selection::is_selected(s, &format!("tab:{uid}"));
-     let menu_open = ctx.menu_on == Some(&tgt);
+     let multi = ctx.sel_on
+         && with_prefixed_key("tab:", uid, |sel_key| super::sidebar::selection::is_selected(s, sel_key));
+     let menu_open = menu_matches_tab(ctx.menu_on, t);
+diff --git a/packages/desktop/apps/desktop/src/shell/view/tab_strip/cache.rs b/packages/desktop/apps/desktop/src/shell/view/tab_strip/cache.rs
+index ff47465..e0cc912 100644
+--- a/packages/desktop/apps/desktop/src/shell/view/tab_strip/cache.rs
++++ b/packages/desktop/apps/desktop/src/shell/view/tab_strip/cache.rs
+@@ -573,6 +573,13 @@ pub(super) fn build_cached_strip_data(
+             let project = super::active_project(s, info, dir);
+             (title_cow, title_cached, session_row, dir, project, project_to_cached(projects_ref, project))
+         };
++        // Personal patch: a fork's title leads with its mark (`navigation::forks`).
++        let (title_cow, title_cached) = if crate::shell::navigation::forks::source_of(s, t).is_some() {
++            let marked = [crate::shell::navigation::forks::MARK, title_cow.as_ref()].concat();
++            (Cow::Owned(marked.clone()), CachedTitle::Owned(marked.into_boxed_str()))
++        } else {
++            (title_cow, title_cached)
++        };
+         let uid = t.uid_str();
+         let multi = sel_on
+             && opencode_ui::virtual_key::with_prefixed_key("tab:", uid, |sel_key| {

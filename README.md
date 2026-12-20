@@ -44,22 +44,19 @@ scripts/install.sh                         # neueste Ausgabe installieren
 | `0007-sidebar-row-head.patch` | Sitzungsliste links: jede Zeile hat oben das Ordner-Kürzel und den Gruppennamen (sonst eigenes Projekt, sonst Ordner) mit Marken für Fork und Worktree, darunter den Titel mit dem Symbol des KI-Anbieters. Oben rechts steht der Status als Wort in seiner Farbe. Zeilen und Tabs ohne Handlungsbedarf (nicht wartend, ungelesen oder fehlgeschlagen) sind leicht ausgegraut. |
 | `0008-pending-and-one-status-logic.patch` | Handlungsbedarf bleibt: Eine fertige Sitzung behält ihre Markierung auch nach dem Ansehen, bis du in ihr antwortest oder sie per Rechtsklick als gelesen markierst. Gespeichert unter `navigation.ownPending`. Tabs und Liste nutzen dieselbe Logik und dieselben Farben; „Wartet auf dich“ umfasst wartend, fertig und fehlgeschlagen. |
 | `0009-titlebar-settings-usage.patch` | Mit Tabs oben stehen Einstellungen und Nutzung rechts neben Projekte und Gruppen. |
-| `0010-provider-brand-ink.patch` | In der Sitzungsliste erscheint Anthropic in seiner Markenfarbe. |
 | `0011-sidebar-footer-working-ink.patch` | Die Seitenleiste zeigt unten links das Einstellungsrad und drei Balken für die Nutzung. Das Plugin Modellwahl liefert die Übersicht beim Klick. „Arbeitet“ erscheint in gedecktem Braun. |
 | `0012-session-family.patch` | Die Seitenleiste ordnet geladene Forks und Subsessions unter ihrer Stammsitzung ein. Jede Ebene rückt weiter ein. Untereinträge zeigen Titel und Status oder Alter in einer Zeile. Pins und Archiv behalten eigene Bereiche. |
 | `0013-pin-context-menu.patch` | Anpinnen und Lösen bleiben im Kontextmenü. Beim Überfahren der Zeile erscheint kein Pin. |
 | `0014-model-stack.patch` | Neben dem Titel einer Stammsitzung stehen bis zu drei Modelle aus den geladenen Antworten. Das zuletzt verwendete steht rechts vorn. Ohne geladene Antworten erscheint das gespeicherte Modell. |
 | `0015-composer-model.patch` | Am Eingabefeld zeigt die Modellwahl das Anbieterlogo, den Kurznamen, die Denkstufe und bei Fast oder Ultrafast einen Blitz. |
 | `0016-round-settings-gear.patch` | Rundes Zahnrad für beide Navigationsansichten. |
-| `0017-sidebar-spacing.patch` | Sechs Punkte Abstand zwischen Status und Modelllogo. |
-| `0018-clean-nesting.patch` | Kompakte Liste ohne Führungslinien. Ein kleines Verzweigungssymbol markiert Forks im Einzug. |
 | `0019-session-control.patch` | Control in der geöffneten Sitzung auf dem Mac: A archiviert oder stellt wieder her, D öffnet die Löschbestätigung, M schaltet stumm oder wieder laut, P pinnt oder löst, F öffnet die Fork-Auswahl. Im Eingabefeld haben diese Kürzel Vorrang vor den macOS-Tasten für die Textbearbeitung. |
-| `0020-family-badges.patch` | Ordnerkürzel und Kennzeichnungen „Sub“ und „Fork“ klappen vorhandene Untereinträge links auf und zu. Der rechte Rand bleibt für Status und Modelllogos frei. |
 | `0021-one-model-trigger.patch` | Logo, Name, Denkstufe und Blitz öffnen als eine Schaltfläche die Modellwahl. |
 | `0022-reply-actions.patch` | Unter Antworten stehen Kopieren, Fork bis einschließlich dieser Antwort, temporärer Seitenchat, Modell mit Denkstufe und Fast-Blitz, Dauer und relatives Alter. Der Seitenchat benötigt das Modellwahl-Plugin. |
 | `0023-project-filter.patch` | Der Projektfilter zeigt erkannte Projekte und persönliche Zuordnungen getrennt an. |
 | `0024-list-input.patch` | Ein Zeilenumbruch im Eingabefeld setzt Markdown-Listen fort. Ein leerer Eintrag beendet die Liste. |
-| `0025-title-toggle.patch` | Der Pfeil zum Aufklappen steht direkt vor dem Sitzungstitel. |
 | `0026-layout-and-modes.patch` | Der Seitenleistenknopf wechselt zwischen Liste und Tabs. Walk und Sleep rufen Befehle des lokalen Plugins auf. |
+
+Die früheren Patches 0010, 0017, 0018, 0020 und 0025 änderten nur die Sitzungszeile. Seit der Umstellung auf OpenCode v2.6.6 steckt ihr Endstand in `0007-sidebar-row-head.patch`.
 
 Einen Patch ändern: OpenCode-Quellcode der Zielversion auschecken, Patches einspielen, Code anpassen, `git diff` zurück nach `patches/` schreiben.

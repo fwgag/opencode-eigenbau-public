@@ -1,50 +1,57 @@
 diff --git a/packages/desktop/apps/desktop/src/shell/view/composer.rs b/packages/desktop/apps/desktop/src/shell/view/composer.rs
-index 4a67e5c..aebdf3c 100644
+index 9832468..a09a938 100644
 --- a/packages/desktop/apps/desktop/src/shell/view/composer.rs
 +++ b/packages/desktop/apps/desktop/src/shell/view/composer.rs
-@@ -7,6 +7,7 @@ use super::*;
- use opencode_i18n::t;
+@@ -8,6 +8,7 @@ use opencode_i18n::t;
  
  mod dock;
+ mod keys;
 +mod lists;
  mod toolbar;
  pub(super) mod touch;
  
-@@ -577,7 +578,7 @@ impl App {
-         if ev.key == Key::Enter && self.composer_docked_actions() && !self.composer.is_composing() {
-             if ev.mods.cmd || ev.mods.ctrl {
-                 if !tx.key_repeat() { self.send(tx); }
--            } else {
-+            } else if !self.continue_prompt_list(tx) {
-                 self.composer.insert("\n");
-                 self.composer_on_change(tx);
+diff --git a/packages/desktop/apps/desktop/src/shell/view/composer/keys.rs b/packages/desktop/apps/desktop/src/shell/view/composer/keys.rs
+index fd1260c..7057bea 100644
+--- a/packages/desktop/apps/desktop/src/shell/view/composer/keys.rs
++++ b/packages/desktop/apps/desktop/src/shell/view/composer/keys.rs
+@@ -39,14 +39,26 @@ impl App {
+                 true
              }
-@@ -636,6 +637,10 @@ impl App {
-         if self.shortcut(ev, tx) || (self.pickers().open().is_none() && self.picker_key(ev, tx)) || self.history_key(ev, tx) {
-             return true;
+             Bind::Newline => {
+-                self.composer.insert("\n");
+-                self.composer_on_change(tx);
++                // Personal patch: a line break continues a Markdown list (`lists`).
++                if !self.continue_prompt_list(tx) {
++                    self.composer.insert("\n");
++                    self.composer_on_change(tx);
++                }
+                 true
+             }
+             _ => false,
          }
-+        // Rune treats Shift/Alt+Return as line breaks. Leave plain Return to on_submit.
-+        if ev.key == Key::Enter && (ev.mods.shift || ev.mods.alt) && self.continue_prompt_list(tx) {
-+            return true;
-+        }
-         #[cfg(not(target_arch = "wasm32"))]
-         if crate::type_to_compose::is_paste_key(ev) {
-             crate::type_to_compose::request_paste_focused(self, tx);
-@@ -643,6 +648,14 @@ impl App {
-         }
-         false
      }
-+
+ 
++    /// Personal patch: continues or ends a Markdown list at the caret instead of a plain line break.
 +    fn continue_prompt_list(&mut self, tx: &mut Tx) -> bool {
-+        if self.composer_shell_mode() || self.composer.is_composing() || !lists::line_break(&mut self.composer) {
++        if self.composer_shell_mode() || self.composer.is_composing() || !super::lists::line_break(&mut self.composer) {
 +            return false;
 +        }
 +        self.composer_on_change(tx);
 +        true
 +    }
- }
- 
- pub(super) fn picker_trigger(s: &App, p: &Pal, kind: Kind, label: &str, color: Color, chevron: bool) -> El {
++
+     fn dispatch_prompt_key(&mut self, ev: &KeyEvent, tx: &mut Tx) -> bool {
+         Bind::PROMPT
+             .into_iter()
+@@ -71,7 +83,7 @@ impl App {
+                 if !tx.key_repeat() {
+                     self.send(tx);
+                 }
+-            } else {
++            } else if !self.continue_prompt_list(tx) {
+                 self.composer.insert("\n");
+                 self.composer_on_change(tx);
+             }
 diff --git a/packages/desktop/apps/desktop/src/shell/view/composer/lists.rs b/packages/desktop/apps/desktop/src/shell/view/composer/lists.rs
 new file mode 100644
 index 0000000..9e987b3

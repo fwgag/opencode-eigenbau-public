@@ -1,5 +1,20 @@
+diff --git a/packages/desktop/apps/desktop/src/dialogs/model_prefs.rs b/packages/desktop/apps/desktop/src/dialogs/model_prefs.rs
+index 2c1d254..c608733 100644
+--- a/packages/desktop/apps/desktop/src/dialogs/model_prefs.rs
++++ b/packages/desktop/apps/desktop/src/dialogs/model_prefs.rs
+@@ -186,8 +186,9 @@ fn hydrate_store(s: &mut App, store: Store) {
+         Store::Pins => crate::tabs::pins::restore(s),
+         Store::Sections => {
+             crate::tabs::sections::restore(s);
+-            // Personal patch: the own projects load beside the sections.
++            // Personal patch: the own projects and pending marks load beside the sections.
+             crate::shell::navigation::own_projects::restore(s);
++            crate::shell::navigation::own_pending::restore(s);
+         }
+         Store::NavSubagents => crate::shell::navigation::subagents::restore(s),
+         Store::OpenIn => s.load_open_in(),
 diff --git a/packages/desktop/apps/desktop/src/session/menu.rs b/packages/desktop/apps/desktop/src/session/menu.rs
-index 37ff06d..93b0903 100644
+index cc29905..c023dbd 100644
 --- a/packages/desktop/apps/desktop/src/session/menu.rs
 +++ b/packages/desktop/apps/desktop/src/session/menu.rs
 @@ -53,6 +53,15 @@ impl SessionMenuHost for App {
@@ -18,44 +33,32 @@ index 37ff06d..93b0903 100644
      fn browser_audio(&self, server: &ServerKey, id: &str) -> Option<bool> {
          self.session_browser_audio(server, id)
      }
-diff --git a/packages/desktop/apps/desktop/src/shell/navigation/groups.rs b/packages/desktop/apps/desktop/src/shell/navigation/groups.rs
-index f329761..e358410 100644
---- a/packages/desktop/apps/desktop/src/shell/navigation/groups.rs
-+++ b/packages/desktop/apps/desktop/src/shell/navigation/groups.rs
-@@ -221,6 +221,7 @@ pub fn restore(s: &mut App) {
-     nav.groups.doc = doc;
-     nav.groups.rename = Rename::Idle;
-     super::own_projects::restore(s);
-+    super::own_pending::restore(s);
- }
- 
- pub fn update(s: &mut App, f: impl FnOnce(&mut GroupsDoc) -> bool) {
 diff --git a/packages/desktop/apps/desktop/src/shell/navigation/mod.rs b/packages/desktop/apps/desktop/src/shell/navigation/mod.rs
-index 55b9046..0257c45 100644
+index abf2664..110bfa5 100644
 --- a/packages/desktop/apps/desktop/src/shell/navigation/mod.rs
 +++ b/packages/desktop/apps/desktop/src/shell/navigation/mod.rs
-@@ -11,6 +11,7 @@ pub mod hide;
+@@ -10,6 +10,7 @@ pub mod hide;
  pub mod layout_editor;
  pub mod list;
  pub mod model;
 +pub mod own_pending;
  pub mod own_projects;
- mod rename;
  pub(crate) mod pin_drag;
-@@ -145,6 +146,7 @@ pub struct NavState {
+ pub(crate) mod row;
+@@ -150,6 +151,7 @@ pub struct NavState {
      pub collapsed: model::Shared<HashSet<String>>,
      pub tab_filter: Option<tab_filter::TabFilter>,
      pub own_projects: own_projects::Doc,
 +    pub own_pending: own_pending::Doc,
      pub subagents: Vec<(String, model::SubagentView)>,
      pub layout_editor: Option<RowLayout>,
-     pub(crate) last_auto_archive: std::cell::Cell<Option<f64>>,
+     pub(crate) reply_prune_stamp: std::cell::Cell<Option<ReplyPruneStamp>>,
 diff --git a/packages/desktop/apps/desktop/src/shell/navigation/own_pending.rs b/packages/desktop/apps/desktop/src/shell/navigation/own_pending.rs
 new file mode 100644
-index 0000000..2df69b9
+index 0000000..5204e58
 --- /dev/null
 +++ b/packages/desktop/apps/desktop/src/shell/navigation/own_pending.rs
-@@ -0,0 +1,80 @@
+@@ -0,0 +1,79 @@
 +//! Personal patch: a finished session keeps its mark after it was looked at. It calls for the
 +//! person until they answer in it (a new run starts) or mark it read. Kept globally under
 +//! `navigation.ownPending`: since when runs count, and when each session was marked read.
@@ -65,7 +68,6 @@ index 0000000..2df69b9
 +use opencode_kit::servers::ServerKey;
 +use serde_json::json;
 +
-+use super::groups;
 +use crate::App;
 +
 +const KEY: &str = "navigation.ownPending";
@@ -74,7 +76,7 @@ index 0000000..2df69b9
 +pub struct Doc {
 +    /// Runs that ended before this do not count (ms).
 +    pub since: i64,
-+    /// When a session was last marked read (ms), by its `groups::nav_key`.
++    /// When a session was last marked read (ms), by its `navigation::nav_key`.
 +    pub done: HashMap<String, i64>,
 +}
 +
@@ -126,37 +128,21 @@ index 0000000..2df69b9
 +            None => return false,
 +        }
 +    };
-+    let read = doc.done.get(&groups::nav_key(server, id)).copied().unwrap_or(0);
++    let read = doc.done.get(&super::nav_key(server, id)).copied().unwrap_or(0);
 +    idle > since.max(read)
 +}
 +
 +/// Marks root session `id` read as of now.
 +pub fn done(s: &mut App, server: &ServerKey, id: &str) {
-+    let key = groups::nav_key(server, id);
++    let key = super::nav_key(server, id);
 +    super::state_mut(s).own_pending.done.insert(key, now_ms());
 +    save(s);
 +}
-diff --git a/packages/desktop/apps/desktop/src/shell/navigation/row.rs b/packages/desktop/apps/desktop/src/shell/navigation/row.rs
-index 6bb9005..305ba2b 100644
---- a/packages/desktop/apps/desktop/src/shell/navigation/row.rs
-+++ b/packages/desktop/apps/desktop/src/shell/navigation/row.rs
-@@ -548,9 +548,9 @@ fn render_session_row(
-                         let (word, ink) = match sr.status {
-                             Status::Working => ("Arbeitet", p.faint),
-                             Status::Approval => ("Genehmigung", p.warning),
--                            Status::Question => ("Eingabe", p.accent),
-+                            Status::Question => ("Eingabe", p.warning),
-                             Status::Failed => ("Fehlgeschlagen", p.danger),
--                            Status::Unread => ("Fertig", p.success),
-+                            Status::Unread => ("Fertig", p.bg_accent),
-                             Status::Idle => (head_age.as_deref().unwrap_or(""), p.faint),
-                         };
-                         let state = row().key("own-status").h(16.0).gap(4.0).center_y()
 diff --git a/packages/desktop/apps/desktop/src/shell/navigation/tab_filter.rs b/packages/desktop/apps/desktop/src/shell/navigation/tab_filter.rs
-index 1ba0a6e..02e27ff 100644
+index e40bdb2..88c57f2 100644
 --- a/packages/desktop/apps/desktop/src/shell/navigation/tab_filter.rs
 +++ b/packages/desktop/apps/desktop/src/shell/navigation/tab_filter.rs
-@@ -50,8 +50,7 @@ pub fn dim_level(s: &App, t: &Tab) -> u8 {
+@@ -87,8 +87,7 @@ pub fn dim_level(s: &App, t: &Tab) -> u8 {
      if active(s).is_some() || s.current_tab_str() == Some(t.uid_str()) {
          return 0;
      }
@@ -166,7 +152,7 @@ index 1ba0a6e..02e27ff 100644
  }
  
  fn matches(s: &App, filter: &TabFilter, t: &Tab) -> bool {
-@@ -63,7 +62,8 @@ fn matches(s: &App, filter: &TabFilter, t: &Tab) -> bool {
+@@ -100,7 +99,8 @@ fn matches(s: &App, filter: &TabFilter, t: &Tab) -> bool {
  }
  
  fn waiting(s: &App, t: &Tab) -> bool {
@@ -177,10 +163,10 @@ index 1ba0a6e..02e27ff 100644
  
  fn group_of<'a>(s: &'a App, t: &Tab) -> Option<&'a str> {
 diff --git a/packages/desktop/features/session-menu/src/host.rs b/packages/desktop/features/session-menu/src/host.rs
-index 9b4b57d..3fdb8ef 100644
+index 3f65759..bb3d622 100644
 --- a/packages/desktop/features/session-menu/src/host.rs
 +++ b/packages/desktop/features/session-menu/src/host.rs
-@@ -243,6 +243,17 @@ pub trait SessionMenuHost: opencode_kernel::AppEnv + opencode_kernel::AppOverlay
+@@ -247,6 +247,17 @@ pub trait SessionMenuHost: opencode_kernel::AppEnv + opencode_kernel::AppOverlay
      /// Notifies peer windows that shared unread or preference state changed.
      fn touch_peers(&mut self) {}
  

@@ -1,5 +1,5 @@
 diff --git a/packages/desktop/apps/desktop/src/shell/view/composer/toolbar.rs b/packages/desktop/apps/desktop/src/shell/view/composer/toolbar.rs
-index ce58716..7f5112b 100644
+index a7c3fc7..ab98ca9 100644
 --- a/packages/desktop/apps/desktop/src/shell/view/composer/toolbar.rs
 +++ b/packages/desktop/apps/desktop/src/shell/view/composer/toolbar.rs
 @@ -28,17 +28,13 @@ struct ToolbarModelMeta {
@@ -67,9 +67,9 @@ index ce58716..7f5112b 100644
              }
          })
      }
-@@ -341,12 +323,7 @@ fn items_inner(
+@@ -352,12 +334,7 @@ fn items_inner(
      let has_mic = crate::dictation::toolbar(s, p).is_some();
-     let dictating = crate::dictation::is_active(s);
+     let dictating = crate::dictation::is_active(s) || crate::dictation::has_error(s);
      let shell_w = shell_exit_w(s);
 -    let fold_with = |effort_w: Option<f32>| {
 -        folds(scope, shell_w, m.agent_w, m.model_w, m.speed_w, effort_w, has_mic, dictating)
@@ -81,7 +81,7 @@ index ce58716..7f5112b 100644
      let agent = m.agent.as_deref().and_then(|name| match fold.agent {
          Agent::Name => Some(picker_trigger(s, p, Kind::Agent, name, p.muted, fold.chevrons)),
          Agent::Icon => Some(agent_icon(s, p, name)),
-@@ -364,8 +341,7 @@ fn items_inner(
+@@ -375,8 +352,7 @@ fn items_inner(
          let ink = if p.forced || p.readable { p.muted } else { p.faint };
          words = words.child(text(label.clone()).key("preset-variant").font(UI.lh(20.0)).color(ink));
      }
@@ -91,9 +91,9 @@ index ce58716..7f5112b 100644
          words = words.child(bolt(p));
      }
      let button = if meta.presets {
-@@ -373,23 +349,7 @@ fn items_inner(
+@@ -384,23 +360,7 @@ fn items_inner(
      } else {
-         session_view::pickers::view::trigger_with_content(s, p, Kind::Model, &m.current, words)
+         opencode_pickers::view::trigger_with_content(s, p, Kind::Model, &m.current, words)
      };
 -    let button = if separate_effort { button.pr(2.0) } else { button };
      out.push(hidden(button.shrink().min_w(0.0)));
@@ -104,18 +104,18 @@ index ce58716..7f5112b 100644
 -        if m.inline_fast {
 -            content = content.child(bolt(p));
 -        }
--        out.push(hidden(session_view::pickers::view::trigger_with_content(s, p, Kind::Effort, &label, content).pl(2.0)));
+-        out.push(hidden(opencode_pickers::view::trigger_with_content(s, p, Kind::Effort, &label, content).pl(2.0)));
 -    } else if effort_shows {
--        out.push(hidden(session_view::pickers::view::effort_trigger(s, p, &model.variant, false)));
+-        out.push(hidden(opencode_pickers::view::effort_trigger(s, p, &model.variant, false)));
 -    }
 -    if let Some(speed) = &m.speed {
 -        let content = if fast_speed(speed) { bolt(p) } else { text(speed.clone()).font(UI).color(p.muted) };
--        out.push(hidden(session_view::pickers::view::trigger_with_content(s, p, Kind::Speed, speed, content)));
+-        out.push(hidden(opencode_pickers::view::trigger_with_content(s, p, Kind::Speed, speed, content)));
 -    }
      let actions = (!s.kernel.slots.get(&crate::add_menu::ADD_MENU).shell())
          .then(|| {
              // An open queued prompt's other delivery steers it, whether or not a turn runs
-@@ -430,8 +390,7 @@ fn trailing_inner(s: &App, p: &Pal, scope: &str, meta: &ToolbarModelMeta) -> Vec
+@@ -444,8 +404,7 @@ fn trailing_inner(s: &App, p: &Pal, scope: &str, meta: &ToolbarModelMeta) -> Vec
  fn fold_for_mic(s: &App, scope: &str, dictating: bool, meta: &ToolbarModelMeta) -> narrow::Toolbar {
      let m = meta.measured(s);
      let shell_w = shell_exit_w(s);
@@ -125,7 +125,7 @@ index ce58716..7f5112b 100644
  }
  
  fn shell_exit_w(s: &App) -> Option<f32> {
-@@ -449,8 +408,6 @@ fn folds(
+@@ -463,8 +422,6 @@ fn folds(
      shell_w: Option<f32>,
      agent_w: Option<f32>,
      model_w: f32,
@@ -134,7 +134,7 @@ index ce58716..7f5112b 100644
      mic: bool,
      dictating: bool,
  ) -> narrow::Toolbar {
-@@ -478,12 +435,6 @@ fn folds(
+@@ -492,12 +449,6 @@ fn folds(
          }
          let whole = chip(model_w, false);
          push(if t.model_whole { whole } else { whole.min(narrow::MODEL_FLOOR) });

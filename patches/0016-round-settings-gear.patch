@@ -1,8 +1,8 @@
 diff --git a/packages/desktop/apps/desktop/src/shell/view/sidebar.rs b/packages/desktop/apps/desktop/src/shell/view/sidebar.rs
-index 12db975..3a94024 100644
+index 9e4f899..68fd1cd 100644
 --- a/packages/desktop/apps/desktop/src/shell/view/sidebar.rs
 +++ b/packages/desktop/apps/desktop/src/shell/view/sidebar.rs
-@@ -432,7 +432,7 @@ fn own_footer(p: &Pal) -> El {
+@@ -461,7 +461,7 @@ fn own_footer(p: &Pal) -> El {
              .child(icon(glyph, 16.0).color(p.faint).group_color(p.text))
      };
      row().key("own-footer").w_full().h(28.0).mt(8.0).gap(2.0).center_y()
@@ -12,10 +12,10 @@ index 12db975..3a94024 100644
  }
  
 diff --git a/packages/desktop/apps/desktop/src/shell/view/titlebar.rs b/packages/desktop/apps/desktop/src/shell/view/titlebar.rs
-index f2bd456..a127488 100644
+index 4051661..ac9ad2f 100644
 --- a/packages/desktop/apps/desktop/src/shell/view/titlebar.rs
 +++ b/packages/desktop/apps/desktop/src/shell/view/titlebar.rs
-@@ -221,9 +221,25 @@ pub(crate) static OWN_USAGE: Icon = Icon {
+@@ -258,9 +258,25 @@ pub(crate) static OWN_USAGE: Icon = Icon {
      body: r#"<path d="M4 13V9.5M8 13V3M12 13V6.5" stroke-linecap="round" stroke-linejoin="round" stroke="currentColor"/>"#,
  };
  
@@ -36,9 +36,9 @@ index f2bd456..a127488 100644
 +};
 +
  /// Personal patch: Settings beside the tab filters; the sidebar has it in its footer.
- fn own_settings_button(s: &App, p: &Pal) -> El {
--    nav_button(p, "own-settings", "Einstellungen", &ic::SETTINGS_GEAR, s.settings_open())
-+    nav_button(p, "own-settings", "Einstellungen", &OWN_GEAR, s.settings_open())
+ fn own_settings_button(p: &Pal, open: bool) -> El {
+-    nav_button(p, "own-settings", "Einstellungen", &ic::SETTINGS_GEAR, open)
++    nav_button(p, "own-settings", "Einstellungen", &OWN_GEAR, open)
          .help("Einstellungen")
          .on_press(|s: &mut App, tx: &mut Tx| s.run_command("settings", tx))
  }

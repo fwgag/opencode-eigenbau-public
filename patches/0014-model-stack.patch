@@ -1,122 +1,22 @@
 diff --git a/packages/desktop/apps/desktop/src/shell/navigation/mod.rs b/packages/desktop/apps/desktop/src/shell/navigation/mod.rs
-index 0257c45..090db0f 100644
+index 110bfa5..277447c 100644
 --- a/packages/desktop/apps/desktop/src/shell/navigation/mod.rs
 +++ b/packages/desktop/apps/desktop/src/shell/navigation/mod.rs
-@@ -16,6 +16,7 @@ pub mod own_projects;
- mod rename;
+@@ -14,6 +14,7 @@ pub mod own_pending;
+ pub mod own_projects;
  pub(crate) mod pin_drag;
- mod row;
+ pub(crate) mod row;
 +pub(crate) use row::own_logo;
- mod row_actions;
+ pub(crate) mod row_actions;
  pub mod source;
  pub mod tab_filter;
-@@ -748,4 +749,4 @@ pub fn cached_view(s: &App) -> (Rc<view_model::ViewInput>, Rc<view_model::ListVi
+@@ -804,4 +805,4 @@ pub fn cached_view(s: &App) -> (Rc<view_model::ViewInput>, Rc<view_model::ListVi
          list: Rc::clone(&list),
      });
      (input, list)
 -}
 \ No newline at end of file
 +}
-diff --git a/packages/desktop/apps/desktop/src/shell/navigation/row.rs b/packages/desktop/apps/desktop/src/shell/navigation/row.rs
-index 4433869..f08fdae 100644
---- a/packages/desktop/apps/desktop/src/shell/navigation/row.rs
-+++ b/packages/desktop/apps/desktop/src/shell/navigation/row.rs
-@@ -17,6 +17,7 @@ use crate::view::{INSTANT, UI_MED};
- 
- mod items;
- mod nesting;
-+mod marks;
- 
- use items::{LayoutCtx, SUB_META, branch_run, is_slot_status, item_shows, session_project, status_mark};
- use nesting::{Nesting, guides, nesting_of, row_start, stem};
-@@ -40,13 +41,59 @@ fn folder_initials(name: &str) -> String {
-     picked.to_uppercase()
- }
- 
--/// Personal patch: a provider mark's ink, as the own model picker draws it: Anthropic in its
--/// colour, the others in the icon ink.
--fn provider_ink(p: &Pal, id: &str) -> Color {
--    if !matches!(id, "anthropic" | "claude" | "claude-agent") {
--        return p.icon;
-+/// Use the same outlines as the model picker.
-+pub(crate) fn own_logo(p: &Pal, id: &str) -> El {
-+    match id.strip_prefix("console-").unwrap_or(id) {
-+        "anthropic" | "claude" | "claude-agent" =>
-+            icon(&marks::CLAUDE, 16.0).color(hex_ink(if p.dark { 0xD97757 } else { 0xC15F3C })),
-+        "openai" | "azure" | "github-copilot-openai" | "openai-codex" =>
-+            icon(&marks::OPENAI, 16.0).color(p.muted),
-+        "google" | "google-vertex" | "gemini" | "google-ai-plan" =>
-+            icon(&marks::GEMINI, 16.0).color(hex_ink(0x3186FF)),
-+        _ => opencode_ui::widgets::provider_mark(id, p.muted),
-     }
--    hex_ink(if p.dark { 0xD97757 } else { 0xC15F3C })
-+}
-+
-+/// Most recent first. A reasoning change alone is not a model change.
-+fn recent_marks(s: &App, id: &str) -> Vec<String> {
-+    let mut models = Vec::new();
-+    if let Some(t) = rune::Tracked::untracked(&s.transcripts).get(id) {
-+        for msg in t.messages.iter().rev() {
-+            let opencode_kit::model::Message::Assistant(a) = msg else { continue };
-+            let Some(m) = a.model.as_ref() else { continue };
-+            let base = m.id.strip_suffix("-fast").or_else(|| m.id.strip_suffix("-ultrafast")).unwrap_or(&m.id);
-+            let key = (m.provider.as_str(), base);
-+            if !key.0.is_empty() && !models.contains(&key) {
-+                models.push(key);
-+                if models.len() == 3 { break; }
-+            }
-+        }
-+    }
-+    if models.is_empty() && let Some(m) = s.session_untracked(id).and_then(|x| x.model.as_ref())
-+        && !m.provider.is_empty() {
-+        return vec![m.provider.clone()];
-+    }
-+    models.into_iter().map(|(provider, _)| provider.to_owned()).collect()
-+}
-+
-+fn logo_stack(p: &Pal, ids: &[String]) -> Option<El> {
-+    if ids.is_empty() { return None; }
-+    let width = 16.0 + 9.0 * (ids.len() - 1) as f32;
-+    let mut stack = el().key("own-provider").size(width, 16.0);
-+    for (i, id) in ids.iter().enumerate().rev() {
-+        let x = width - 16.0 - i as f32 * 9.0;
-+        let mut mark = el().key(format!("own-logo-{i}")).absolute(x, 0.0).size(16.0, 16.0);
-+        if i + 1 < ids.len() {
-+            mark = mark.child(el().absolute(-2.0, -2.0).size(20.0, 20.0).radius(10.0).fill(p.bg_base));
-+        }
-+        mark = mark.child(own_logo(p, id).opacity([0.75, 0.46, 0.29][i]));
-+        if i > 0 {
-+            mark = mark.child(el().absolute(0.0, 0.0).size(16.0, 16.0).radius(8.0)
-+                .linear_gradient(std::f32::consts::FRAC_PI_2, [(0.0, p.bg_base.alpha(0.63)), (0.55, p.bg_base.alpha(0.0))]));
-+        }
-+        stack = stack.child(mark);
-+    }
-+    Some(stack)
- }
- 
- /// Personal patch: an sRGB hex colour.
-@@ -351,10 +398,8 @@ fn render_session_row(
-             .or_else(|| nav.own_projects.of(&info.key).map(str::to_owned))
-             .unwrap_or_else(|| info.project_name.to_string())
-     });
--    let head_provider: Option<String> = (head && info.server == *crate::servers::runtime::active(s))
--        .then(|| s.session_untracked(&info.id).and_then(|x| x.model.as_ref()).map(|m| m.provider.clone()))
--        .flatten()
--        .filter(|id| !id.is_empty());
-+    let head_provider = (head && info.server == *crate::servers::runtime::active(s))
-+        .then(|| recent_marks(s, &info.id));
-     let head_fork = head && info.title.starts_with(super::forks::MARK);
-     let head_age = (!detailed && sr.status == Status::Idle).then(|| crate::switcher::relative_time(s.now_minute_ms(), info.activity));
-     // Read `PIN_DRAG` outside the row's `rune::memo` so the sidebar region subscribes to it; the
-@@ -519,7 +564,7 @@ fn render_session_row(
-                         }
-                         let top = top.child(el().grow(1.0).shrink().min_w(0.0)).children(trailing_mark).child(state);
-                         let bottom = row().key("own-title").w_full().gap(6.0).center_y().child(make_title())
--                            .children(head_provider.as_deref().map(|id| el().key("own-provider").size(16.0, 16.0).center().child(opencode_ui::widgets::provider_mark(id, provider_ink(p, id)))));
-+                            .children(head_provider.as_deref().and_then(|ids| logo_stack(p, ids)));
-                         col().grow(1.0).shrink().min_w(0.0).gap(1.0).child(top).child(bottom)
-                 }
-             };
 diff --git a/packages/desktop/apps/desktop/src/shell/navigation/row/marks.rs b/packages/desktop/apps/desktop/src/shell/navigation/row/marks.rs
 new file mode 100644
 index 0000000..d886964

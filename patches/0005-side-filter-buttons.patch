@@ -1,24 +1,22 @@
 diff --git a/packages/desktop/apps/desktop/src/shell/navigation/list.rs b/packages/desktop/apps/desktop/src/shell/navigation/list.rs
-index d5f5a7b..64315dd 100644
+index 7b38510..a1532e8 100644
 --- a/packages/desktop/apps/desktop/src/shell/navigation/list.rs
 +++ b/packages/desktop/apps/desktop/src/shell/navigation/list.rs
-@@ -280,7 +280,10 @@ pub fn view(s: &App, p: &Pal) -> El {
-             s.toggle_home(tx);
-         }))
-         .child(search.on_press(App::open_session_search))
--        .child(automations.on_press(|s: &mut App, tx: &mut Tx| crate::automations::toggle(s, tx)));
-+        .child(automations.on_press(|s: &mut App, tx: &mut Tx| crate::automations::toggle(s, tx)))
-+        // Personal patch: the tab filters, as in the titlebar (`navigation::tab_filter`).
-+        .child(action_btn(p, super::tab_filter::PROJECTS_KEY, &ic::FOLDER, "Projekte", false).on_press(|s: &mut App, tx: &mut Tx| super::tab_filter::open_projects(s, tx)))
-+        .child(action_btn(p, super::tab_filter::GROUPS_KEY, &crate::view::sidebar::TAB_GROUPS, "Gruppen", false).on_press(|s: &mut App, tx: &mut Tx| super::tab_filter::open_groups(s, tx)));
+@@ -291,6 +291,9 @@ pub fn view(s: &App, p: &Pal) -> El {
+             }))
+             .child(search.on_press(App::open_session_search))
+             .child(automations.on_press(|s: &mut App, tx: &mut Tx| crate::automations::toggle(s, tx)))
++            // Personal patch: the tab filters, as in the titlebar (`navigation::tab_filter`).
++            .child(action_btn(p, super::tab_filter::PROJECTS_KEY, &ic::FOLDER, "Projekte", false).on_press(|s: &mut App, tx: &mut Tx| super::tab_filter::open_projects(s, tx)))
++            .child(action_btn(p, super::tab_filter::GROUPS_KEY, &crate::view::sidebar::TAB_GROUPS, "Gruppen", false).on_press(|s: &mut App, tx: &mut Tx| super::tab_filter::open_groups(s, tx)))
+     });
  
-     // 2 pt right padding centres the 24 pt options button 14 pt from the edge, on the rows' status
-     // column (a 16 pt slot inside ROW_END_PAD's 6 pt).
+     let shelf_idx = settings.running_tray().then_some(list_view.shelf_idx).flatten();
 diff --git a/packages/desktop/apps/desktop/src/shell/view/sidebar.rs b/packages/desktop/apps/desktop/src/shell/view/sidebar.rs
-index 345bbd3..c4765b4 100644
+index 9b5c324..bf512f3 100644
 --- a/packages/desktop/apps/desktop/src/shell/view/sidebar.rs
 +++ b/packages/desktop/apps/desktop/src/shell/view/sidebar.rs
-@@ -419,6 +419,9 @@ fn native_header(s: &App, p: &Pal, lights_end: f32, header_slots: Vec<El>) -> El
+@@ -448,6 +448,9 @@ fn native_header(s: &App, p: &Pal, lights_end: f32, header_slots: Vec<El>) -> El
      rune::region_with("sidebar-header", inputs, || build_row(None))
  }
  
@@ -28,7 +26,7 @@ index 345bbd3..c4765b4 100644
  fn actions(p: &Pal, home: bool, automations_open: bool) -> Vec<El> {
      let new = action_row(p, "new", &ic::EDIT, t!("command.session.new"), crate::keymap::Bind::TabNew.keycaps(), false)
          .matched(super::titlebar::NAV_NEW).matched_crop().motion(GLIDE)
-@@ -440,7 +443,12 @@ fn actions(p: &Pal, home: bool, automations_open: bool) -> Vec<El> {
+@@ -469,7 +472,12 @@ fn actions(p: &Pal, home: bool, automations_open: bool) -> Vec<El> {
      let automations = action_row(p, "vertical-tabs-automations", &crate::automations::CLOCK, t!("automations.title"), vec![], automations_open)
          .matched(super::titlebar::NAV_AUTOMATIONS).matched_crop().motion(GLIDE)
          .on_press(|s: &mut App, tx: &mut Tx| crate::automations::toggle(s, tx));
@@ -43,10 +41,10 @@ index 345bbd3..c4765b4 100644
  
  /// The sidebar's list: shares `App::nav_surface` with `App::nav_order` so rendered order and
 diff --git a/packages/desktop/apps/desktop/src/shell/view/titlebar.rs b/packages/desktop/apps/desktop/src/shell/view/titlebar.rs
-index e85d9b8..8212b64 100644
+index 005d63f..b76124e 100644
 --- a/packages/desktop/apps/desktop/src/shell/view/titlebar.rs
 +++ b/packages/desktop/apps/desktop/src/shell/view/titlebar.rs
-@@ -207,7 +207,7 @@ fn automations_button(s: &App, p: &Pal) -> El {
+@@ -243,7 +243,7 @@ fn automations_button(p: &Pal, open: bool) -> El {
  }
  
  /// Personal patch: two layers, the glyph of the manual groups' tab filter.

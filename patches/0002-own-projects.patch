@@ -1,67 +1,76 @@
-diff --git a/packages/desktop/apps/desktop/src/shell/navigation/groups.rs b/packages/desktop/apps/desktop/src/shell/navigation/groups.rs
-index a64f725..f329761 100644
---- a/packages/desktop/apps/desktop/src/shell/navigation/groups.rs
-+++ b/packages/desktop/apps/desktop/src/shell/navigation/groups.rs
-@@ -220,6 +220,7 @@ pub fn restore(s: &mut App) {
-     nav.rename_arm_deadline.set(None);
-     nav.groups.doc = doc;
-     nav.groups.rename = Rename::Idle;
-+    super::own_projects::restore(s);
- }
- 
- pub fn update(s: &mut App, f: impl FnOnce(&mut GroupsDoc) -> bool) {
-@@ -519,11 +520,13 @@ pub fn group_menu_lines(s: &App, key: &str) -> Vec<Line> {
-             .separator()
-             .item(Item::new("navgrp:out", t!("navigation.tabGroup.remove")));
+diff --git a/packages/desktop/apps/desktop/src/dialogs/model_prefs.rs b/packages/desktop/apps/desktop/src/dialogs/model_prefs.rs
+index 2a66bfe..2c1d254 100644
+--- a/packages/desktop/apps/desktop/src/dialogs/model_prefs.rs
++++ b/packages/desktop/apps/desktop/src/dialogs/model_prefs.rs
+@@ -184,7 +184,11 @@ fn hydrate_store(s: &mut App, store: Store) {
+             s.composer_ext.pickers.clear_items_cache();
+         }
+         Store::Pins => crate::tabs::pins::restore(s),
+-        Store::Sections => crate::tabs::sections::restore(s),
++        Store::Sections => {
++            crate::tabs::sections::restore(s);
++            // Personal patch: the own projects load beside the sections.
++            crate::shell::navigation::own_projects::restore(s);
++        }
+         Store::NavSubagents => crate::shell::navigation::subagents::restore(s),
+         Store::OpenIn => s.load_open_in(),
+         Store::WrapPrefs => {
+diff --git a/packages/desktop/apps/desktop/src/session/menu.rs b/packages/desktop/apps/desktop/src/session/menu.rs
+index 854b7e0..cc29905 100644
+--- a/packages/desktop/apps/desktop/src/session/menu.rs
++++ b/packages/desktop/apps/desktop/src/session/menu.rs
+@@ -217,6 +217,9 @@ impl SessionMenuHost for App {
+             let mut lead = crate::tabs::pins::menu_lines(self, &t.server, &t.id);
+             lead.extend(out);
+             out = lead;
++            // Personal patch: the own projects' submenu follows the sections'.
++            let key = crate::shell::navigation::nav_key(&t.server, &t.id);
++            out.extend(crate::shell::navigation::own_projects::menu_lines(self, &key));
+         }
+         out.extend(snooze);
+         out
+@@ -232,6 +235,15 @@ impl SessionMenuHost for App {
+         {
+             return true;
+         }
++        // Personal patch: the own projects' submenu.
++        if let Some(t) = self.tab(uid)
++            && !t.is_draft()
++        {
++            let key = crate::shell::navigation::nav_key(&t.server, &t.id);
++            if crate::shell::navigation::own_projects::run_menu(self, &key, menu_id) {
++                return true;
++            }
++        }
+         crate::view::sidebar::sections::run_tab_menu(self, uid, menu_id, tx)
      }
--    vec![Line::Sub {
-+    let mut lines = vec![Line::Sub {
-         id: "navgrp:add".into(),
-         title: t!("navigation.tabGroup.add").into(),
-         menu: sub,
--    }]
-+    }];
-+    lines.extend(super::own_projects::menu_lines(s, key));
-+    lines
- }
  
- fn reveal_grouped(s: &mut App, key: &str, group_id: &str, tx: &mut Tx) {
-@@ -567,6 +570,9 @@ fn reveal_grouped(s: &mut App, key: &str, group_id: &str, tx: &mut Tx) {
- 
- /// Handles a picked menu item emitted by [`group_menu_lines`].
- pub fn run_group_menu(s: &mut App, key: &str, menu_id: &str, tx: &mut Tx) -> bool {
-+    if super::own_projects::run_menu(s, key, menu_id) {
-+        return true;
-+    }
-     let Some(rest) = menu_id.strip_prefix("navgrp:") else { return false };
-     match rest {
-         "new" => {
 diff --git a/packages/desktop/apps/desktop/src/shell/navigation/mod.rs b/packages/desktop/apps/desktop/src/shell/navigation/mod.rs
-index 4da3bba..d961cdf 100644
+index 0c540fc..ef9a404 100644
 --- a/packages/desktop/apps/desktop/src/shell/navigation/mod.rs
 +++ b/packages/desktop/apps/desktop/src/shell/navigation/mod.rs
-@@ -10,6 +10,7 @@ pub mod hide;
+@@ -9,6 +9,7 @@ pub mod hide;
  pub mod layout_editor;
  pub mod list;
  pub mod model;
 +pub mod own_projects;
- mod rename;
  pub(crate) mod pin_drag;
- mod row;
-@@ -142,6 +143,7 @@ pub struct NavState {
-     pub groups: groups::Store,
+ pub(crate) mod row;
+ pub(crate) mod row_actions;
+@@ -147,6 +148,7 @@ pub(crate) enum DeferredFocus {
+ pub struct NavState {
      pub collapsed: model::Shared<HashSet<String>>,
      pub tab_filter: Option<tab_filter::TabFilter>,
 +    pub own_projects: own_projects::Doc,
      pub subagents: Vec<(String, model::SubagentView)>,
      pub layout_editor: Option<RowLayout>,
-     pub(crate) last_auto_archive: std::cell::Cell<Option<f64>>,
+     pub(crate) reply_prune_stamp: std::cell::Cell<Option<ReplyPruneStamp>>,
 diff --git a/packages/desktop/apps/desktop/src/shell/navigation/own_projects.rs b/packages/desktop/apps/desktop/src/shell/navigation/own_projects.rs
 new file mode 100644
-index 0000000..f3d165e
+index 0000000..1eb982b
 --- /dev/null
 +++ b/packages/desktop/apps/desktop/src/shell/navigation/own_projects.rs
-@@ -0,0 +1,127 @@
+@@ -0,0 +1,143 @@
 +//! Personal patch: own projects, a named set of sessions chosen by hand and independent of
 +//! their folders. Kept globally under `navigation.ownProjects`, beside the manual groups.
 +
@@ -69,7 +78,6 @@ index 0000000..f3d165e
 +
 +use serde_json::{Value, json};
 +
-+use super::groups;
 +use crate::popup::{Item, Menu};
 +use crate::session_menu::Line;
 +use crate::tabs::Tab;
@@ -78,12 +86,14 @@ index 0000000..f3d165e
 +const KEY: &str = "navigation.ownProjects";
 +const IN: &str = "ownproj:in:";
 +const OUT: &str = "ownproj:out";
++/// The submenu's own id in the menu that holds it.
++pub const SUB: &str = "ownproj:sub";
 +
 +#[derive(Clone, Debug, Default, PartialEq, Eq)]
 +pub struct Doc {
 +    /// The projects' names, in the order they were made.
 +    pub names: Vec<String>,
-+    /// A session's project, by its `groups::nav_key`.
++    /// A session's project, by its `navigation::nav_key`.
 +    pub membership: HashMap<String, String>,
 +}
 +
@@ -106,6 +116,16 @@ index 0000000..f3d165e
 +    /// The project of the session with `key`.
 +    pub fn of(&self, key: &str) -> Option<&str> {
 +        self.membership.get(key).map(String::as_str)
++    }
++
++    /// An order-free digest of who is in which project.
++    pub fn stamp(&self) -> u64 {
++        use std::hash::{Hash, Hasher};
++        self.membership.iter().fold(self.names.len() as u64, |acc, entry| {
++            let mut h = rustc_hash::FxHasher::default();
++            entry.hash(&mut h);
++            acc ^ h.finish()
++        })
 +    }
 +
 +    /// A project's place among the projects, for sorting; sessions without one come last.
@@ -158,11 +178,16 @@ index 0000000..f3d165e
 +    if t.is_draft() {
 +        return None;
 +    }
-+    super::state(s).own_projects.of(&groups::nav_key(&t.server, &t.id))
++    super::state(s).own_projects.of(&super::nav_key(&t.server, &t.id))
 +}
 +
 +/// The "Projekt" submenu of a tab's or a session row's menu.
 +pub fn menu_lines(s: &App, key: &str) -> Vec<Line> {
++    vec![Line::Sub { id: SUB.into(), title: "Projekt".into(), menu: submenu(s, key) }]
++}
++
++/// The "Projekt" submenu itself, for the session with `key`.
++pub fn submenu(s: &App, key: &str) -> Menu {
 +    let doc = &super::state(s).own_projects;
 +    let current = doc.of(key);
 +    let mut sub = Menu::new("Projekt").min_width(164.0);
@@ -175,7 +200,7 @@ index 0000000..f3d165e
 +    if current.is_some() {
 +        sub = sub.separator().item(Item::new(OUT, "Aus Projekt entfernen"));
 +    }
-+    vec![Line::Sub { id: "ownproj:sub".into(), title: "Projekt".into(), menu: sub }]
++    sub
 +}
 +
 +/// Runs an item picked from [`menu_lines`]; false when the item is not one of them.
@@ -189,20 +214,46 @@ index 0000000..f3d165e
 +    assign(s, key, if already { None } else { Some(name) });
 +    true
 +}
+diff --git a/packages/desktop/apps/desktop/src/shell/navigation/row_actions.rs b/packages/desktop/apps/desktop/src/shell/navigation/row_actions.rs
+index 3199093..69ab407 100644
+--- a/packages/desktop/apps/desktop/src/shell/navigation/row_actions.rs
++++ b/packages/desktop/apps/desktop/src/shell/navigation/row_actions.rs
+@@ -290,6 +290,11 @@ pub(super) fn open_session_menu(
+     if !pinned && !archived && !id.is_empty() {
+         menu = menu.submenu("sec:add", t!("rune.sections.addTo"), crate::view::sidebar::sections::session_add_to(s, uid));
+     }
++    // Personal patch: the own projects' submenu.
++    if !id.is_empty() {
++        let key = super::nav_key(server, id);
++        menu = menu.submenu(super::own_projects::SUB, "Projekt", super::own_projects::submenu(s, &key));
++    }
+     menu = menu
+         .items(read)
+         .items((!id.is_empty()).then(|| Item::new("mute", if muted { t!("sidebar.recent.unmute") } else { t!("sidebar.recent.mute") })));
+@@ -325,6 +330,10 @@ pub(super) fn open_session_menu(
+             ),
+             "unhide" => super::hide::unhide(s, &srv, &sid),
+             hide if apply_hide(s, &srv, &sid, activity, hide, tx) => {}
++            own if own.starts_with("ownproj:") => {
++                let key = super::nav_key(&srv, &sid);
++                super::own_projects::run_menu(s, &key, own);
++            }
+             section if section.starts_with("sec:") && crate::view::sidebar::sections::run_session_menu(s, &suid, section, tx) => {}
+             "delete" => s.ask_delete_on(&srv, &sid),
+             other => crate::session_menu::run(s, &target, other, tx),
 diff --git a/packages/desktop/apps/desktop/src/shell/navigation/tab_filter.rs b/packages/desktop/apps/desktop/src/shell/navigation/tab_filter.rs
-index cc229ad..f789a81 100644
+index a374887..8ecc88e 100644
 --- a/packages/desktop/apps/desktop/src/shell/navigation/tab_filter.rs
 +++ b/packages/desktop/apps/desktop/src/shell/navigation/tab_filter.rs
-@@ -3,7 +3,7 @@
+@@ -3,6 +3,7 @@
  
  use rune::{PopupAnchor, Tx};
  
--use super::groups;
-+use super::{groups, own_projects};
++use super::own_projects;
  use crate::popup::{self, Item, Menu};
  use crate::tabs::Tab;
  use crate::{App, TabStatus};
-@@ -16,12 +16,13 @@ const ALL: &str = "tabfilter:all";
+@@ -15,12 +16,13 @@ const ALL: &str = "tabfilter:all";
  const WAITING: &str = "tabfilter:waiting";
  const PROJECT: &str = "tabfilter:project:";
  const GROUP: &str = "tabfilter:group:";
@@ -217,7 +268,16 @@ index cc229ad..f789a81 100644
      Project(String),
      /// Tabs of one manual group (its id).
      Group(String),
-@@ -43,7 +44,7 @@ pub fn dims(s: &App, t: &Tab) -> bool {
+@@ -61,7 +63,7 @@ pub fn stamp(s: &App) -> u64 {
+     match active(s) {
+         None => 0u8.hash(&mut h),
+         Some(TabFilter::Waiting) => 1u8.hash(&mut h),
+-        Some(TabFilter::Project(key)) => (2u8, key).hash(&mut h),
++        Some(TabFilter::Project(key)) => (2u8, key, super::state(s).own_projects.stamp()).hash(&mut h),
+         Some(TabFilter::Group(id)) => {
+             (3u8, id).hash(&mut h);
+             if let Some(sec) = sections(s).get(id) {
+@@ -79,7 +81,7 @@ fn sections(s: &App) -> &crate::tabs::sections::Doc {
  fn matches(s: &App, filter: &TabFilter, t: &Tab) -> bool {
      match filter {
          TabFilter::Waiting => waiting(s, t),
@@ -226,7 +286,7 @@ index cc229ad..f789a81 100644
          TabFilter::Group(id) => group_of(s, t).is_some_and(|g| g == id.as_str()),
      }
  }
-@@ -52,22 +53,6 @@ fn waiting(s: &App, t: &Tab) -> bool {
+@@ -88,22 +90,6 @@ fn waiting(s: &App, t: &Tab) -> bool {
      !t.is_draft() && s.tab_status_of(t) == Some(TabStatus::Attention)
  }
  
@@ -249,7 +309,7 @@ index cc229ad..f789a81 100644
  fn group_of<'a>(s: &'a App, t: &Tab) -> Option<&'a str> {
      if t.is_draft() {
          return None;
-@@ -88,20 +73,30 @@ fn head(s: &App, label: &str) -> Menu {
+@@ -124,20 +110,30 @@ fn head(s: &App, label: &str) -> Menu {
          .separator()
  }
  
@@ -291,7 +351,7 @@ index cc229ad..f789a81 100644
      }
      menu
  }
-@@ -121,32 +116,42 @@ fn groups_menu(s: &App) -> Menu {
+@@ -157,32 +153,42 @@ fn groups_menu(s: &App) -> Menu {
      menu
  }
  
@@ -324,7 +384,7 @@ index cc229ad..f789a81 100644
 +    } else if let Some(gid) = id.strip_prefix(GROUP) {
 +        Some(TabFilter::Group(gid.to_owned()))
 +    } else if let Some(name) = id.strip_prefix(NEW) {
-+        let key = s.current_tab_str().and_then(|uid| s.tab(uid)).filter(|t| !t.is_draft()).map(|t| groups::nav_key(&t.server, &t.id));
++        let key = s.current_tab_str().and_then(|uid| s.tab(uid)).filter(|t| !t.is_draft()).map(|t| super::nav_key(&t.server, &t.id));
 +        let Some(key) = key else { return };
 +        own_projects::assign(s, &key, Some(name));
 +        Some(TabFilter::Project(name.trim().to_owned()))
