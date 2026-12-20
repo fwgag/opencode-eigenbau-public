@@ -1,0 +1,126 @@
+diff --git a/packages/desktop/apps/desktop/src/plugin_host/native/embeds/machine.rs b/packages/desktop/apps/desktop/src/plugin_host/native/embeds/machine.rs
+index 3e72a6d..7d1a30e 100644
+--- a/packages/desktop/apps/desktop/src/plugin_host/native/embeds/machine.rs
++++ b/packages/desktop/apps/desktop/src/plugin_host/native/embeds/machine.rs
+@@ -21,7 +21,8 @@ pub use validation::{validate_embed_url, validate_inline_html};
+ /// Upper bound for inline HTML or `data:text/html` payloads (4 MiB).
+ pub const MAX_INLINE_HTML_BYTES: usize = 4 * 1024 * 1024;
+ /// Maximum concurrent live embeds a single plugin may hold in one window.
+-pub const MAX_EMBEDS_PER_PLUGIN: usize = 16;
++// Personal patch: the own plugin draws pages, charts and images of one reply side by side.
++pub const MAX_EMBEDS_PER_PLUGIN: usize = 32;
+ 
+ /// Validated embed navigation target.
+ #[derive(Clone, Debug, PartialEq, Eq)]
+diff --git a/packages/desktop/crates/session-view/src/genui/mod.rs b/packages/desktop/crates/session-view/src/genui/mod.rs
+index da4a940..5d4de13 100644
+--- a/packages/desktop/crates/session-view/src/genui/mod.rs
++++ b/packages/desktop/crates/session-view/src/genui/mod.rs
+@@ -48,9 +48,22 @@ pub enum Seg {
+     },
+ }
+ 
+-/// Personal patch: a fence a plugin draws as a live page. Its name starts with `ui`, so every
+-/// scan that looks for an outline's fence finds it too.
+-pub const PAGE_LANG: &str = "ui-html";
++/// Personal patch: the fences a plugin draws in a reply's place of a code block: a live page, a
++/// chart and an image. `ui-html` starts with `ui`, so a scan for an outline's fence finds it;
++/// the scans below and `text_scan_bytes` know the other names too.
++pub const PAGE_LANGS: [&str; 3] = ["ui-html", "plotly", "inline-image"];
++
++/// How such a fence or an outline's opens: after its three marks.
++const FENCE_NAMES: [&str; 3] = ["ui", "plotly", "inline-image"];
++const FENCE_MARKS: [&str; 6] = ["```ui", "~~~ui", "```plotly", "~~~plotly", "```inline-image", "~~~inline-image"];
++
++fn has_fence_mark(body: &str) -> bool {
++    FENCE_MARKS.iter().any(|mark| body.contains(mark))
++}
++
++fn page_lang(lang: &str) -> Option<&'static str> {
++    PAGE_LANGS.iter().copied().find(|page| lang.eq_ignore_ascii_case(page))
++}
+ 
+ /// Space around an outline, as Markdown spaces a code block (rune-kit's `margins`).
+ const UI_EDGES: (f32, f32) = (12.0, 24.0);
+@@ -65,13 +78,14 @@ fn may_open_ui(line: &str) -> bool {
+     let t = line.trim_start_matches(' ');
+     let Some(c) = t.chars().next().filter(|c| matches!(c, '`' | '~')) else { return false };
+     let n = t.chars().take_while(|&x| x == c).count();
+-    n >= 3 && "ui".starts_with(t[n..].trim_end())
++    let rest = t[n..].trim_end();
++    n >= 3 && FENCE_NAMES.iter().any(|name| name.starts_with(rest))
+ }
+ 
+ /// Whether `body` contains a ```` ```ui ```` / `~~~ui` outline or (while `streaming`) ends on an
+ /// incomplete line that may yet open one.
+ pub fn may_have_ui(body: &str, streaming: bool) -> bool {
+-    if body.contains("```ui") || body.contains("~~~ui") {
++    if has_fence_mark(body) {
+         return true;
+     }
+     if streaming && !body.ends_with('\n') {
+@@ -86,14 +100,13 @@ pub fn may_have_ui(body: &str, streaming: bool) -> bool {
+ pub fn split(body: &str, streaming: bool) -> Option<Vec<Seg>> {
+     let tail_at = if streaming && !body.ends_with('\n') { body.rfind('\n').map_or(0, |i| i + 1) } else { body.len() };
+     let tail_opens = may_open_ui(&body[tail_at..]);
+-    if !tail_opens && !body.contains("```ui") && !body.contains("~~~ui") {
++    if !tail_opens && !has_fence_mark(body) {
+         return None;
+     }
+     let blocks = rune_parts::parse_note(body, streaming);
+     let in_fence = matches!(blocks.last(), Some(rune_parts::Block::Ui { open: true, .. } | rune_parts::Block::Fence { open: true, .. }));
+     let held = tail_opens && !in_fence;
+-    let page = |lang: &str| lang.eq_ignore_ascii_case(PAGE_LANG);
+-    if !held && !blocks.iter().any(|b| matches!(b, rune_parts::Block::Ui { .. }) || matches!(b, rune_parts::Block::Fence { lang, .. } if page(lang))) {
++    if !held && !blocks.iter().any(|b| matches!(b, rune_parts::Block::Ui { .. }) || matches!(b, rune_parts::Block::Fence { lang, .. } if page_lang(lang).is_some())) {
+         return None;
+     }
+     let starts = line_starts(body);
+@@ -104,7 +117,7 @@ pub fn split(body: &str, streaming: bool) -> Option<Vec<Seg>> {
+     for b in blocks {
+         let (line, src, nodes, open, lang) = match b {
+             rune_parts::Block::Ui { line, src, nodes, open } => (line, src, nodes, open, "ui"),
+-            rune_parts::Block::Fence { line, lang, body, open } if page(&lang) => (line, body, Vec::new(), open, PAGE_LANG),
++            rune_parts::Block::Fence { line, lang, body, open } if page_lang(&lang).is_some() => (line, body, Vec::new(), open, page_lang(&lang).unwrap_or("ui-html")),
+             _ => continue,
+         };
+         let fence = start(line - 1);
+diff --git a/packages/desktop/crates/session-view/src/timeline/row_height/text_scan_bytes.rs b/packages/desktop/crates/session-view/src/timeline/row_height/text_scan_bytes.rs
+index cb469d2..3025516 100644
+--- a/packages/desktop/crates/session-view/src/timeline/row_height/text_scan_bytes.rs
++++ b/packages/desktop/crates/session-view/src/timeline/row_height/text_scan_bytes.rs
+@@ -111,7 +111,9 @@ fn scan_mono_bytes(bytes: &[u8]) -> u16 {
+                 flags |= FLAG_TICK;
+                 if i + 3 <= len && bytes[i + 1] == b'`' && bytes[i + 2] == b'`' {
+                     flags |= FLAG_FENCE;
+-                    if i + 5 <= len && bytes[i + 3] == b'u' && bytes[i + 4] == b'i' {
++                    // Personal patch: a plugin's chart and image fences count as an outline's does.
++                    let rest = &bytes[i + 3..];
++                    if rest.starts_with(b"ui") || rest.starts_with(b"plotly") || rest.starts_with(b"inline-image") {
+                         flags |= FLAG_UI;
+                     }
+                 }
+@@ -119,7 +121,9 @@ fn scan_mono_bytes(bytes: &[u8]) -> u16 {
+             b'~' => {
+                 if i + 3 <= len && bytes[i + 1] == b'~' && bytes[i + 2] == b'~' {
+                     flags |= FLAG_FENCE;
+-                    if i + 5 <= len && bytes[i + 3] == b'u' && bytes[i + 4] == b'i' {
++                    // Personal patch: a plugin's chart and image fences count as an outline's does.
++                    let rest = &bytes[i + 3..];
++                    if rest.starts_with(b"ui") || rest.starts_with(b"plotly") || rest.starts_with(b"inline-image") {
+                         flags |= FLAG_UI;
+                     }
+                 }
+diff --git a/packages/desktop/features/find/src/scan.rs b/packages/desktop/features/find/src/scan.rs
+index 11e297c..8e53231 100644
+--- a/packages/desktop/features/find/src/scan.rs
++++ b/packages/desktop/features/find/src/scan.rs
+@@ -643,7 +643,7 @@ fn copy_rows(s: &dyn FindHost, key: &CopyKey, copying: Copying, prev: Option<&So
+                         continue;
+                     }
+                     let text_cow = text.as_cow();
+-                    let kind = if outlines && text.may_have_fence() && (text_cow.contains("```ui") || text_cow.contains("~~~ui")) { Kind::Outline } else { Kind::Reply };
++                    let kind = if outlines && text.may_have_fence() && (text_cow.contains("```ui") || text_cow.contains("~~~ui") || text_cow.contains("```plotly") || text_cow.contains("~~~plotly") || text_cow.contains("```inline-image") || text_cow.contains("~~~inline-image")) { Kind::Outline } else { Kind::Reply };
+                     let tag = a.part_gen(pi).map(std::num::NonZeroU64::get).or_else(|| text.is_settled().then(|| text.content_hash()));
+                     push(&mut next, &mut hash, &mut copied_bytes, &a.id, n, kind, &text_cow, tag, last_prompt);
+                 }
