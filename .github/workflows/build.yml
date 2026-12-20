@@ -8,11 +8,11 @@ on:
         required: false
         type: string
       stage:
-        description: "check: nur prüfen, ob die Patches passen und kompilieren. build: prüfen und die Mac-App bauen. mac: ohne Linux-Prüfung direkt bauen."
+        description: "check: nur prüfen, ob die Patches passen und kompilieren. build: prüfen und die Mac-App bauen. mac: ohne Linux-Prüfung direkt bauen. windows: nur die Windows-App bauen, ohne Linux-Prüfung. all: prüfen, Mac- und Windows-App bauen."
         required: false
         type: choice
         default: build
-        options: [check, build, mac]
+        options: [check, build, mac, windows, all]
   schedule:
     - cron: "23 4 * * *"
 
@@ -48,6 +48,8 @@ jobs:
           [ -n "$tag" ] || tag=$(gh api "repos/$UPSTREAM/releases/latest" --jq .tag_name)
           [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::Unerwartete Version: $tag"; exit 1; }
           release="$tag-p$(cat patches/*.patch | sha256sum | cut -c1-7)"
+          # Ausgaben von anderen Zweigen tragen den Zweignamen und berühren die Ausgaben von main nicht.
+          [ "$GITHUB_REF_NAME" = main ] || release="$release-${GITHUB_REF_NAME//[^A-Za-z0-9._-]/-}"
           needed=true
           if gh release view "$release" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then needed=false; fi
           [ "$GITHUB_EVENT_NAME" != workflow_dispatch ] || needed=true
@@ -59,7 +61,7 @@ jobs:
 
   check:
     needs: plan
-    if: needs.plan.outputs.needed == 'true' && inputs.stage != 'mac'
+    if: needs.plan.outputs.needed == 'true' && inputs.stage != 'mac' && inputs.stage != 'windows'
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
@@ -79,7 +81,7 @@ jobs:
 
   build:
     needs: [plan, check]
-    if: always() && needs.plan.result == 'success' && (needs.check.result == 'success' || needs.check.result == 'skipped') && needs.plan.outputs.needed == 'true' && inputs.stage != 'check'
+    if: always() && needs.plan.result == 'success' && (needs.check.result == 'success' || needs.check.result == 'skipped') && needs.plan.outputs.needed == 'true' && inputs.stage != 'check' && inputs.stage != 'windows'
     runs-on: macos-latest
     timeout-minutes: 150
     steps:
@@ -114,15 +116,93 @@ jobs:
         env:
           RELEASE: ${{ needs.plan.outputs.release }}
           TAG: ${{ needs.plan.outputs.tag }}
+        run: scripts/publish.sh "$RELEASE" "$TAG" "$RUNNER_TEMP"/out/*
+
+  windows:
+    needs: [plan, check]
+    if: always() && needs.plan.result == 'success' && (needs.check.result == 'success' || needs.check.result == 'skipped') && needs.plan.outputs.needed == 'true' && (inputs.stage == 'windows' || inputs.stage == 'all')
+    runs-on: windows-latest
+    timeout-minutes: 180
+    defaults:
+      run:
+        shell: bash
+    env:
+      # Kurzer Pfad neben dem Arbeitsordner: Windows-Werkzeuge vertragen keine langen Pfade.
+      SRC: ../u
+      ASSET: opencode-eigenbau-windows-x64.zip
+    steps:
+      - name: Git für Windows einstellen
+        run: |
+          git config --global core.autocrlf false
+          git config --global core.longpaths true
+      - uses: actions/checkout@v4
+      - name: Quellcode holen und Patches einspielen
+        env:
+          # Git Bash würde die Muster von sparse-checkout sonst in Windows-Pfade umschreiben.
+          MSYS2_ARG_CONV_EXCL: "/.gitignore;/packages/desktop/"
         run: |
           set -euo pipefail
-          gh release delete "$RELEASE" --repo "$GITHUB_REPOSITORY" --yes --cleanup-tag 2> /dev/null || true
-          # Ausgaben von anderen Zweigen sind Vorabversionen: scripts/install.sh holt sie nicht von selbst.
-          pre=""
-          [ "$GITHUB_REF_NAME" = main ] || pre="--prerelease"
-          gh release create "$RELEASE" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" $pre \
-            --title "OpenCode Eigenbau $RELEASE" --notes "OpenCode $TAG mit den Patches aus patches/." \
-            "$RUNNER_TEMP"/out/*
+          scripts/fetch-upstream.sh "${{ needs.plan.outputs.tag }}" "$SRC"
+          test -f "$SRC/packages/desktop/Cargo.toml"
+      - name: Rust
+        working-directory: ${{ env.SRC }}/packages/desktop
+        run: rustup toolchain install
+      - name: Version eintragen
+        working-directory: ${{ env.SRC }}/packages/desktop
+        env:
+          TAG: ${{ needs.plan.outputs.tag }}
+        run: apps/desktop/scripts/set-crate-version.sh "$PWD" "${TAG#v}"
+      - name: Windows-App bauen
+        working-directory: ${{ env.SRC }}/packages/desktop
+        shell: pwsh
+        env:
+          TAG: ${{ needs.plan.outputs.tag }}
+          OPENCODE_RUNE_BUILD_CHANNEL: stable
+          # Eigener Name, eigene Kennung und eigenes URL-Schema: die App besteht neben der offiziellen.
+          OPENCODE_RUNE_WINDOW_TITLE: OpenCode Eigenbau
+          OPENCODE_RUNE_BUNDLE_ID: ai.opencode.desktop.eigenbau
+          OPENCODE_RUNE_URL_SCHEME: opencode-eigenbau
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $env:OPENCODE_RUNE_VERSION = $env:TAG -replace '^v', ''
+          $env:OPENCODE_CLI_VERSION = $env:OPENCODE_RUNE_VERSION
+          # Wie die offizielle Fassung: opencode-desktop.exe lädt opencode-desktop.dll, daneben die CLI und die Sprachdateien.
+          apps/installer/scripts/package.ps1 -Out "$env:RUNNER_TEMP/pkg" -Arch x64 -Profile release-thin -StageOnly
+          $stage = Join-Path $env:RUNNER_TEMP 'pkg/stage'
+          foreach ($file in 'opencode-desktop.exe', 'opencode-desktop.dll', 'opencode-cli.exe') {
+            if (-not (Test-Path (Join-Path $stage $file))) { throw "Im Paket fehlt $file." }
+          }
+          Get-ChildItem -Recurse -File $stage | ForEach-Object { '{0,12:N0}  {1}' -f $_.Length, $_.FullName.Substring($stage.Length + 1) }
+          $signature = (Get-AuthenticodeSignature (Join-Path $stage 'opencode-desktop.exe')).Status
+          "Signatur von opencode-desktop.exe: $signature"
+          New-Item -ItemType Directory -Force -Path "$env:RUNNER_TEMP/out" | Out-Null
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          [IO.Compression.ZipFile]::CreateFromDirectory($stage, (Join-Path $env:RUNNER_TEMP "out/$env:ASSET"), [IO.Compression.CompressionLevel]::Optimal, $false)
+      - name: Prüfsumme
+        run: |
+          set -euo pipefail
+          cd "$(cygpath -u "$RUNNER_TEMP")/out"
+          sha256sum "$ASSET" > "$ASSET.sha256"
+          cat "$ASSET.sha256"
+      - name: Veröffentlichen
+        env:
+          RELEASE: ${{ needs.plan.outputs.release }}
+          TAG: ${{ needs.plan.outputs.tag }}
+        run: scripts/publish.sh "$RELEASE" "$TAG" "$(cygpath -u "$RUNNER_TEMP")"/out/*
+      - name: Installationsskript an der Ausgabe prüfen
+        shell: powershell
+        env:
+          RELEASE: ${{ needs.plan.outputs.release }}
+          TAG: ${{ needs.plan.outputs.tag }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          scripts/install.ps1 -Release $env:RELEASE
+          $exe = Join-Path $env:LOCALAPPDATA 'Programs\OpenCode Eigenbau\opencode-desktop.exe'
+          $reported = (& $exe --version | Out-String).Trim()
+          $expected = "opencode-rune $($env:TAG -replace '^v', '') (stable)"
+          if ($reported -ne $expected) { throw "Die installierte App meldet '$reported' statt '$expected'." }
+          if (-not (Test-Path (Join-Path ([Environment]::GetFolderPath('Programs')) 'OpenCode Eigenbau.lnk'))) { throw 'Der Eintrag im Startmenü fehlt.' }
+          scripts/install.ps1 -Release $env:RELEASE
 
   report:
     needs: [plan, check, build]

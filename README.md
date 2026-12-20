@@ -1,12 +1,14 @@
 # OpenCode Eigenbau
 
-Baut OpenCode Desktop für den Mac aus dem offiziellen Quellcode und spielt dabei eigene kleine Änderungen ein. Das Ergebnis ist die App **OpenCode Eigenbau**. Die offizielle App bleibt daneben installiert und unverändert.
+Baut OpenCode Desktop für den Mac und auf Wunsch für Windows aus dem offiziellen Quellcode und spielt dabei eigene kleine Änderungen ein. Das Ergebnis ist die App **OpenCode Eigenbau**. Die offizielle App bleibt daneben installiert und unverändert.
 
 ## Aufbau
 
 - `patches/`: die eigenen Änderungen als Patch-Dateien, in Namensreihenfolge eingespielt.
-- `.github/workflows/build.yml`: prüft täglich, ob es eine neue OpenCode-Version gibt, spielt die Patches ein, prüft und baut die Mac-App und legt sie als Release ab.
+- `.github/workflows/build.yml`: prüft täglich, ob es eine neue OpenCode-Version gibt, spielt die Patches ein, prüft und baut die Mac-App und legt sie als Release ab. Die Windows-App baut er nur, wenn die Stufe `windows` oder `all` gewählt ist.
 - `scripts/install.sh`: installiert die neueste gebaute App nach `/Applications`.
+- `scripts/install.ps1`: installiert die neueste gebaute Windows-App für den angemeldeten Benutzer.
+- `scripts/publish.sh`: hängt die gebauten Dateien an die Ausgabe, ohne die Dateien der anderen Plattform zu entfernen.
 
 ## Ablauf bei einer neuen OpenCode-Version
 
@@ -21,15 +23,37 @@ Vor dem Anpassen eines Patches prüfen, ob OpenCode die Funktion inzwischen selb
 
 ```sh
 gh workflow run build.yml -f stage=check   # nur prüfen
-gh workflow run build.yml                  # bauen und ablegen
+gh workflow run build.yml                  # Mac-App bauen und ablegen
+gh workflow run build.yml -f stage=windows # nur die Windows-App bauen und an die Ausgabe hängen
+gh workflow run build.yml -f stage=all     # prüfen, Mac- und Windows-App bauen
 scripts/install.sh                         # neueste Ausgabe installieren
 ```
+
+Ein Lauf auf einem anderen Zweig als `main` legt eine Vorabversion mit dem Zweignamen am Ende ab, zum Beispiel `v2.6.6-p8a34703-windows`. Die Ausgaben von `main` bleiben dabei unberührt.
+
+## Windows
+
+Die Windows-Fassung (x64) hängt als `opencode-eigenbau-windows-x64.zip` mit Prüfsumme an derselben Ausgabe wie die Mac-App. Der tägliche Lauf baut sie nicht mit.
+
+Installieren oder aktualisieren, in PowerShell:
+
+```powershell
+irm https://raw.githubusercontent.com/fwgag/opencode-eigenbau-public/main/scripts/install.ps1 | iex
+```
+
+Das Skript lädt die neueste Ausgabe, prüft die Prüfsumme, entpackt nach `%LOCALAPPDATA%\Programs\OpenCode Eigenbau` und legt einen Eintrag im Startmenü an. Die App vorher beenden. Eine bestimmte Ausgabe, auch eine Vorabversion: Skript herunterladen und mit `powershell -ExecutionPolicy Bypass -File install.ps1 -Release <ausgabe>` starten.
+
+Von Hand: ZIP-Datei aus der Ausgabe laden, in einen eigenen Ordner entpacken und `opencode-desktop.exe` starten. Entfernen: Ordner und Startmenü-Eintrag löschen. In der Registrierung steht nichts.
+
+Die App ist nicht signiert. Nach dem Laden über den Browser zeigt Windows beim ersten Start „Der Computer wurde durch Windows geschützt“. Dann „Weitere Informationen“ und „Trotzdem ausführen“ wählen, oder vor dem Entpacken in den Eigenschaften der ZIP-Datei „Zulassen“ ankreuzen. Mit dem Installationsskript entfällt die Meldung in der Regel. Ist unter Windows 11 „Smart App Control“ aktiv, startet die App nicht. Virenscanner können eine unsignierte App beim ersten Start länger prüfen.
 
 ## Festlegungen
 
 - Kanal `stable`: Die App nutzt dieselben Sitzungen, Tabs und Einstellungen wie die offizielle App. Beide nicht gleichzeitig laufen lassen.
 - Kennung `ai.opencode.desktop.nix`: schaltet den eingebauten Updater ab. Aktualisiert wird nur über dieses Repo.
-- Signiert ist die App nur lokal (ad hoc). Sie ist für diesen Mac gedacht, nicht zum Weitergeben.
+- Signiert ist die Mac-App nur lokal (ad hoc). Sie ist für diesen Mac gedacht, nicht zum Weitergeben.
+- Windows: Name `OpenCode Eigenbau`, Kennung `ai.opencode.desktop.eigenbau` und URL-Schema `opencode-eigenbau`. Die App hat damit ein eigenes Fenster in der Taskleiste und nimmt der offiziellen App `opencode://` nicht weg. Der eingebaute Updater schaltet sich ab, weil er nur von OpenCode signierte Programme aktualisiert. Wie auf dem Mac nutzt die App dieselben Sitzungen und Einstellungen wie die offizielle App.
+- Die Windows-Fassung ist auf GitHub gebaut und dort nur bis zur Versionsabfrage gestartet. Im Fenster ausprobiert ist sie nicht.
 
 ## Patches
 
