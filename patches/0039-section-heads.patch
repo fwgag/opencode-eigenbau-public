@@ -1,0 +1,258 @@
+diff --git a/packages/desktop/apps/desktop/src/dialogs/model_prefs.rs b/packages/desktop/apps/desktop/src/dialogs/model_prefs.rs
+index c608733..6094dce 100644
+--- a/packages/desktop/apps/desktop/src/dialogs/model_prefs.rs
++++ b/packages/desktop/apps/desktop/src/dialogs/model_prefs.rs
+@@ -189,6 +189,7 @@ fn hydrate_store(s: &mut App, store: Store) {
+             // Personal patch: the own projects and pending marks load beside the sections.
+             crate::shell::navigation::own_projects::restore(s);
+             crate::shell::navigation::own_pending::restore(s);
++            crate::shell::navigation::folds::restore(s);
+         }
+         Store::NavSubagents => crate::shell::navigation::subagents::restore(s),
+         Store::OpenIn => s.load_open_in(),
+diff --git a/packages/desktop/apps/desktop/src/shell/navigation/folds.rs b/packages/desktop/apps/desktop/src/shell/navigation/folds.rs
+new file mode 100644
+index 0000000..8c10581
+--- /dev/null
++++ b/packages/desktop/apps/desktop/src/shell/navigation/folds.rs
+@@ -0,0 +1,31 @@
++//! Personal patch: which of a person's sections are folded in the Recent sidebar, and the list
++//! of sessions in none. Kept globally under `navigation.sectionFolds`, as the sections are.
++
++use serde_json::json;
++
++use crate::App;
++
++const KEY: &str = "navigation.sectionFolds";
++/// The list's own section, of the sessions in no section.
++pub(crate) const REST: &str = "main";
++
++fn kept(id: &str) -> bool {
++    id == REST || id.starts_with("section:")
++}
++
++pub fn restore(s: &mut App) {
++    let Some(value) = crate::storage::json(crate::restore::GLOBAL, KEY) else { return };
++    let folded: Vec<String> = value.as_array().into_iter().flatten().filter_map(|v| v.as_str()).filter(|id| kept(id)).map(str::to_owned).collect();
++    let c = &mut super::state_mut(s).collapsed;
++    c.retain(|id| !kept(id));
++    c.extend(folded);
++}
++
++/// Saves the folds after section `id` changed; another section's fold is not kept.
++pub(crate) fn save(s: &App, id: &str) {
++    if kept(id) && s.persists() {
++        let mut folded: Vec<&str> = super::state(s).collapsed.iter().map(String::as_str).filter(|id| kept(id)).collect();
++        folded.sort_unstable();
++        crate::storage::set_json(crate::restore::GLOBAL, KEY, &json!(folded));
++    }
++}
+diff --git a/packages/desktop/apps/desktop/src/shell/navigation/list/section.rs b/packages/desktop/apps/desktop/src/shell/navigation/list/section.rs
+index 176677d..80da8e1 100644
+--- a/packages/desktop/apps/desktop/src/shell/navigation/list/section.rs
++++ b/packages/desktop/apps/desktop/src/shell/navigation/list/section.rs
+@@ -61,6 +61,9 @@ pub(super) fn render_section_header(s: &App, p: &Pal, sec: &Section, options: bo
+         (rune::Tracked::id(&s.appearance_state.icons), rune::Tracked::version(&s.appearance_state.icons))
+     });
+     let has_marks = !sec.unread.is_empty();
++    let rest = sec.id == super::super::folds::REST
++        && matches!(heading, SectionHeading::Status(StatusBucket::Idle))
++        && !crate::tabs::sections::state(s).doc.sections.is_empty();
+     let projectless = matches!(heading, SectionHeading::Project { project_id: None, .. }) && crate::start_location::no_project(s);
+     // Recent can be cleared out in one go: each session comes back on its next reply.
+     let hide_all = matches!(heading, SectionHeading::Status(StatusBucket::Idle)) && !(sec.unread.is_empty() && sec.read.is_empty());
+@@ -87,6 +90,7 @@ pub(super) fn render_section_header(s: &App, p: &Pal, sec: &Section, options: bo
+             icons_ver,
+             (sec.id.as_str(), sec.collapsible, sec.collapsed, sec.running, sec.hidden_mark.map(|m| m as u8)),
+             (sec.hidden_sessions.len(), sec.rows.len()),
++            rest,
+             projectless,
+             menu_server.map(ServerKey::as_str),
+             s.settings.new_navigation.show_count,
+@@ -127,7 +131,8 @@ pub(super) fn render_section_header(s: &App, p: &Pal, sec: &Section, options: bo
+         h.finish()
+     };
+     with_prefixed_key("nav-sec-hdr-", &sec.id, |hdr_key| rune::memo(hdr_key, hdr_ver, || {
+-        let title = section_title(heading);
++        // Personal patch: beside a person's sections, the list's own is of the sessions in none.
++        let title = if rest { "Ohne Section".to_owned() } else { section_title(heading) };
+         let parked = parked_proj.and_then(|(srv, pid)| s.checkout.parked_project(srv, pid));
+         let proj = parked.as_ref().or(active_proj);
+         let place = match (heading, proj, menu_server) {
+@@ -152,7 +157,13 @@ pub(super) fn render_section_header(s: &App, p: &Pal, sec: &Section, options: bo
+         let label = title;
+         let has_leading = leading.is_some();
+         let running_group = tray || matches!(heading, SectionHeading::Status(StatusBucket::Running));
+-        let title_el = section_head::heading(label.clone(), section_head::heading_ink(p), (sec.collapsible && !tray).then_some(p.muted), has_leading);
++        let title_el = if rest {
++            row().gap(section_head::GAP).center_y().shrink().min_w(0.0)
++                .child(section_head::small_heading(p, label.clone()))
++                .child(section_head::fold_mark(p, sec.collapsed))
++        } else {
++            section_head::heading(label.clone(), section_head::heading_ink(p), (sec.collapsible && !tray).then_some(p.muted), has_leading)
++        };
+         // Collapsed sections show their count badge after their name, and their rolled-up status
+         // in the end slot, matching Manual's headers (`sections::header`).
+         // Collapsed, Group by Status's Running keeps its name with only a spinner on the right.
+@@ -222,6 +233,7 @@ pub(super) fn render_section_header(s: &App, p: &Pal, sec: &Section, options: bo
+                     if !c.remove(&sec_id) {
+                         c.insert(sec_id.clone());
+                     }
++                    super::super::folds::save(s, &sec_id);
+                 });
+             }
+             hdr = if tray {
+diff --git a/packages/desktop/apps/desktop/src/shell/navigation/mod.rs b/packages/desktop/apps/desktop/src/shell/navigation/mod.rs
+index 277447c..cf5e0f1 100644
+--- a/packages/desktop/apps/desktop/src/shell/navigation/mod.rs
++++ b/packages/desktop/apps/desktop/src/shell/navigation/mod.rs
+@@ -5,6 +5,7 @@
+ pub mod archive;
+ pub mod customize;
+ pub mod drafts;
++pub mod folds;
+ pub mod forks;
+ pub mod hide;
+ pub mod layout_editor;
+@@ -154,6 +155,8 @@ pub struct NavState {
+     pub own_projects: own_projects::Doc,
+     pub own_pending: own_pending::Doc,
+     pub subagents: Vec<(String, model::SubagentView)>,
++    /// Personal patch: drafts started from a section's +, each with its section's id.
++    pub section_drafts: Vec<(String, String)>,
+     pub layout_editor: Option<RowLayout>,
+     pub(crate) reply_prune_stamp: std::cell::Cell<Option<ReplyPruneStamp>>,
+     pub(crate) session_cache: std::cell::RefCell<source::SessionCache>,
+diff --git a/packages/desktop/apps/desktop/src/shell/tabs/actions.rs b/packages/desktop/apps/desktop/src/shell/tabs/actions.rs
+index 4bd3d98..1b2582c 100644
+--- a/packages/desktop/apps/desktop/src/shell/tabs/actions.rs
++++ b/packages/desktop/apps/desktop/src/shell/tabs/actions.rs
+@@ -554,6 +554,9 @@ impl App {
+         let Route::Draft(draft) = (*self.route).clone() else { return None };
+         let idx = self.tabs.iter().position(|t| t.id == draft)?;
+         self.tabs[idx] = Tab::session(id, "", directory);
++        // Personal patch: a draft started from a section's + joins that section.
++        let uid = self.tabs[idx].uid();
++        crate::tabs::sections::sessions::started(self, &draft, &uid);
+         crate::view::sidebar::rows::start_at_top(self, tx);
+         self.promote_draft_blobs(&draft, id);
+         self.forget_draft_history(&draft);
+diff --git a/packages/desktop/apps/desktop/src/shell/tabs/sections/sessions.rs b/packages/desktop/apps/desktop/src/shell/tabs/sections/sessions.rs
+index 210038a..936b1da 100644
+--- a/packages/desktop/apps/desktop/src/shell/tabs/sections/sessions.rs
++++ b/packages/desktop/apps/desktop/src/shell/tabs/sections/sessions.rs
+@@ -49,8 +49,29 @@ pub fn fold(s: &mut App, id: &str) {
+     let key = list_id(id);
+     let c = &mut crate::shell::navigation::state_mut(s).collapsed;
+     if !c.remove(&key) {
+-        c.insert(key);
++        c.insert(key.clone());
+     }
++    crate::shell::navigation::folds::save(s, &key);
++}
++
++/// Personal patch: a new session's draft that joins section `id` once it starts.
++pub fn new_in(s: &mut App, id: &str, tx: &mut Tx) {
++    s.new_session(tx);
++    let crate::Route::Draft(draft) = (*s.route).clone() else { return };
++    let drafts = &mut crate::shell::navigation::state_mut(s).section_drafts;
++    drafts.retain(|(d, _)| *d != draft);
++    drafts.push((draft, id.to_owned()));
++    if drafts.len() > 32 {
++        drafts.remove(0);
++    }
++}
++
++/// Draft `draft` became the session of tab `uid`: it joins the section its + started it from.
++pub fn started(s: &mut App, draft: &str, uid: &str) {
++    let drafts = &mut crate::shell::navigation::state_mut(s).section_drafts;
++    let Some(at) = drafts.iter().position(|(d, _)| d == draft) else { return };
++    let (_, id) = drafts.remove(at);
++    add(s, uid, &id);
+ }
+ 
+ /// Section `id`'s own id among the Recent sidebar's sections.
+diff --git a/packages/desktop/apps/desktop/src/shell/view/sidebar/section_head.rs b/packages/desktop/apps/desktop/src/shell/view/sidebar/section_head.rs
+index 0fca44e..1c78c39 100644
+--- a/packages/desktop/apps/desktop/src/shell/view/sidebar/section_head.rs
++++ b/packages/desktop/apps/desktop/src/shell/view/sidebar/section_head.rs
+@@ -83,6 +83,23 @@ pub(crate) fn heading(name: String, color: Color, hover: Option<Color>, lead: bo
+     if lead { label.ml(4.0) } else { label }
+ }
+ 
++/// Personal patch: a person's section's name, small and grey.
++pub(crate) fn small_heading(p: &Pal, name: String) -> El {
++    const SMALL: TextStyle = TextStyle::new(11.0, 560.0).lh(16.0);
++    let t = text(name).key("name").font(SMALL).color(heading_ink(p)).group_color(p.muted);
++    fade(t.shrink().min_w(0.0), SMALL).dir(rune::Direction::Auto)
++}
++
++/// Personal patch: the fold mark after a section's name, the one a session row's branch has.
++pub(crate) fn fold_mark(p: &Pal, folded: bool) -> El {
++    el().key("fold").size(16.0, 16.0).center().a11y_hidden().child(
++        rune::icon(&rune_theme_opencode::icons::CHEVRON_DOWN, 14.0)
++            .color(p.icon_muted)
++            .icon_rotation(if folded { -std::f32::consts::FRAC_PI_2 } else { 0.0 })
++            .mirror_in_rtl(),
++    )
++}
++
+ /// Non-hover-changing header label in `color`.
+ pub(crate) fn label(name: String, color: Color, lead: bool) -> El {
+     heading(name, color, None, lead)
+diff --git a/packages/desktop/apps/desktop/src/shell/view/sidebar/sections/header.rs b/packages/desktop/apps/desktop/src/shell/view/sidebar/sections/header.rs
+index fbdad5f..8b046f0 100644
+--- a/packages/desktop/apps/desktop/src/shell/view/sidebar/sections/header.rs
++++ b/packages/desktop/apps/desktop/src/shell/view/sidebar/sections/header.rs
+@@ -90,6 +90,7 @@ pub(crate) fn end_slot(p: &Pal, status: Option<TabItemStatus>, hover_hide: bool)
+ }
+ 
+ /// The remove ✕ of a section a person made.
++#[allow(dead_code)]
+ fn remove_button(p: &Pal, id: &str) -> El {
+     let id = id.to_owned();
+     row()
+@@ -107,8 +108,27 @@ fn remove_button(p: &Pal, id: &str) -> El {
+         .child(icon(&ic::XMARK_SMALL, 14.0).color(p.icon_muted))
+ }
+ 
++/// Personal patch: a section's +, a new session that joins it.
++fn new_in_button(p: &Pal, id: &str) -> El {
++    let id = id.to_owned();
++    row()
++        .key("new")
++        .role("button")
++        .label_static(t!("command.session.new"))
++        .help(t!("command.session.new"))
++        .size(super::row::SLOT, super::row::SLOT)
++        .center()
++        .radius(4.0)
++        .focus_inset(p)
++        .hover(p.hover)
++        .press(p.pressed)
++        .on_press(move |s: &mut App, tx: &mut Tx| sec::sessions::new_in(s, &id, tx))
++        .child(icon(&ic::PLUS, 14.0).color(p.icon_muted))
++}
++
+ /// End slot for a removable section: swaps `status` for the remove ✕ on hover, or lays them
+ /// side-by-side when `hover_none()` keeps ✕ permanently visible.
++#[allow(dead_code)]
+ fn removable_end_slot(p: &Pal, id: &str, status: Option<TabItemStatus>) -> El {
+     action_end_slot(p, status, remove_button(p, id))
+ }
+@@ -296,11 +316,13 @@ pub(crate) fn recent(s: &App, p: &Pal, key: &str, id: &str, name: &str, collapse
+     rune::memo(key, ver, || {
+         let head = section_head::motion(row().key(key).role("button").label(if collapsed { format!("{name} ({count})") } else { name.to_owned() }).expanded(!collapsed)
+             .w_full().h(H).center_y().radius(section_head::RADIUS).focus_inset(p));
+-        let slot = removable_end_slot(p, id, shown_status);
++        // Personal patch: the end slot starts a session in the section; its menu removes it.
++        let slot = action_end_slot(p, shown_status, new_in_button(p, id));
+         let id: Rc<str> = Rc::from(id);
+         let (toggle_id, rename_id, menu_id) = (Rc::clone(&id), Rc::clone(&id), id);
+         head.hover(p.hover).pl(section_head::PAD_START).pr(section_head::PAD_END).gap(section_head::GAP)
+-            .child(section_head::heading(name.to_owned(), section_head::heading_ink(p), Some(p.muted), false))
++            .child(section_head::small_heading(p, name.to_owned()))
++            .child(section_head::fold_mark(p, collapsed))
+             .children(section_head::folded_count(s, p, collapsed, count))
+             .child(el().grow(1.0))
+             .child(section_head::tail(slot))

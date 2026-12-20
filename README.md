@@ -88,6 +88,7 @@ Die App ist nicht signiert. Nach dem Laden über den Browser zeigt Windows beim 
 | `0036-active-child-rows.patch` | Unteragenten und Forks, die arbeiten oder warten, stehen immer unter ihrer Hauptsession, höchstens drei einzeln, wartende zuerst. Der Rest steckt in der Sammelzeile. |
 | `0037-title-levels.patch` | Arbeitende Sessions erscheinen in Sitzungsliste und Tabs heller als ruhende und dunkler als wartende. |
 | `0038-one-line-row.patch` | Die Sitzungszeile hat eine Zeile: Titel, Modelllogo, rechts Status oder Alter. Das Projektkürzel steht nur in der ungegliederten Liste. Sammelzeilen sind kleiner und dunkler. |
+| `0039-section-heads.patch` | Sections in der Sitzungsliste: kleine graue Überschrift mit dünnem Pfeil und „+“ für eine neue Session in der Section, „Ohne Section“ am Ende, Einklappzustand bleibt über Neustarts. |
 
 Die früheren Patches 0010, 0017, 0018, 0020 und 0025 änderten nur die Sitzungszeile. Seit der Umstellung auf OpenCode v2.6.6 steckt ihr Endstand in `0007-sidebar-row-head.patch`.
 
