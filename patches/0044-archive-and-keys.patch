@@ -1,0 +1,440 @@
+diff --git a/packages/desktop/apps/desktop/src/shell/commands/mod.rs b/packages/desktop/apps/desktop/src/shell/commands/mod.rs
+index 80d590e..af4ee04 100644
+--- a/packages/desktop/apps/desktop/src/shell/commands/mod.rs
++++ b/packages/desktop/apps/desktop/src/shell/commands/mod.rs
+@@ -218,7 +218,6 @@ pub fn run_bind(s: &mut App, bind: Bind, tx: &mut Tx) -> bool {
+ /// - Among un-overridden default `.keybind(...)` commands, the first matching command decides; if
+ ///   it is disabled, no second default command fires for the same key.
+ pub fn key(s: &mut App, ev: &KeyEvent, tx: &mut Tx) -> bool {
+-    #[cfg(target_os = "macos")]
+     if own_session_key(s, ev, tx) {
+         return true;
+     }
+@@ -239,42 +238,97 @@ pub fn key(s: &mut App, ev: &KeyEvent, tx: &mut Tx) -> bool {
+     false
+ }
+ 
+-/// Physical Control, leaving Command shortcuts and terminal input alone.
+-#[cfg(target_os = "macos")]
++/// Personal patch: the session's own keys (Archive, Delete, Mute, Pin; ⌃F forks on macOS). They
++/// act on the sidebar's selection, else on its focused row, else on the open session, and only
++/// where they cannot disturb typing: with no dialog open and the focus on nothing, on a row or
++/// a tab, or in an empty composer. A composer with text keeps its cursor keys.
+ fn own_session_key(s: &mut App, ev: &KeyEvent, tx: &mut Tx) -> bool {
+     use crate::session_menu::preferences;
+     use crate::tabs::pins;
+-    if !ev.mods.ctrl || ev.mods.cmd || ev.mods.alt || ev.mods.shift || ev.mods.logo
+-        || s.settings_open() || !s.kernel.overlays.is_empty()
+-        || !tx.focused().is_none_or(|k| k == "prompt" || k.starts_with("nav-row-") || k.starts_with("t-ses_"))
+-    {
++    use crate::view::sidebar::selection;
++    #[derive(Clone, Copy)]
++    enum Own {
++        Archive,
++        Delete,
++        Mute,
++        Pin,
++        Fork,
++    }
++    let bound = [
++        (Bind::SessionArchive, Own::Archive),
++        (Bind::SessionDelete, Own::Delete),
++        (Bind::SessionMute, Own::Mute),
++        (Bind::SessionPin, Own::Pin),
++    ]
++    .into_iter()
++    .find(|(b, _)| b.matches_tx(ev, tx))
++    .map(|(_, own)| own);
++    let fork = cfg!(target_os = "macos")
++        && ev.mods.ctrl
++        && !(ev.mods.cmd || ev.mods.alt || ev.mods.shift || ev.mods.logo)
++        && matches!(&ev.key, rune::Key::Text(c) if c.as_str() == "f");
++    let Some(own) = bound.or(fork.then_some(Own::Fork)) else { return false };
++    if s.settings_open() || !s.kernel.overlays.is_empty() {
+         return false;
+     }
+-    let rune::Key::Text(c) = &ev.key else { return false };
+-    let Some(id) = s.active_session_id().map(str::to_owned) else { return false };
+-    let server = crate::servers::runtime::active(s).clone();
+-    let command = match c.as_str() {
+-        "a" => "session.archive",
+-        "d" => "session.delete",
+-        "f" => "session.fork",
+-        "m" | "p" => {
+-            if !tx.key_repeat() {
+-                if c == "m" {
+-                    let muted = preferences::muted(&server, &id);
+-                    preferences::update(s, preferences::Kind::Muted, &server, &id, !muted);
+-                } else {
+-                    let pin = pins::PinRef::new(server, id);
+-                    pins::update(s, |doc| if doc.is_pinned(&pin) { doc.unpin(&pin) } else { doc.pin(pin) });
++    let focused: Option<String> = tx.focused().map(|k| k.to_string());
++    let free = match focused.as_deref() {
++        None => true,
++        Some("prompt") => ev.mods.cmd || s.composer.text.is_empty(),
++        Some(k) => k.starts_with("nav-row-") || k.starts_with("t-ses_"),
++    };
++    if !free {
++        return false;
++    }
++    if tx.key_repeat() {
++        return true;
++    }
++    if selection::is_active(s) {
++        return match own {
++            Own::Archive => selection::run_key(s, "archive", tx),
++            Own::Delete => selection::run_key(s, "delete", tx),
++            Own::Mute => selection::run_key(s, "mute", tx),
++            Own::Pin => selection::run_key(s, "pin", tx),
++            Own::Fork => false,
++        };
++    }
++    let row = focused.as_deref().and_then(|k| k.strip_prefix("nav-row-")).and_then(|uid| crate::shell::navigation::row_session(s, uid));
++    let open = s.active_session_id().map(|id| (crate::servers::runtime::active(s).clone(), id.to_owned()));
++    let Some((server, id)) = row.or(open) else { return false };
++    let before = (*s.route).clone();
++    match own {
++        Own::Archive => {
++            crate::servers::runtime::with_server(s, &server, |s| {
++                if s.session(&id).is_some_and(|i| i.parent.is_none() && !i.is_archived()) {
++                    App::archive_session(s, &id, tx);
+                 }
++            });
++        }
++        Own::Delete => {
++            let root = crate::servers::runtime::with_server(s, &server, |s| s.session(&id).is_some_and(|i| i.parent.is_none())).unwrap_or(false);
++            if root {
+                 tx.instant();
++                s.ask_delete_on(&server, &id);
++            }
++        }
++        Own::Mute => {
++            let muted = preferences::muted(&server, &id);
++            preferences::update(s, preferences::Kind::Muted, &server, &id, !muted);
++            tx.instant();
++        }
++        Own::Pin => {
++            let pin = pins::PinRef::new(server, id);
++            pins::update(s, |doc| if doc.is_pinned(&pin) { doc.unpin(&pin) } else { doc.pin(pin) });
++            tx.instant();
++        }
++        Own::Fork => {
++            if let Some(entry) = s.kernel.commands.get("session.fork").copied().filter(|e| e.is_enabled(s)) {
++                (entry.run)(s, tx);
+             }
+             return true;
+         }
+-        _ => return false,
+-    };
+-    if !tx.key_repeat() && let Some(entry) = s.kernel.commands.get(command).copied().filter(|e| e.is_enabled(s)) {
+-        (entry.run)(s, tx);
+     }
++    crate::shell::navigation::archive::animate_unless_switched(s, &before, tx);
+     true
+ }
+ 
+diff --git a/packages/desktop/apps/desktop/src/shell/navigation/mod.rs b/packages/desktop/apps/desktop/src/shell/navigation/mod.rs
+index 56b8b6c..083318c 100644
+--- a/packages/desktop/apps/desktop/src/shell/navigation/mod.rs
++++ b/packages/desktop/apps/desktop/src/shell/navigation/mod.rs
+@@ -420,6 +420,16 @@ impl NavState {
+     }
+ }
+ 
++/// Personal patch: the server and id of the listed session row `uid`.
++pub(crate) fn row_session(s: &App, uid: &str) -> Option<(opencode_kit::servers::ServerKey, String)> {
++    let (_, view) = cached_view(s);
++    let found = view.sections.iter().flat_map(|sec| sec.rows.iter()).find_map(|r| match r {
++        model::Row::Session(sr) if sr.uid() == uid => Some((sr.session.server.clone(), sr.session.id.as_str().to_owned())),
++        _ => None,
++    });
++    found
++}
++
+ fn focus_in_panes(tx: &rune::Tx) -> bool {
+     tx.focused().is_none_or(|f| {
+         f == "nav-sessions-panes"
+diff --git a/packages/desktop/apps/desktop/src/shell/navigation/row_actions.rs b/packages/desktop/apps/desktop/src/shell/navigation/row_actions.rs
+index 9f38de7..edea3d1 100644
+--- a/packages/desktop/apps/desktop/src/shell/navigation/row_actions.rs
++++ b/packages/desktop/apps/desktop/src/shell/navigation/row_actions.rs
+@@ -282,7 +282,7 @@ pub(super) fn open_session_menu(
+     menu = menu
+         .item(Item::new("export", format!("{}\u{2026}", t!("common.export"))).enabled(!s.exporting(server, id)))
+         .separator()
+-        .item(Item::new("pin", if pinned { t!("sidebar.recent.unpin") } else { t!("sidebar.recent.pin") }));
++        .item(Item::new("pin", if pinned { t!("sidebar.recent.unpin") } else { t!("sidebar.recent.pin") }).bind(opencode_ui::keymap::Bind::SessionPin));
+     // Rune-only (`pin_drag.rs`): official Recent's pinned rows offer these (`sidebar.recent.moveUp`).
+     if let Some((at, count)) = super::pin_drag::position(s, server, id).filter(|&(_, count)| count > 1) {
+         menu = menu
+@@ -299,14 +299,19 @@ pub(super) fn open_session_menu(
+     }
+     menu = menu
+         .items(read)
+-        .items((!id.is_empty()).then(|| Item::new("mute", if muted { t!("sidebar.recent.unmute") } else { t!("sidebar.recent.mute") })));
++        .items((!id.is_empty()).then(|| Item::new("mute", if muted { t!("sidebar.recent.unmute") } else { t!("sidebar.recent.mute") }).bind(opencode_ui::keymap::Bind::SessionMute)));
+     if archive_action == ArchiveAction::ShowAgain {
+         menu = menu.item(Item::new("unhide", t!("sidebar.recent.unhide")));
+     }
+     if !archived {
+         menu = menu.submenu("hide", t!("rune.navigation.rowAction.hide"), hide_menu(t!("rune.navigation.rowAction.hide"), false));
+     }
+-    menu = menu.item(Item::new("delete", format!("{}\u{2026}", t!("common.delete"))).danger(true));
++    // Personal patch: Archive beside Delete, for a root session not archived.
++    let archivable = crate::servers::runtime::with_server(s, server, |s| s.session(id).is_some_and(|i| i.parent.is_none() && !i.is_archived())).unwrap_or(false);
++    if archivable {
++        menu = menu.item(Item::new("archive", t!("common.archive")).bind(opencode_ui::keymap::Bind::SessionArchive));
++    }
++    menu = menu.item(Item::new("delete", format!("{}\u{2026}", t!("common.delete"))).danger(true).bind(opencode_ui::keymap::Bind::SessionDelete));
+     let (srv, sid, suid) = (server.clone(), id.to_owned(), uid.to_owned());
+     s.kernel.slots.get_mut(&crate::session_menu::MENUS).on = Some(target.clone());
+     tx.instant();
+@@ -337,6 +342,9 @@ pub(super) fn open_session_menu(
+                 super::own_projects::run_menu(s, &key, own);
+             }
+             section if section.starts_with("sec:") && crate::view::sidebar::sections::run_session_menu(s, &suid, section, tx) => {}
++            "archive" => {
++                crate::servers::runtime::with_server(s, &srv, |s| App::archive_session(s, &sid, tx));
++            }
+             "delete" => s.ask_delete_on(&srv, &sid),
+             other => crate::session_menu::run(s, &target, other, tx),
+         }
+diff --git a/packages/desktop/apps/desktop/src/shell/tabs/pins.rs b/packages/desktop/apps/desktop/src/shell/tabs/pins.rs
+index e7b5be8..0b2b9d1 100644
+--- a/packages/desktop/apps/desktop/src/shell/tabs/pins.rs
++++ b/packages/desktop/apps/desktop/src/shell/tabs/pins.rs
+@@ -216,7 +216,8 @@ pub fn menu_lines(s: &App, server: &ServerKey, session_id: &str) -> Vec<Line> {
+     let pin_item = Item::new(
+         if pinned { "pin:unpin" } else { "pin:pin" },
+         if pinned { t!("sidebar.recent.unpin") } else { t!("sidebar.recent.pin") },
+-    );
++    )
++    .bind(opencode_ui::keymap::Bind::SessionPin);
+     let mut sub = Menu::new(t!("tabs.groups.addToGroup"))
+         .min_width(164.0)
+         .item(Item::new("pin:group-new", t!("tabs.groups.new")).icon(&rune_theme_opencode::icons::PLUS));
+diff --git a/packages/desktop/apps/desktop/src/shell/view/sidebar/pinned_area.rs b/packages/desktop/apps/desktop/src/shell/view/sidebar/pinned_area.rs
+index d92af8c..a8b05ed 100644
+--- a/packages/desktop/apps/desktop/src/shell/view/sidebar/pinned_area.rs
++++ b/packages/desktop/apps/desktop/src/shell/view/sidebar/pinned_area.rs
+@@ -689,7 +689,12 @@ fn open_pin_menu(s: &mut App, r: &PinRef, vertical: bool, press: rune::PointerPr
+         lines.push(crate::session_menu::Line::Extra(Item::new(
+             "mute",
+             if muted { t!("sidebar.recent.unmute") } else { t!("sidebar.recent.mute") },
+-        )));
++        ).bind(opencode_ui::keymap::Bind::SessionMute)));
++    }
++    // Personal patch: Archive, for a root session not archived.
++    let archivable = crate::servers::runtime::with_server(s, &server, |s| s.session(&id).is_some_and(|i| i.parent.is_none() && !i.is_archived())).unwrap_or(false);
++    if archivable {
++        lines.push(crate::session_menu::Line::Extra(Item::new("archive", t!("common.archive")).bind(opencode_ui::keymap::Bind::SessionArchive)));
+     }
+     lines.push(crate::session_menu::Line::Sep);
+     if let Some(sub) = copy_sub {
+@@ -713,7 +718,7 @@ fn open_pin_menu(s: &mut App, r: &PinRef, vertical: bool, press: rune::PointerPr
+             Some("pin-down") => pin_drag::move_in_area(s, &server, &id, 1),
+             Some("mute") => preferences::update(s, preferences::Kind::Muted, &server, &id, !muted),
+             Some("close") => pins::close(s, &pin, tx),
+-            Some(action @ ("regenerate-title" | "export" | "read" | "unread")) => crate::session_menu::run(s, &target, action, tx),
++            Some(action @ ("regenerate-title" | "export" | "read" | "unread" | "archive")) => crate::session_menu::run(s, &target, action, tx),
+             Some(action) if action.starts_with("copy:") => crate::session_menu::run(s, &target, action, tx),
+             Some(menu_id) => {
+                 pins::run_menu(s, &server, &id, menu_id, tx);
+diff --git a/packages/desktop/apps/desktop/src/shell/view/sidebar/selection/actions.rs b/packages/desktop/apps/desktop/src/shell/view/sidebar/selection/actions.rs
+index 5f07885..1d40e59 100644
+--- a/packages/desktop/apps/desktop/src/shell/view/sidebar/selection/actions.rs
++++ b/packages/desktop/apps/desktop/src/shell/view/sidebar/selection/actions.rs
+@@ -131,6 +131,23 @@ pub(crate) fn hide_selected(s: &mut App, picked: &str, tx: &mut Tx) {
+     }
+ }
+ 
++/// Personal patch: archives every selected root session not archived; the toast offers them back.
++pub(crate) fn archive_selected(s: &mut App, tx: &mut Tx) {
++    let targets = summary(s).hideable;
++    if targets.is_empty() {
++        return;
++    }
++    clear(s, tx);
++    for target in targets {
++        let id = target.session_id;
++        crate::servers::runtime::with_server(s, &target.server, |s| {
++            if s.session(&id).is_some_and(|i| i.parent.is_none() && !i.is_archived()) {
++                App::archive_session(s, &id, tx);
++            }
++        });
++    }
++}
++
+ pub(crate) fn close_selected_tabs(s: &mut App, tx: &mut Tx) {
+     let tabs = summary(s).tabs;
+     if tabs.is_empty() {
+diff --git a/packages/desktop/apps/desktop/src/shell/view/sidebar/selection/mod.rs b/packages/desktop/apps/desktop/src/shell/view/sidebar/selection/mod.rs
+index 91beafb..4f0ebac 100644
+--- a/packages/desktop/apps/desktop/src/shell/view/sidebar/selection/mod.rs
++++ b/packages/desktop/apps/desktop/src/shell/view/sidebar/selection/mod.rs
+@@ -116,6 +116,18 @@ pub(crate) fn is_active(s: &App) -> bool {
+     enabled(s) && s.kernel.slots.get(&SIDEBAR_SELECTION).state.is_active()
+ }
+ 
++/// Personal patch: a session key (`archive`, `delete`, `mute`, `pin`) on the selection.
++pub(crate) fn run_key(s: &mut App, what: &str, tx: &mut Tx) -> bool {
++    match what {
++        "archive" => actions::archive_selected(s, tx),
++        "delete" => actions::confirm_delete_selected(s, tx),
++        "mute" => actions::toggle_mute_selected(s, tx),
++        "pin" => actions::toggle_pin_selected(s, tx),
++        _ => return false,
++    }
++    true
++}
++
+ /// Whether the bulk delete confirmation modal is open.
+ pub(crate) fn confirming_delete(s: &App) -> bool {
+     s.kernel.slots.get(&SIDEBAR_SELECTION).confirm_delete.is_some()
+diff --git a/packages/desktop/apps/desktop/src/shell/view/sidebar/selection/view.rs b/packages/desktop/apps/desktop/src/shell/view/sidebar/selection/view.rs
+index 261f9d5..d908e63 100644
+--- a/packages/desktop/apps/desktop/src/shell/view/sidebar/selection/view.rs
++++ b/packages/desktop/apps/desktop/src/shell/view/sidebar/selection/view.rs
+@@ -147,11 +147,11 @@ pub(crate) fn open_bulk_menu(s: &mut App, anchor: PopupAnchor, above: bool, tx:
+     let has_leading = !info.pin_targets.is_empty() || !info.mute_targets.is_empty() || !info.hideable.is_empty();
+     if !info.pin_targets.is_empty() {
+         let label = if info.all_pinned { t!("sidebar.recent.unpin") } else { t!("sidebar.recent.pin") };
+-        menu = menu.item(Item::new("pin", label));
++        menu = menu.item(Item::new("pin", label).bind(opencode_ui::keymap::Bind::SessionPin));
+     }
+     if !info.mute_targets.is_empty() {
+         let label = if info.all_muted { t!("sidebar.recent.unmute") } else { t!("sidebar.recent.mute") };
+-        menu = menu.item(Item::new("mute", label));
++        menu = menu.item(Item::new("mute", label).bind(opencode_ui::keymap::Bind::SessionMute));
+     }
+     if !info.hideable.is_empty() {
+         let hide = crate::shell::navigation::hide_menu(t!("rune.navigation.rowAction.hide"), false);
+@@ -183,9 +183,12 @@ pub(crate) fn open_bulk_menu(s: &mut App, anchor: PopupAnchor, above: bool, tx:
+     }
+ 
+     if !info.sessions.is_empty() {
+-        menu = menu
+-            .separator()
+-            .item(Item::new("delete", [t!("common.delete"), "\u{2026}"].concat()).danger(true));
++        menu = menu.separator();
++        // Personal patch: Archive beside Delete.
++        if !info.hideable.is_empty() {
++            menu = menu.item(Item::new("archive", t!("common.archive")).bind(opencode_ui::keymap::Bind::SessionArchive));
++        }
++        menu = menu.item(Item::new("delete", [t!("common.delete"), "\u{2026}"].concat()).danger(true).bind(opencode_ui::keymap::Bind::SessionDelete));
+     }
+ 
+     tx.instant();
+@@ -196,6 +199,7 @@ pub(crate) fn open_bulk_menu(s: &mut App, anchor: PopupAnchor, above: bool, tx:
+         Some("read") => actions::mark_selected_read(s, tx),
+         Some("unread") => actions::mark_selected_unread(s, tx),
+         Some(hide) if hide.starts_with("hide:") => actions::hide_selected(s, hide, tx),
++        Some("archive") => actions::archive_selected(s, tx),
+         Some("unarchive") => actions::unarchive_selected(s, tx),
+         Some("close-tabs") => actions::close_selected_tabs(s, tx),
+         Some("delete") => actions::confirm_delete_selected(s, tx),
+diff --git a/packages/desktop/crates/opencode-ui/src/keymap/mod.rs b/packages/desktop/crates/opencode-ui/src/keymap/mod.rs
+index 3c8727c..d4da1bb 100644
+--- a/packages/desktop/crates/opencode-ui/src/keymap/mod.rs
++++ b/packages/desktop/crates/opencode-ui/src/keymap/mod.rs
+@@ -134,6 +134,11 @@ pub enum Bind {
+     SettingsSearch,
+     PromptModeToggle,
+     GroupTabs,
++    // Personal patch: the session's own keys.
++    SessionArchive,
++    SessionDelete,
++    SessionMute,
++    SessionPin,
+ }
+ 
+ /// Surface or context scope in which a shortcut acts, used for conflict detection in Settings ›
+@@ -419,6 +424,13 @@ fn table() -> Vec<Binding> {
+         row(PromptModeToggle, "prompt.mode.toggle", key!("command.prompt.mode.toggle"), Prompt, on("mod+shift+x")),
+         // Experimental › Sidebar sections: gather selected side tabs into a new section.
+         hidden(GroupTabs, "sidebar.sections.new", key!("rune.sections.new"), Navigation, on("mod+g")),
++        // Personal patch: the session's own keys, on macOS only: off it Ctrl with these letters
++        // selects all, bookmarks, prints. Scoped, so a terminal keeps them; `commands::key` runs
++        // them where they cannot disturb typing.
++        scoped(SessionArchive, "session.archiveNow", key!("common.archive"), Session, on("ctrl+a").on(Windows, "none").on(Linux, "none")),
++        scoped(SessionDelete, "session.delete", key!("command.session.delete"), Session, on("ctrl+d").on(Windows, "none").on(Linux, "none")),
++        scoped(SessionMute, "session.mute", key!("sidebar.recent.mute"), Session, on("ctrl+m").on(Windows, "none").on(Linux, "none")),
++        scoped(SessionPin, "session.pin", key!("sidebar.recent.pin"), Session, on("ctrl+p").on(Windows, "none").on(Linux, "none")),
+     ];
+     assert!(rows.iter().enumerate().all(|(i, r)| r.bind as usize == i), "keymap rows follow `Bind`'s order");
+     rows
+@@ -553,6 +565,10 @@ impl Bind {
+             | Self::Background
+             | Self::Rename
+             | Self::ArchiveSession
++            | Self::SessionArchive
++            | Self::SessionDelete
++            | Self::SessionMute
++            | Self::SessionPin
+             | Self::Stop
+             | Self::FileOpen
+             | Self::AddSelection => S::Session,
+diff --git a/packages/desktop/features/session-menu/src/lib.rs b/packages/desktop/features/session-menu/src/lib.rs
+index 5329be7..3dcb4ae 100644
+--- a/packages/desktop/features/session-menu/src/lib.rs
++++ b/packages/desktop/features/session-menu/src/lib.rs
+@@ -259,6 +259,8 @@ pub fn lines(host: &dyn SessionMenuHost, t: &Target) -> Vec<Line> {
+     let known = here.then(|| host.session(&t.id)).flatten();
+     let known_elsewhere = !here && host.checkout_known(&t.server, &t.id);
+     let draft = tab.is_some_and(|x| x.is_draft);
++    // Personal patch: Archive beside Delete, for a root session not archived.
++    let archive = known.is_some_and(|i| i.parent.is_none() && !i.is_archived()).then(|| item("archive", opencode_i18n::t!("common.archive"), true));
+     let read_item = if host.menus().unread_generation == 0 || t.spot == Spot::Header {
+         None
+     } else if let Some(info) = known {
+@@ -319,7 +321,9 @@ pub fn lines(host: &dyn SessionMenuHost, t: &Target) -> Vec<Line> {
+             .chain([item("export", asks(opencode_i18n::t!("common.export")), known && !exporting(host, &t.server, &t.id))])
+             .chain([Line::Sep])
+             .chain(close)
+-            .chain([Line::Sep, item("delete", asks(opencode_i18n::t!("common.delete")), known)])
++            .chain([Line::Sep])
++            .chain(archive)
++            .chain([item("delete", asks(opencode_i18n::t!("common.delete")), known)])
+             .collect()
+         }
+         Spot::Row | Spot::Header if known.is_none_or(|i| i.parent.is_some() && t.spot == Spot::Header) => vec![],
+@@ -333,8 +337,9 @@ pub fn lines(host: &dyn SessionMenuHost, t: &Target) -> Vec<Line> {
+             .chain([
+                 item("export", asks(opencode_i18n::t!("common.export")), !exporting(host, &t.server, &t.id)),
+                 Line::Sep,
+-                item("delete", asks(opencode_i18n::t!("common.delete")), true),
+             ])
++            .chain(archive)
++            .chain([item("delete", asks(opencode_i18n::t!("common.delete")), true)])
+             .collect()
+         }
+         Spot::Row => {
+@@ -365,7 +370,9 @@ pub fn lines(host: &dyn SessionMenuHost, t: &Target) -> Vec<Line> {
+                 }
+                 rows
+             })
+-            .chain([Line::Sep, item("delete", asks(opencode_i18n::t!("common.delete")), true)])
++            .chain([Line::Sep])
++            .chain(archive)
++            .chain([item("delete", asks(opencode_i18n::t!("common.delete")), true)])
+             .collect()
+         }
+     }
+@@ -376,6 +383,9 @@ fn with_keys(id: &str, item: popup::Item) -> popup::Item {
+     match id {
+         "rename" => item.bind(Bind::Rename),
+         "close" => item.bind(Bind::TabClose),
++        "archive" => item.bind(Bind::SessionArchive),
++        "delete" => item.bind(Bind::SessionDelete),
++        "mute-toggle" => item.bind(Bind::SessionMute),
+         _ => item,
+     }
+ }
+@@ -537,6 +547,7 @@ pub fn run(host: &mut dyn SessionMenuHost, t: &Target, id: &str, tx: &mut Tx) {
+             }
+         }
+         "export" => export::export_session_on(host, &t.server, &t.id),
++        "archive" => host.archive_session(&t.server, &t.id, tx),
+         "unarchive" => host.unarchive_session(&t.server, &t.id),
+         "duplicate" => host.duplicate_session(&t.server, &t.id, tx),
+         "read" | "unread" => {
