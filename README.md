@@ -92,6 +92,7 @@ Die App ist nicht signiert. Nach dem Laden über den Browser zeigt Windows beim 
 | `0040-section-drag.patch` | Sessions lassen sich in der Sitzungsliste zwischen Sections ziehen und innerhalb einer Section umordnen. Forks und Unteragenten wandern mit. |
 | `0041-chart-scroll.patch` | Vertikales Scrollen über einem Diagramm bewegt den Chat. Horizontale Gesten und Zoom mit Modifikatortaste bleiben beim Diagramm. |
 | `0042-row-room.patch` | Die Sitzungszeile gibt dem Titel mehr Platz: kein leerer Abstand neben dem freien Raum, schmalerer Platz für den Statuspunkt. Testläufe können arbeitende Sessions per Startparameter setzen. |
+| `0043-status-mark-only.patch` | Auch Hauptzeilen zeigen den Status nur als Symbol, das Wort steht im Hilfetext. Symbol und Alter enden an derselben Kante, auch bei angepinnten Zeilen. |
 
 Die früheren Patches 0010, 0017, 0018, 0020 und 0025 änderten nur die Sitzungszeile. Seit der Umstellung auf OpenCode v2.6.6 steckt ihr Endstand in `0007-sidebar-row-head.patch`.
 
