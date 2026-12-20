@@ -1,0 +1,36 @@
+diff --git a/packages/desktop/apps/desktop/src/plugin_host/native/embeds/view.rs b/packages/desktop/apps/desktop/src/plugin_host/native/embeds/view.rs
+index e272623..acb9afb 100644
+--- a/packages/desktop/apps/desktop/src/plugin_host/native/embeds/view.rs
++++ b/packages/desktop/apps/desktop/src/plugin_host/native/embeds/view.rs
+@@ -73,7 +73,7 @@ pub fn view(a: &mut NodeArgs) -> Result<El, String> {
+                         s.workspace_panes.browser.host.focus_embed_tab(tid);
+                     };
+                     let (key, zoom) = (["plugin-embed-", embed_id.as_str()].concat(), app.effective_zoom());
+-                    app.workspace_panes.browser.host
++                    let surface = app.workspace_panes.browser.host
+                         .surface_el(key, surface_id, tab_id, scale / zoom, zoom, |s: &mut App| &mut s.workspace_panes.browser.host, focus)
+                         .chain_on_focus_change(move |s: &mut App, focused: bool, _| {
+                             let embeds = super::host::EmbedsHost::embeds_mut(s);
+@@ -82,7 +82,22 @@ pub fn view(a: &mut NodeArgs) -> Result<El, String> {
+                             } else if embeds.focused_embed_tab == Some(tab_id) {
+                                 embeds.focused_embed_tab = None;
+                             }
++                        });
++                    if node_key.as_deref().is_some_and(|k| k.starts_with("chart-embed-")) {
++                        // A fitted chart has no vertical page to scroll. Decline the gesture
++                        // before Chromium owns it, so Rune scrolls the enclosing chat instead.
++                        surface.on_wheel(move |s: &mut App, w: rune::WheelEvent, tx| {
++                            if !w.mods.ctrl && !w.mods.cmd && !w.mods.shift && w.dy.abs() >= w.dx.abs() {
++                                return false;
++                            }
++                            let z = zoom.max(0.01);
++                            s.workspace_panes.browser.host.embed_wheel(tab_id, w.at(w.x * z, w.y * z));
++                            tx.live_only();
++                            true
+                         })
++                    } else {
++                        surface
++                    }
+                 };
+                 let mut frame = col().key(["plugin-embed-wrap-", embed_id.as_str()].concat()).grow(1.0).min_h(0.0).w_full().fill(bg);
+                 if let Some(k) = node_key {
