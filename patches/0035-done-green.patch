@@ -1,0 +1,77 @@
+diff --git a/packages/desktop/apps/desktop/src/shell/chrome/icons/mod.rs b/packages/desktop/apps/desktop/src/shell/chrome/icons/mod.rs
+index 04f28e2..bdaec0b 100644
+--- a/packages/desktop/apps/desktop/src/shell/chrome/icons/mod.rs
++++ b/packages/desktop/apps/desktop/src/shell/chrome/icons/mod.rs
+@@ -74,7 +74,7 @@ pub fn session_avatar(s: &App, p: &Pal, project: Option<&Project>, name: &str, o
+     if unread {
+         // `project-avatar.css:122-133`: a 6 pt `bg-accent` dot centred on the corner.
+         // The corner is the physical top right in either direction, as the cutout's.
+-        avatar = avatar.child(el().key("unread").absolute(13.0, -3.0).size(6.0, 6.0).radius(3.0).fill(p.bg_accent).unmirrored());
++        avatar = avatar.child(el().key("unread").absolute(13.0, -3.0).size(6.0, 6.0).radius(3.0).fill(p.success).unmirrored());
+     }
+     avatar
+ }
+diff --git a/packages/desktop/apps/desktop/src/shell/navigation/layout_editor.rs b/packages/desktop/apps/desktop/src/shell/navigation/layout_editor.rs
+index 867c201..2513a08 100644
+--- a/packages/desktop/apps/desktop/src/shell/navigation/layout_editor.rs
++++ b/packages/desktop/apps/desktop/src/shell/navigation/layout_editor.rs
+@@ -195,7 +195,7 @@ pub fn view(s: &App, p: &Pal, cx: &Cx<App>) -> Vec<El> {
+             [
+                 ("nle-sample-1", t!("navigation.status.working"), "dev", None, "now", 2, p.accent),
+                 ("nle-sample-2", t!("navigation.status.approval"), "sidebar-tests", None, "2m", 0, p.v1_icon_warning),
+-                ("nle-sample-3", t!("navigation.status.unread"), "dev", Some("devbox"), "14m", 0, p.bg_accent),
++                ("nle-sample-3", t!("navigation.status.unread"), "dev", Some("devbox"), "14m", 0, p.success),
+                 ("nle-sample-4", t!("navigation.status.failed"), "redirects", None, "3h", 0, p.danger),
+             ]
+             .map(|(key, title, branch, server, age, subagents, dot)| {
+diff --git a/packages/desktop/apps/desktop/src/shell/navigation/row.rs b/packages/desktop/apps/desktop/src/shell/navigation/row.rs
+index c1d019e..505390c 100644
+--- a/packages/desktop/apps/desktop/src/shell/navigation/row.rs
++++ b/packages/desktop/apps/desktop/src/shell/navigation/row.rs
+@@ -454,13 +454,18 @@ fn render_session_row(
+                     Status::Approval => ("Genehmigung", p.warning),
+                     Status::Question => ("Eingabe", p.warning),
+                     Status::Failed => ("Fehlgeschlagen", p.danger),
+-                    Status::Unread => ("Fertig", p.bg_accent),
++                    Status::Unread => ("Fertig", p.success),
+                     Status::Idle => (age_label.as_deref().unwrap_or(""), p.faint),
+                 };
+                 let state = row().key("own-status").h(16.0).gap(4.0).center_y()
+                     .children(status_mark(p, sr.status).map(|m| el().size(16.0, 16.0).center().child(m)))
+                     .child(text(word.to_owned()).font(SUB_META).color(ink));
+                 if !head {
++                    // Personal patch: a nested row shows its state as the mark alone; at rest, its age.
++                    let state = match status_mark(p, sr.status) {
++                        Some(mark) => el().key("own-status").size(16.0, 16.0).center().child(mark),
++                        None => state,
++                    };
+                     return row().key("own-child").grow(1.0).shrink().min_w(0.0).gap(4.0).center_y()
+                         .child(make_title())
+                         .children(sr.subagents.map(|v| family_toggle(p, sr, v)))
+diff --git a/packages/desktop/crates/opencode-ui/src/style.rs b/packages/desktop/crates/opencode-ui/src/style.rs
+index d5dfaac..fd4951a 100644
+--- a/packages/desktop/crates/opencode-ui/src/style.rs
++++ b/packages/desktop/crates/opencode-ui/src/style.rs
+@@ -720,7 +720,8 @@ pub const DOT_BADGE: f32 = 6.0;
+ /// attention, danger for a failed turn.
+ pub fn dot_color(p: &Pal, dot: Dot) -> Color {
+     match dot {
+-        Dot::Unread => p.bg_accent,
++        // Personal patch: a finished turn reads in the green the chat marks completed work with.
++        Dot::Unread => p.success,
+         Dot::Attention => p.warning,
+         Dot::Failed => p.danger,
+     }
+diff --git a/packages/desktop/features/narrow/src/tabs.rs b/packages/desktop/features/narrow/src/tabs.rs
+index 54f32c1..f51fc91 100644
+--- a/packages/desktop/features/narrow/src/tabs.rs
++++ b/packages/desktop/features/narrow/src/tabs.rs
+@@ -383,7 +383,7 @@ fn status_mark(p: &Pal, st: NarrowTabStatus) -> El {
+     let mark = match st {
+         NarrowTabStatus::Busy => tab_busy_glyph(&kit(p), 14.0),
+         NarrowTabStatus::Attention => dot(p.warning),
+-        NarrowTabStatus::Unread => dot(p.bg_accent),
++        NarrowTabStatus::Unread => dot(p.success),
+         NarrowTabStatus::Failed => dot(p.danger),
+     };
+     row().key("status").size(20.0, 20.0).center().child(mark)
