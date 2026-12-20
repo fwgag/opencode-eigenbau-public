@@ -1,0 +1,159 @@
+diff --git a/packages/desktop/apps/desktop/src/shell/navigation/row.rs b/packages/desktop/apps/desktop/src/shell/navigation/row.rs
+index adb06a7..91e25e8 100644
+--- a/packages/desktop/apps/desktop/src/shell/navigation/row.rs
++++ b/packages/desktop/apps/desktop/src/shell/navigation/row.rs
+@@ -35,9 +35,8 @@ use nesting::{tree_guides, tree_start};
+ 
+ /// Side tabs' rows sit 3 pt apart (`SLOT_H`, `sections/model.rs`); Recent's match.
+ pub(super) const ROW_GAP: f32 = 3.0;
+-const HEAD_GAP: f32 = 6.0;
+-/// Personal patch: a top-level row's height, a head line above its title.
+-pub(super) const HEAD_HEIGHT: f32 = 2.0 * 16.0 + HEAD_GAP + 2.0 * 6.0;
++/// Personal patch: a top-level row's height, one line like a nested row's.
++pub(super) const HEAD_HEIGHT: f32 = 28.0;
+ 
+ /// Personal patch: a folder's two letters, its words' initials or one word's start.
+ fn folder_initials(name: &str) -> String {
+@@ -331,7 +330,8 @@ fn render_subagent_more(p: &Pal, more: &SubagentMore) -> El {
+                             super::subagents::set(s, &parent_key, next);
+                         })
+                         .gap(4.0)
+-                        .child(text(label).font(UI_MED).color(p.faint).shrink().min_w(0.0).truncate())
++                        // Smaller and weaker than any title above it.
++                        .child(text(label).font(SUB_META).color(p.faint).opacity(0.75).shrink().min_w(0.0).truncate())
+                         .child(el().size(16.0, 16.0).center().child(icon(&ic::CHEVRON_DOWN, 14.0).color(p.icon_muted)
+                             .icon_rotation(if more.expanded { 0.0 } else { -std::f32::consts::FRAC_PI_2 })
+                             .mirror_in_rtl())),
+@@ -379,6 +379,10 @@ fn render_session_row(
+     let head_provider = (head && info.server == *crate::servers::runtime::active(s))
+         .then(|| recent_marks(s, &info.id));
+     let fork = info.title.starts_with(super::forks::MARK);
++    // Personal patch: the list is in groups under projects, a person's sections or own projects.
++    let grouped = under_project
++        || !crate::tabs::sections::state(s).doc.sections.is_empty()
++        || super::state(s).own_projects.of(&info.key).is_some();
+     let head_fork = head && fork;
+     let head_age = (sr.status == Status::Idle).then(|| AgeBucket::of(s.now_minute_ms(), info.shown_at));
+     // Read `PIN_DRAG` outside the row's `rune::memo` so the sidebar region subscribes to it; the
+@@ -405,7 +409,7 @@ fn render_session_row(
+             (sr.status, sr.depth, sr.subagents, sr.pinned, selected, sr.archived, sr.hidden_until_reply, ArchiveAction::for_row(sr)),
+             (drag_offset.to_bits(), drag_lifted),
+             (pos, size, under_project, under_server, marked, muted, has_draft, multi_selected, heard),
+-            (actions, head, head_label.as_deref(), head_provider.as_deref(), head_fork, head_age),
++            (actions, head, head_label.as_deref(), head_provider.as_deref(), head_fork, head_age, grouped),
+         )
+             .hash(&mut h);
+         h.finish()
+@@ -431,14 +435,29 @@ fn render_session_row(
+             let always_show_actions = act_count > 0 && (marked || hover_none);
+             let hover_actions = act_count > 0 && !always_show_actions;
+             // The actions end on the row's last column and sit centred on the row's content.
+-            let lane_h = if head { HEAD_HEIGHT - 12.0 } else { 16.0 };
++            let lane_h = 16.0;
+             let inline = inline_actions(p, sr, actions, always_show_actions, lane_h);
+             // Like the old sidebar: the title is in the text colour while current, faint otherwise.
+             let highlighted = selected || multi_selected;
++            // Personal patch: three strengths. In full while open or waiting for the person,
++            // weaker while working, weakest at rest.
++            let title_ink = match sr.status {
++                _ if sr.archived => p.faint,
++                _ if highlighted => p.text,
++                Status::Approval | Status::Question | Status::Failed | Status::Unread => p.text,
++                Status::Working => p.muted,
++                Status::Idle => p.faint,
++            };
++            let head_help = {
++                let mut words = head_label.clone().unwrap_or_default();
++                if head_fork { words.push_str(" · Fork"); }
++                if info.worktree.is_some() { words.push_str(" · Worktree"); }
++                words
++            };
+             let make_title = || {
+                 text(if fork { title.trim_start_matches(super::forks::MARK).to_owned() } else { title.clone() })
+                     .font(UI_MED)
+-                    .color(if highlighted && !sr.archived { p.text } else { p.faint })
++                    .color(title_ink)
+                     .shrink()
+                     .min_w(0.0)
+                     .truncate()
+@@ -465,34 +484,20 @@ fn render_session_row(
+                 let state = row().key("own-status").h(16.0).gap(4.0).center_y()
+                     .children(status_mark(p, sr.status).map(|m| el().size(16.0, 16.0).center().child(m)))
+                     .child(text(word.to_owned()).font(SUB_META).color(ink));
+-                if !head {
+-                    // Personal patch: a nested row shows its state as the mark alone; at rest, its age.
+-                    let state = match status_mark(p, sr.status) {
+-                        Some(mark) => el().key("own-status").size(16.0, 16.0).center().child(mark),
+-                        None => state,
+-                    };
+-                    return row().key("own-child").grow(1.0).shrink().min_w(0.0).gap(4.0).center_y()
+-                        .child(make_title())
+-                        .children(sr.subagents.map(|v| family_toggle(p, sr, v)))
+-                        .child(el().grow(1.0).shrink().min_w(0.0))
+-                        .children(trailing_mark).child(state);
+-                }
+-                let mut top = row().key("own-head").w_full().h(16.0).gap(6.0).center_y()
+-                    .child(head_tag(p, "own-folder", &folder_initials(&info.project_name), p.muted).help(info.project_name.to_string()))
+-                    .child(text(head_label.clone().unwrap_or_default()).key("own-label").font(SUB_META).color(p.faint).shrink().min_w(0.0).truncate().dir(rune::Direction::Auto));
+-                if head_fork {
+-                    top = top.child(head_tag(p, "own-fork", "Fork", p.accent));
+-                }
+-                if info.worktree.is_some() {
+-                    top = top.child(head_tag(p, "own-worktree", "Worktree", p.info));
+-                }
+-                let top = top.child(el().grow(1.0).shrink().min_w(0.0)).children(trailing_mark).child(state);
+-                let bottom = row().key("own-title").w_full().gap(6.0).center_y()
+-                    .child(make_title())
++                // Personal patch: one line. A nested row shows its state as the mark alone; at
++                // rest, its age. The folder's letters lead a row only in a list without groups.
++                let state = match status_mark(p, sr.status) {
++                    Some(mark) if !head => el().key("own-status").size(16.0, 16.0).center().child(mark),
++                    _ => state,
++                };
++                let lead = (head && !grouped).then(|| head_tag(p, "own-folder", &folder_initials(&info.project_name), p.muted).help(head_help.clone()));
++                row().key(if head { "own-title" } else { "own-child" }).grow(1.0).shrink().min_w(0.0).gap(if head { 6.0 } else { 4.0 }).center_y()
++                    .children(lead)
++                    .child(if head && grouped { make_title().help(head_help.clone()) } else { make_title() })
+                     .children(sr.subagents.map(|v| family_toggle(p, sr, v)))
++                    .children(head_provider.as_deref().and_then(|ids| logo_stack(p, ids)))
+                     .child(el().grow(1.0).shrink().min_w(0.0))
+-                    .children(head_provider.as_deref().and_then(|ids| logo_stack(p, ids)));
+-                col().grow(1.0).shrink().min_w(0.0).gap(HEAD_GAP).child(top).child(bottom)
++                    .children(trailing_mark).child(state)
+             };
+             let body = if hover_actions {
+                 hover_swap("body", build(), build(), end_clear)
+@@ -514,7 +519,6 @@ fn render_session_row(
+                 .min_h(h)
+                 .pl(tree_start(sr.depth))
+                 .pr(ROW_END_PAD + if always_show_actions { end_clear } else { 0.0 })
+-                .py(if head { 6.0 } else { 0.0 })
+                 .center_y()
+                 .radius(6.0)
+                 .focus_inset(p)
+@@ -550,10 +554,6 @@ fn render_session_row(
+                 })
+                 .child(body)
+                 .children(heard.map(|tab| crate::view::sidebar::pins::speaker_mark(p, tab)));
+-            // Personal patch: a row with nothing for the person to do is faint, less so while it works.
+-            let calm = !highlighted && !marked && matches!(sr.status, Status::Idle | Status::Working);
+-            let strength = if sr.status == Status::Working { super::tab_filter::BUSY } else { super::tab_filter::REST };
+-            let row_el = if calm { row_el.opacity(strength) } else { row_el };
+             let row_el = if draggable { pinned_drag(row_el, sr.uid(), drag_offset, drag_lifted) } else { row_el };
+             if muted || has_draft {
+                 let tab_status = match sr.status {
+diff --git a/packages/desktop/apps/desktop/src/shell/navigation/tab_filter.rs b/packages/desktop/apps/desktop/src/shell/navigation/tab_filter.rs
+index 0902713..94fbbe5 100644
+--- a/packages/desktop/apps/desktop/src/shell/navigation/tab_filter.rs
++++ b/packages/desktop/apps/desktop/src/shell/navigation/tab_filter.rs
+@@ -169,8 +169,8 @@ fn sections(s: &App) -> &crate::tabs::sections::Doc {
+     &crate::tabs::sections::state(s).doc
+ }
+ 
+-/// Personal patch: how strongly a row or tab at rest, and one that works, is drawn. One that
+-/// waits for the person or is open is drawn in full.
++/// Personal patch: how strongly a tab at rest, and one that works, is drawn. One that waits
++/// for the person or is open is drawn in full.
+ pub const REST: f32 = 0.62;
+ pub const BUSY: f32 = 0.8;
+ 
