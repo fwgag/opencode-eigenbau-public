@@ -82,6 +82,7 @@ Die App ist nicht signiert. Nach dem Laden über den Browser zeigt Windows beim 
 | `0026-layout-and-modes.patch` | Der Seitenleistenknopf wechselt zwischen Liste und Tabs. Walk und Sleep rufen Befehle des lokalen Plugins auf. |
 | `0031-row-age.patch` | Jede Zeile der Sitzungsliste zeigt als Alter ihre eigene letzte Aktivität. Die Reihenfolge der Liste bleibt unverändert. |
 | `0032-plain-shortcuts.patch` | Tastenkürzel erscheinen überall als gedämpfte graue Schrift ohne Kästchen. Rechtsklick-Menüs zeigen die Kürzel ihrer Einträge aus der aktuellen Tastenzuordnung. |
+| `0033-session-keys.patch` | ⌘↑ und ⌘↓ wechseln in der Reihenfolge der Sitzungsliste zwischen Sessions mit Eingabefeld. Unteragenten werden übersprungen, Forks zählen nur bei ausgeklappter Gruppe. |
 
 Die früheren Patches 0010, 0017, 0018, 0020 und 0025 änderten nur die Sitzungszeile. Seit der Umstellung auf OpenCode v2.6.6 steckt ihr Endstand in `0007-sidebar-row-head.patch`.
 

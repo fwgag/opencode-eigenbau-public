@@ -1,0 +1,111 @@
+diff --git a/packages/desktop/apps/desktop/src/shell/commands/mod.rs b/packages/desktop/apps/desktop/src/shell/commands/mod.rs
+index 8a225ed..80d590e 100644
+--- a/packages/desktop/apps/desktop/src/shell/commands/mod.rs
++++ b/packages/desktop/apps/desktop/src/shell/commands/mod.rs
+@@ -370,13 +370,13 @@ pub fn register_shell_commands(b: &mut KernelBuilder<App>) {
+     );
+     b.add_command(
+         CommandEntry::<App>::from_key("next-tab", opencode_i18n::key!("command.session.next"), order::NEXT_TAB, |s, tx| {
+-            s.select_adjacent(1, tx);
++            s.select_adjacent_session(1, tx);
+         })
+         .bind_id(Bind::SessionNext.id()),
+     );
+     b.add_command(
+         CommandEntry::<App>::from_key("previous-tab", opencode_i18n::key!("command.session.previous"), order::PREVIOUS_TAB, |s, tx| {
+-            s.select_adjacent(-1, tx);
++            s.select_adjacent_session(-1, tx);
+         })
+         .bind_id(Bind::SessionPrev.id()),
+     );
+diff --git a/packages/desktop/apps/desktop/src/shell/menus/app_menu.rs b/packages/desktop/apps/desktop/src/shell/menus/app_menu.rs
+index 5a68db8..a8490de 100644
+--- a/packages/desktop/apps/desktop/src/shell/menus/app_menu.rs
++++ b/packages/desktop/apps/desktop/src/shell/menus/app_menu.rs
+@@ -426,8 +426,8 @@ pub(crate) fn run(s: &mut App, act: Act, tx: &mut Tx) {
+         Act::Forward => {
+             s.navigate(true, tx);
+         }
+-        Act::PreviousSession => s.select_adjacent(-1, tx),
+-        Act::NextSession => s.select_adjacent(1, tx),
++        Act::PreviousSession => s.select_adjacent_session(-1, tx),
++        Act::NextSession => s.select_adjacent_session(1, tx),
+         Act::Minimize => tx.minimize(),
+         Act::Maximize => tx.toggle_maximized(),
+         Act::ExportLogs => s.export_logs(),
+diff --git a/packages/desktop/apps/desktop/src/shell/tabs/navigation.rs b/packages/desktop/apps/desktop/src/shell/tabs/navigation.rs
+index e35f7d3..6398b37 100644
+--- a/packages/desktop/apps/desktop/src/shell/tabs/navigation.rs
++++ b/packages/desktop/apps/desktop/src/shell/tabs/navigation.rs
+@@ -225,6 +225,42 @@ impl App {
+         }
+     }
+ 
++    /// Personal patch: Previous and Next session step through the sessions the sidebar's list
++    /// shows that take a prompt. A session with a parent has no composer (`App::has_composer`),
++    /// so subagents are skipped; a fork counts while its group is open, which is when the list
++    /// shows it. From a session the list leaves out, the step starts at its parent or, for a
++    /// fork, at its source. Tabs and the narrow layout keep their own order.
++    pub(crate) fn select_adjacent_session(&mut self, offset: i32, tx: &mut Tx) {
++        if self.nav_surface() != NavSurface::Sessions {
++            return self.select_adjacent(offset, tx);
++        }
++        let input = crate::shell::navigation::cached_or_collect_input(self);
++        let shown = self.nav_order();
++        let no_prompt: FxHashSet<&str> = input.sessions.iter().filter(|s| s.parent_id.is_some()).map(|s| &*s.uid).collect();
++        let order: Vec<&str> = shown.iter().map(String::as_str).filter(|uid| !no_prompt.contains(uid)).collect();
++        let mut current = self.navigation_current();
++        for _ in 0..32 {
++            let Some(cur) = current.as_deref() else { break };
++            if order.contains(&cur) {
++                break;
++            }
++            let Some(session) = input.sessions.iter().find(|s| &*s.uid == cur) else { break };
++            let up = match session.parent_id.as_deref() {
++                Some(parent) => Some(tabs::session_uid(&session.server, parent)),
++                None => input
++                    .forks
++                    .get(&*session.key)
++                    .and_then(|source| input.sessions.iter().find(|s| &*s.key == source.as_str()))
++                    .map(|s| s.uid.to_string()),
++            };
++            let Some(up) = up else { break };
++            current = Some(up);
++        }
++        if let Some(id) = shortcuts::adjacent(&order, current.as_deref(), offset, |_| true) {
++            self.request_navigation(id, false, tx);
++        }
++    }
++
+     /// ⌥⇧↑ and ⌥⇧↓, Previous and Next unread session: the nearest tab or list row that way
+     /// with a question, permission or unread result, wrapping at the ends. From Home or a
+     /// hidden tab, start at the first or last visible match.
+diff --git a/packages/desktop/crates/browser-pane/src/keys.rs b/packages/desktop/crates/browser-pane/src/keys.rs
+index 13f996c..374a699 100644
+--- a/packages/desktop/crates/browser-pane/src/keys.rs
++++ b/packages/desktop/crates/browser-pane/src/keys.rs
+@@ -6,7 +6,7 @@ use rune::{Key, KeyEvent, Keybind, Tx};
+ 
+ /// The app's tab keys: Alt+↑/↓ (with Shift, unread ones) and Ctrl+Tab.
+ static TAB_KEYS: LazyLock<Keybind> =
+-    LazyLock::new(|| Keybind::new("alt+up, alt+down, shift+alt+up, shift+alt+down, ctrl+tab, ctrl+shift+tab"));
++    LazyLock::new(|| Keybind::new("mod+up, mod+down, alt+up, alt+down, shift+alt+up, shift+alt+down, ctrl+tab, ctrl+shift+tab"));
+ 
+ static ZOOM_IN_KEYS: LazyLock<Keybind> = LazyLock::new(|| Keybind::new("mod+=, mod+plus, mod+shift+=, mod+shift+plus"));
+ static ZOOM_OUT_KEYS: LazyLock<Keybind> = LazyLock::new(|| Keybind::new("mod+-, mod+shift+-, mod+_"));
+diff --git a/packages/desktop/crates/opencode-ui/src/keymap/mod.rs b/packages/desktop/crates/opencode-ui/src/keymap/mod.rs
+index 0fed658..3c8727c 100644
+--- a/packages/desktop/crates/opencode-ui/src/keymap/mod.rs
++++ b/packages/desktop/crates/opencode-ui/src/keymap/mod.rs
+@@ -313,8 +313,9 @@ fn table() -> Vec<Binding> {
+                 .on(Windows, "ctrl+tab, mod+alt+right")
+                 .on(Linux, "ctrl+tab, mod+alt+right"),
+         ),
+-        row(SessionPrev, "session.previous", key!("command.session.previous"), Session, on("alt+up")),
+-        row(SessionNext, "session.next", key!("command.session.next"), Session, on("alt+down")),
++        // Personal patch: the main key with the arrows steps through the sidebar's sessions.
++        row(SessionPrev, "session.previous", key!("command.session.previous"), Session, on("mod+up")),
++        row(SessionNext, "session.next", key!("command.session.next"), Session, on("mod+down")),
+         row(UnseenPrev, "session.previous.unseen", key!("command.session.previous.unseen"), Session, on("shift+alt+up")),
+         row(UnseenNext, "session.next.unseen", key!("command.session.next.unseen"), Session, on("shift+alt+down")),
+         // `use-session-commands.tsx:674-681`.
