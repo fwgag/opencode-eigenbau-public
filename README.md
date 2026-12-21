@@ -94,6 +94,12 @@ Die App ist nicht signiert. Nach dem Laden über den Browser zeigt Windows beim 
 | `0042-row-room.patch` | Die Sitzungszeile gibt dem Titel mehr Platz: kein leerer Abstand neben dem freien Raum, schmalerer Platz für den Statuspunkt. Testläufe können arbeitende Sessions per Startparameter setzen. |
 | `0043-status-mark-only.patch` | Auch Hauptzeilen zeigen den Status nur als Symbol, das Wort steht im Hilfetext. Symbol und Alter enden an derselben Kante, auch bei angepinnten Zeilen. |
 | `0044-archive-and-keys.patch` | „Archivieren“ steht im Menü der Session neben „Löschen“ und zeigt den Hinweis mit „Rückgängig“. Archivieren, Löschen, Stummschalten und Anheften haben auf dem Mac eigene, änderbare Kürzel (⌃A, ⌃D, ⌃M, ⌃P), die im Menü stehen und das Tippen nicht stören. |
+| `0045-list-tab.patch` | Im Eingabefeld rückt ⇥ den Listenpunkt am Cursor eine Ebene ein und ⇧⇥ wieder aus. Andere Zeilen, Codeblöcke und der Shell-Modus behalten ⇥ für den Fokus. |
+| `0046-german-texts.patch` | Deutsche Fassung für alle Texte, die bisher nur englisch vorlagen, darunter die Ausblenden-Menüs. „Ohne Section“ läuft über die Sprachdatei. |
+| `0047-logo-once.patch` | Der Logo-Stapel neben dem Titel zeigt jedes Anbieterlogo höchstens einmal. |
+| `0048-list-wrap-indent.patch` | Bricht ein Listenpunkt im Eingabefeld um, beginnen die Folgezeilen unter seinem Text. |
+| `0049-family-rows.patch` | Forks und Unteragenten einer Session stehen je hinter einer eigenen Sammelzeile mit Anzahl und Status. Beide sind anfangs eingeklappt, nur die offene Session bleibt einzeln sichtbar. |
+| `0050-fold-keys.patch` | ⌘→ klappt die Unterzeilen der aktuellen Session auf, ⌘← klappt sie ein. Auf einer fokussierten Überschrift gilt das für deren Abschnitt. Beide Kürzel sind änderbar. |
 
 Die früheren Patches 0010, 0017, 0018, 0020 und 0025 änderten nur die Sitzungszeile. Seit der Umstellung auf OpenCode v2.6.6 steckt ihr Endstand in `0007-sidebar-row-head.patch`.
 

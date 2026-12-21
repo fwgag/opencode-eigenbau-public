@@ -1,0 +1,214 @@
+diff --git a/packages/desktop/apps/desktop/src/shell/view/composer/keys.rs b/packages/desktop/apps/desktop/src/shell/view/composer/keys.rs
+index 7057bea..881bb33 100644
+--- a/packages/desktop/apps/desktop/src/shell/view/composer/keys.rs
++++ b/packages/desktop/apps/desktop/src/shell/view/composer/keys.rs
+@@ -59,6 +59,20 @@ impl App {
+         true
+     }
+ 
++    /// Personal patch: Tab moves the caret's list items a level in, Shift+Tab a level out. Not a
++    /// list line, the shell, an open popup or a composition leave Tab to the focus.
++    fn shift_prompt_list(&mut self, out: bool, tx: &mut Tx) -> bool {
++        if self.composer_shell_mode() || self.composer.is_composing() || self.dock_shown() || crate::keys::covers_input(self) {
++            return false;
++        }
++        match super::lists::shift(&mut self.composer, out) {
++            Some(true) => self.composer_on_change(tx),
++            Some(false) => {}
++            None => return false,
++        }
++        true
++    }
++
+     fn dispatch_prompt_key(&mut self, ev: &KeyEvent, tx: &mut Tx) -> bool {
+         Bind::PROMPT
+             .into_iter()
+@@ -102,6 +116,13 @@ impl App {
+         {
+             return true;
+         }
++        // Personal patch: Tab and Shift+Tab on a list line, once the suggestions had their turn.
++        if ev.key == Key::Tab
++            && !(ev.mods.cmd || ev.mods.ctrl || ev.mods.alt || ev.mods.logo)
++            && self.shift_prompt_list(ev.mods.shift, tx)
++        {
++            return true;
++        }
+         if ev.key == Key::Escape && !self.route_busy() && crate::status_toast::key(self, ev, tx) {
+             return true;
+         }
+diff --git a/packages/desktop/apps/desktop/src/shell/view/composer/lists.rs b/packages/desktop/apps/desktop/src/shell/view/composer/lists.rs
+index 9e987b3..c2482fe 100644
+--- a/packages/desktop/apps/desktop/src/shell/view/composer/lists.rs
++++ b/packages/desktop/apps/desktop/src/shell/view/composer/lists.rs
+@@ -36,6 +36,103 @@ pub(super) fn line_break(edit: &mut TextEdit) -> bool {
+     true
+ }
+ 
++/// Tab and Shift+Tab on list lines: every line the selection touches moves a level in or out.
++/// `None` leaves the key alone (no list line, a code block); `Some(false)` took it and changed
++/// nothing (the top level). The caret and the selection stay on their text.
++pub(super) fn shift(edit: &mut TextEdit, out: bool) -> Option<bool> {
++    if edit.has_extra_carets() {
++        return None;
++    }
++    let plan = plan_shift(&edit.text, edit.anchor, edit.focus, out)?;
++    if plan.edits.is_empty() {
++        return Some(false);
++    }
++    // From the last line up, so the ranges above stay valid; each replaces an indent only.
++    for (range, indent) in plan.edits.iter().rev() {
++        edit.anchor = range.start;
++        edit.focus = range.end;
++        edit.insert_user(indent);
++    }
++    edit.set_selection(plan.anchor, plan.focus);
++    Some(true)
++}
++
++struct Shift {
++    /// Each changed line's indent and what replaces it, in the text's order.
++    edits: Vec<(std::ops::Range<usize>, String)>,
++    anchor: usize,
++    focus: usize,
++}
++
++/// A line's indent in columns (a tab is four, as the prompt draws it) and its marker, when it is
++/// a list line the prompt draws as one: `-` or a number, then a space. `+` and `*` are not.
++fn item_of(line: &str) -> Option<(usize, usize, &str)> {
++    let item = line.trim_start_matches([' ', '\t']);
++    let indent = &line[..line.len() - item.len()];
++    let (marker, body) = item.split_once([' ', '\t'])?;
++    if marker != "-" {
++        ordered_number(marker)?;
++    }
++    if fence_open(body.trim_start()).is_some() {
++        return None;
++    }
++    let width = indent.chars().map(|c| if c == '\t' { 4 } else { 1 }).sum::<usize>();
++    Some((indent.len(), width, marker))
++}
++
++fn plan_shift(text: &str, anchor: usize, focus: usize, out: bool) -> Option<Shift> {
++    let (lo, hi) = (anchor.min(focus), anchor.max(focus));
++    let before = text.get(..lo)?;
++    let start = before.rfind('\n').map_or(0, |i| i + 1);
++    // A selection that ends at a line's start does not touch that line.
++    let last = if hi > lo && text.get(..hi)?.ends_with('\n') { hi - 1 } else { hi };
++    let end = last + text.get(last..)?.find('\n').unwrap_or(text.len() - last);
++    if in_fence(&text[..start]) {
++        return None;
++    }
++    let mut lines = Vec::new();
++    let mut at = start;
++    for line in text[start..end].split('\n') {
++        let (len, width, _) = item_of(line)?;
++        lines.push((at, len, width));
++        at += line.len() + 1;
++    }
++    let width = lines[0].2;
++    // The list lines above, nearest first, up to the paragraph that ends the list.
++    let mut above = text[..start].lines().rev().take_while(|l| l.trim().is_empty() || l.starts_with([' ', '\t']) || item_of(l).is_some()).filter_map(item_of);
++    let by = if out {
++        match above.find(|&(_, w, _)| w < width) {
++            Some((_, parent, _)) => width - parent,
++            None => width.min(2),
++        }
++    } else {
++        // Under a number the text starts past its marker: `10. ` takes four columns, not two.
++        match above.find(|&(_, w, _)| w <= width) {
++            Some((_, w, marker)) if w == width && marker != "-" => marker.len() + 1,
++            _ => 2,
++        }
++    };
++    let mut edits = Vec::new();
++    let (mut new_anchor, mut new_focus) = (anchor as isize, focus as isize);
++    for &(at, len, w) in &lines {
++        let indent = if out { " ".repeat(w.saturating_sub(by)) } else { format!("{}{}", &text[at..at + len], " ".repeat(by)) };
++        let grown = indent.len() as isize - len as isize;
++        if grown == 0 {
++            continue;
++        }
++        for (old, new) in [(anchor, &mut new_anchor), (focus, &mut new_focus)] {
++            if old >= at + len {
++                *new += grown;
++            } else if old > at {
++                // Inside the indent: it stays, or ends up where the shorter indent ends.
++                *new += (indent.len().min(old - at) as isize) - (old - at) as isize;
++            }
++        }
++        edits.push((at..at + len, indent));
++    }
++    Some(Shift { edits, anchor: new_anchor as usize, focus: new_focus as usize })
++}
++
+ fn ordered_number(marker: &str) -> Option<u32> {
+     let digits = marker.strip_suffix(['.', ')'])?;
+     if !(1..=9).contains(&digits.len()) || !digits.bytes().all(|b| b.is_ascii_digit()) {
+@@ -73,3 +170,66 @@ fn fence_open(line: &str) -> Option<(char, usize)> {
+     let width = line.len() - rest.len();
+     (width >= 3 && (ch != '`' || !rest.contains('`'))).then_some((ch, width))
+ }
++
++#[cfg(test)]
++mod tests {
++    use super::plan_shift;
++
++    /// `text` with `|` at the caret (or at both ends of the selection), after Tab or Shift+Tab.
++    fn run(marked: &str, out: bool) -> Option<String> {
++        let first = marked.find('|').unwrap();
++        let text = marked.replacen('|', "", 2);
++        let second = marked[first + 1..].find('|').map_or(first, |i| first + i);
++        let plan = plan_shift(&text, first, second, out)?;
++        let mut got = text.clone();
++        for (range, indent) in plan.edits.iter().rev() {
++            got.replace_range(range.clone(), indent);
++        }
++        let (a, b) = (plan.anchor.min(plan.focus), plan.anchor.max(plan.focus));
++        if a != b {
++            got.insert(b, '|');
++        }
++        got.insert(a, '|');
++        Some(got)
++    }
++
++    #[test]
++    fn tab_moves_in() {
++        assert_eq!(run("- a\n- b|", false).as_deref(), Some("- a\n  - b|"));
++        assert_eq!(run("- a\n- |", false).as_deref(), Some("- a\n  - |"));
++        assert_eq!(run("- a\n  - b|c", false).as_deref(), Some("- a\n    - b|c"));
++        assert_eq!(run("|- a", false).as_deref(), Some("  |- a"));
++    }
++
++    #[test]
++    fn numbers_take_their_marker_width() {
++        assert_eq!(run("1. a\n2. b|", false).as_deref(), Some("1. a\n   2. b|"));
++        assert_eq!(run("10. a\n- b|", false).as_deref(), Some("10. a\n    - b|"));
++        assert_eq!(run("1. a\n   - b|", true).as_deref(), Some("1. a\n- b|"));
++    }
++
++    #[test]
++    fn shift_tab_moves_out_and_stops_at_the_top() {
++        assert_eq!(run("- a\n  - b|", true).as_deref(), Some("- a\n- b|"));
++        assert_eq!(run("    - b|", true).as_deref(), Some("  - b|"));
++        assert_eq!(run(" |  - b", true).as_deref(), Some(" |- b"));
++        let top = run("- a|", true);
++        assert_eq!(top.as_deref(), Some("- a|"));
++        assert!(super::plan_shift("- a", 3, 3, true).unwrap().edits.is_empty());
++    }
++
++    #[test]
++    fn a_selection_moves_every_line_and_keeps_its_text() {
++        assert_eq!(run("- a\n- |b\n- c|\n- d", false).as_deref(), Some("- a\n  - |b\n  - c|\n- d"));
++        assert_eq!(run("- a\n  - |b\n    - c|", true).as_deref(), Some("- a\n- |b\n  - c|"));
++        assert_eq!(run("- a\n|- b\n|- c", false).as_deref(), Some("- a\n  |- b\n|- c"));
++    }
++
++    #[test]
++    fn other_lines_keep_tab() {
++        for text in ["text|", "+ a|", "* a|", "-a|", "```\n- a|\n```", "- a\ntext|", "- |a\ntext|", "- ```|"] {
++            assert_eq!(run(text, false), None, "{text}");
++            assert_eq!(run(text, true), None, "{text}");
++        }
++    }
++}
