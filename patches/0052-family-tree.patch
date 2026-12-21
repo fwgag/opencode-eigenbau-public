@@ -1,0 +1,556 @@
+diff --git a/packages/desktop/apps/desktop/src/session/meta/open.rs b/packages/desktop/apps/desktop/src/session/meta/open.rs
+index 686c865..5da211d 100644
+--- a/packages/desktop/apps/desktop/src/session/meta/open.rs
++++ b/packages/desktop/apps/desktop/src/session/meta/open.rs
+@@ -330,6 +330,8 @@ impl App {
+     /// Opens a session with explicit [`OpenMode`]: held-key repeats switch the visible route and
+     /// timeline immediately while coalescing invisible background HTTP/RPC side effects.
+     pub(crate) fn open_mode(&mut self, id: &str, mode: OpenMode, tx: &mut Tx) {
++        // Personal patch: the sidebar unfolds the rows above the session that opens.
++        crate::shell::navigation::subagents::reveal(self, id);
+         crate::start_location::cancel_pending_new_session(self);
+         crate::tabs::strip_motion::cancel_user_close(
+             self,
+diff --git a/packages/desktop/apps/desktop/src/shell/navigation/folds.rs b/packages/desktop/apps/desktop/src/shell/navigation/folds.rs
+index 6f62d71..c334c25 100644
+--- a/packages/desktop/apps/desktop/src/shell/navigation/folds.rs
++++ b/packages/desktop/apps/desktop/src/shell/navigation/folds.rs
+@@ -9,25 +9,31 @@ const KEY: &str = "navigation.sectionFolds";
+ /// The list's own section, of the sessions in no section.
+ pub(crate) const REST: &str = "main";
+ 
+-/// A session's forks stand unfolded while this id is among the folds: they start folded.
+-const FORKS: &str = "forks:";
++/// The rows under a session stand unfolded while this id is among the folds, and its row of
++/// subagents while that one is: both start folded.
++const FAMILY: &str = "forks:";
++const SUBAGENTS: &str = "subagents:";
+ 
+-pub(crate) fn forks_id(key: &str) -> String {
+-    [FORKS, key].concat()
++pub(crate) fn family_id(key: &str) -> String {
++    [FAMILY, key].concat()
++}
++
++pub(crate) fn subagents_id(key: &str) -> String {
++    [SUBAGENTS, key].concat()
+ }
+ 
+ fn kept(id: &str) -> bool {
+-    id == REST || id.starts_with("section:") || id.starts_with(FORKS)
++    id == REST || id.starts_with("section:") || id.starts_with(FAMILY) || id.starts_with(SUBAGENTS)
+ }
+ 
+-/// Unfolds or folds the forks of the session `key`.
+-pub(crate) fn set_forks(s: &mut App, key: &str, open: bool) {
+-    let id = forks_id(key);
++/// Marks the rows `id` names unfolded or folded; whether that changed anything.
++pub(crate) fn set_open(s: &mut App, id: String, open: bool) -> bool {
+     let c = &mut super::state_mut(s).collapsed;
+     let changed = if open { c.insert(id.clone()) } else { c.remove(&id) };
+     if changed {
+         save(s, &id);
+     }
++    changed
+ }
+ 
+ pub fn restore(s: &mut App) {
+@@ -40,7 +46,7 @@ pub fn restore(s: &mut App) {
+ 
+ /// `--sections FILE` gives a harness run its sections, as `sidebar.sections` saves them, with
+ /// `folded` the ids folded in the list, with `running` the sessions at work, and with
+-/// `forksOpen` and `subagentsOpen` the sessions whose forks or subagents stand unfolded. Such a run
++/// `familyOpen` and `subagentsOpen` the sessions whose rows or subagents stand unfolded. Such a run
+ /// keeps no store to restore them from, and a scene clears the fixture's running sessions.
+ pub(crate) fn harness(s: &mut App) -> bool {
+     if super::state(s).sections_arg {
+@@ -57,13 +63,11 @@ pub(crate) fn harness(s: &mut App) -> bool {
+         s.running.insert(id.to_owned());
+     }
+     let server = crate::servers::runtime::active(s).clone();
+-    for id in value["forksOpen"].as_array().into_iter().flatten().filter_map(|v| v.as_str()) {
+-        let fold = forks_id(&super::nav_key(&server, id));
+-        super::state_mut(s).collapsed.insert(fold);
+-    }
+-    for id in value["subagentsOpen"].as_array().into_iter().flatten().filter_map(|v| v.as_str()) {
+-        let key = super::nav_key(&server, id);
+-        super::state_mut(s).subagents.insert(0, (key, super::model::SubagentView::All));
++    for (name, fold) in [("familyOpen", family_id as fn(&str) -> String), ("subagentsOpen", subagents_id as fn(&str) -> String)] {
++        for id in value[name].as_array().into_iter().flatten().filter_map(|v| v.as_str()) {
++            let fold = fold(&super::nav_key(&server, id));
++            super::state_mut(s).collapsed.insert(fold);
++        }
+     }
+     true
+ }
+diff --git a/packages/desktop/apps/desktop/src/shell/navigation/mod.rs b/packages/desktop/apps/desktop/src/shell/navigation/mod.rs
+index db17d23..2c3541f 100644
+--- a/packages/desktop/apps/desktop/src/shell/navigation/mod.rs
++++ b/packages/desktop/apps/desktop/src/shell/navigation/mod.rs
+@@ -439,9 +439,9 @@ pub(crate) fn fold_section(s: &mut App, id: &str, fold: bool) {
+     }
+ }
+ 
+-/// Personal patch: the rows under the listed session `uid`. Unfolding opens its forks, then its
+-/// subagents. Folding closes both; from a fork or a subagent it goes to the session above and
+-/// folds that one's rows.
++/// Personal patch: the rows under the listed session `uid`. Unfolding opens them, then its row
++/// of subagents; folding goes back the same steps. With nothing left to fold, a fork or a
++/// subagent hands over to the session above it, which folds the rows it stood in.
+ pub(crate) fn fold_rows(s: &mut App, uid: &str, unfold: bool, tx: &mut rune::Tx) {
+     let (input, view) = cached_view(s);
+     let rows = || view.sections.iter().flat_map(|sec| sec.rows.iter()).filter_map(|r| match r {
+@@ -456,16 +456,21 @@ pub(crate) fn fold_rows(s: &mut App, uid: &str, unfold: bool, tx: &mut rune::Tx)
+         }
+         return;
+     }
++    if sr.subagents.is_some() && subagents::fold(s, &key) {
++        return;
++    }
++    let subagent = sr.session.parent_id.is_some();
+     let above = match sr.session.parent_id.as_deref() {
+         Some(parent) => Some(nav_key(&sr.session.server, parent)),
+         None => input.forks.get(&key).cloned(),
+     };
+-    let Some(above) = above.and_then(|key| rows().find(|sr| *sr.session.key == *key).map(|sr| (key, sr.uid().to_owned()))) else {
+-        subagents::fold(s, &key);
+-        return;
+-    };
+-    s.nav_select_uid(&above.1, tx);
+-    subagents::fold(s, &above.0);
++    let Some((above, above_uid)) = above.and_then(|key| rows().find(|sr| *sr.session.key == *key).map(|sr| (key, sr.uid().to_owned()))) else { return };
++    s.nav_select_uid(&above_uid, tx);
++    if subagent {
++        subagents::set_subagents(s, &above, false);
++    } else {
++        subagents::set_family(s, &above, false);
++    }
+ }
+ 
+ fn focus_in_panes(tx: &rune::Tx) -> bool {
+diff --git a/packages/desktop/apps/desktop/src/shell/navigation/model.rs b/packages/desktop/apps/desktop/src/shell/navigation/model.rs
+index f389342..cb8dd41 100644
+--- a/packages/desktop/apps/desktop/src/shell/navigation/model.rs
++++ b/packages/desktop/apps/desktop/src/shell/navigation/model.rs
+@@ -385,9 +385,7 @@ pub struct SubagentMore {
+     pub parent_key: String,
+     pub parent_uid: String,
+     pub count: usize,
+-    /// Personal patch: whether the row gathers the session's forks, not its subagents, and the
+-    /// most urgent state among the sessions it gathers.
+-    pub forks: bool,
++    /// Personal patch: the most urgent state among the subagents the row gathers.
+     pub status: Status,
+     pub depth: usize,
+     pub expanded: bool,
+@@ -397,7 +395,7 @@ pub struct SubagentMore {
+ 
+ impl SubagentMore {
+     pub fn element_key(&self) -> String {
+-        format!("nav-sub-more-{}-{}{}", self.parent_uid, self.depth, if self.forks { "-f" } else { "" })
++        format!("nav-sub-more-{}-{}", self.parent_uid, self.depth)
+     }
+ }
+ 
+diff --git a/packages/desktop/apps/desktop/src/shell/navigation/row.rs b/packages/desktop/apps/desktop/src/shell/navigation/row.rs
+index 33f2b7c..9515cc2 100644
+--- a/packages/desktop/apps/desktop/src/shell/navigation/row.rs
++++ b/packages/desktop/apps/desktop/src/shell/navigation/row.rs
+@@ -289,6 +289,7 @@ fn family_toggle(p: &Pal, sr: &SessionRow, view: SubagentView) -> El {
+     let key = sr.session.key.clone();
+     let action = if view.folded() { "Unterhaltungen ausklappen" } else { "Unterhaltungen einklappen" };
+     let label = action.to_owned();
++    let open = !view.folded();
+     row().key(format!("nav-sub-toggle-{}", sr.uid()))
+         .role("button")
+         .label(label.clone())
+@@ -301,18 +302,15 @@ fn family_toggle(p: &Pal, sr: &SessionRow, view: SubagentView) -> El {
+         .hover(p.layer2)
+         .on_press(move |s: &mut App, tx: &mut Tx| {
+             tx.instant();
+-            // Anything open folds; else the forks unfold, or the subagents of a session without.
+-            if !super::subagents::fold(s, &key) {
+-                super::subagents::unfold(s, &key);
+-            }
++            super::subagents::set_family(s, &key, !open);
+         })
+         .child(icon(&ic::CHEVRON_DOWN, 14.0).color(p.icon_muted)
+             .icon_rotation(if view.folded() { -std::f32::consts::FRAC_PI_2 } else { 0.0 })
+             .mirror_in_rtl())
+ }
+ 
+-/// Personal patch: the row that gathers a session's forks, or its subagents: how many, a
+-/// chevron, and at the row's end the most urgent state among them.
++/// Personal patch: the row that gathers a session's subagents: how many, a chevron, and at the
++/// row's end the most urgent state among them.
+ fn render_subagent_more(p: &Pal, more: &SubagentMore) -> El {
+     let mut depth_buf = [0u8; 20];
+     let depth = format_u64(more.depth as u64, &mut depth_buf);
+@@ -323,19 +321,17 @@ fn render_subagent_more(p: &Pal, more: &SubagentMore) -> El {
+             (p.theme, p.generation, p.dark, p.forced, p.readable, opencode_ui::readability::stamp()),
+             opencode_i18n::locale().id(),
+             session_view::scroller::device_scale().to_bits(),
+-            (more.parent_key.as_str(), more.parent_uid.as_str(), more.count, more.forks, more.status, more.depth, more.expanded, more.rails),
++            (more.parent_key.as_str(), more.parent_uid.as_str(), more.count, more.status, more.depth, more.expanded, more.rails),
+         )
+             .hash(&mut h);
+         h.finish()
+     };
+-    with_stack_key_parts(&["nav-sub-more-wrap-", more.parent_uid.as_str(), "-", depth, if more.forks { "-f" } else { "" }], |wrap_key| {
++    with_stack_key_parts(&["nav-sub-more-wrap-", more.parent_uid.as_str(), "-", depth], |wrap_key| {
+         rune::memo(wrap_key, ver, || {
+             let start = tree_start(more.depth);
+-            let label = match (more.forks, more.count) {
+-                (true, 1) => "1 Fork".to_owned(),
+-                (true, n) => format!("{n} Forks"),
+-                (false, 1) => "1 Unteragent".to_owned(),
+-                (false, n) => format!("{n} Unteragenten"),
++            let label = match more.count {
++                1 => "1 Unteragent".to_owned(),
++                n => format!("{n} Unteragenten"),
+             };
+             let state = match more.status {
+                 Status::Working => Some("Arbeitet"),
+@@ -346,18 +342,14 @@ fn render_subagent_more(p: &Pal, more: &SubagentMore) -> El {
+             };
+             let btn_key = more.element_key();
+             let parent_key = more.parent_key.clone();
+-            let (forks, open) = (more.forks, !more.expanded);
++            let open = !more.expanded;
+             el().key(wrap_key).w_full()
+                 .child(
+                     row().key(btn_key).role("button").label(label.clone()).expanded(more.expanded)
+                         .w_full().h(28.0).pl(start).pr(8.0).center_y().radius(6.0).hover(p.hover).focus_inset(p)
+                         .on_press(move |s: &mut App, tx: &mut Tx| {
+                             tx.instant();
+-                            if forks {
+-                                super::folds::set_forks(s, &parent_key, open);
+-                            } else {
+-                                super::subagents::set(s, &parent_key, if open { SubagentView::All } else { SubagentView::Preview });
+-                            }
++                            super::subagents::set_subagents(s, &parent_key, open);
+                         })
+                         .gap(4.0)
+                         // Smaller and weaker than any title above it.
+diff --git a/packages/desktop/apps/desktop/src/shell/navigation/subagents.rs b/packages/desktop/apps/desktop/src/shell/navigation/subagents.rs
+index 1437af1..7eb6a8e 100644
+--- a/packages/desktop/apps/desktop/src/shell/navigation/subagents.rs
++++ b/packages/desktop/apps/desktop/src/shell/navigation/subagents.rs
+@@ -75,40 +75,94 @@ pub(super) fn set(s: &mut App, key: &str, view: SubagentView) {
+     }
+ }
+ 
+-/// Personal patch: which of the session `key`'s rows of forks and of subagents the list shows,
+-/// and whether each stands unfolded.
+-fn family_rows(s: &App, key: &str) -> (Option<bool>, Option<bool>) {
++/// Personal patch: whether the list shows a row of subagents under the session `key`, and
++/// whether that row stands unfolded.
++fn subagents_row(s: &App, key: &str) -> Option<bool> {
+     let (_, view) = super::cached_view(s);
+-    let (mut forks, mut subs) = (None, None);
+-    for row in view.sections.iter().flat_map(|sec| sec.rows.iter()) {
+-        let super::model::Row::Session(sr) = row else { continue };
+-        for more in sr.more.iter().filter(|m| m.parent_key == key) {
+-            if more.forks { forks = Some(more.expanded) } else { subs = Some(more.expanded) }
+-        }
+-    }
+-    (forks, subs)
++    view.sections.iter().flat_map(|sec| sec.rows.iter()).find_map(|row| match row {
++        super::model::Row::Session(sr) => sr.more.iter().find(|m| m.parent_key == key).map(|m| m.expanded),
++        super::model::Row::Draft(_) => None,
++    })
++}
++
++fn family_open(s: &App, key: &str) -> bool {
++    state(s).collapsed.contains(&super::folds::family_id(key))
+ }
+ 
+-/// Personal patch: one step further open for the session `key`: its forks, then its subagents.
+-/// A session whose children the server has yet to list asks for them.
+-pub(crate) fn unfold(s: &mut App, key: &str) {
+-    match family_rows(s, key) {
+-        (Some(false), _) => super::folds::set_forks(s, key, true),
+-        (_, Some(false)) | (None, None) => set(s, key, SubagentView::All),
++/// Personal patch: unfolds or folds the rows under the session `key`. Unfolded, a session known
++/// to have subagents asks the server for them, so their row can count them.
++pub(crate) fn set_family(s: &mut App, key: &str, open: bool) {
++    super::folds::set_open(s, super::folds::family_id(key), open);
++    let saved = state(s).subagents.iter().find(|(k, _)| k == key).map(|(_, view)| *view);
++    match (open, saved) {
++        (true, Some(view)) if view != SubagentView::All => set(s, key, SubagentView::All),
++        (false, Some(SubagentView::All)) => set(s, key, SubagentView::Preview),
+         _ => {}
+     }
+ }
+ 
+-/// Personal patch: folds the session `key`'s forks and subagents; whether anything stood open.
++/// Personal patch: unfolds or folds the row of subagents under the session `key`.
++pub(crate) fn set_subagents(s: &mut App, key: &str, open: bool) {
++    super::folds::set_open(s, super::folds::subagents_id(key), open);
++}
++
++/// Personal patch: one step further open for the session `key`: the rows under it, then its row
++/// of subagents. Whether there was a step to take.
++pub(crate) fn unfold(s: &mut App, key: &str) -> bool {
++    if !family_open(s, key) {
++        set_family(s, key, true);
++        return true;
++    }
++    if subagents_row(s, key) == Some(false) {
++        set_subagents(s, key, true);
++        return true;
++    }
++    false
++}
++
++/// Personal patch: one step back for the session `key`: its row of subagents folds, then the
++/// rows under it. Whether there was a step to take.
+ pub(crate) fn fold(s: &mut App, key: &str) -> bool {
+-    let (forks, subs) = family_rows(s, key);
+-    if forks == Some(true) {
+-        super::folds::set_forks(s, key, false);
++    if !family_open(s, key) {
++        return false;
++    }
++    if subagents_row(s, key) == Some(true) {
++        set_subagents(s, key, false);
++    } else {
++        set_family(s, key, false);
++    }
++    true
++}
++
++/// Personal patch: a session that opens unfolds the rows above it, up to its top session: each
++/// session it forked from or runs under, and the row of subagents it stands in. That stays, as
++/// any unfolding does, until a person folds it.
++pub(crate) fn reveal(s: &mut App, id: &str) {
++    if !enabled(s) {
++        return;
+     }
+-    if subs == Some(true) {
+-        set(s, key, SubagentView::Preview);
++    let input = super::cached_or_collect_input(s);
++    let mut key = nav_key(crate::servers::runtime::active(s), id);
++    // A chain no longer than any real one: a loop among the links ends here.
++    for _ in 0..16 {
++        let Some(session) = input.sessions.iter().find(|n| *n.key == *key) else { return };
++        let above = match session.parent_id.as_deref() {
++            Some(parent) => {
++                let above = nav_key(&session.server, parent);
++                set_subagents(s, &above, true);
++                if !state(s).subagents.iter().any(|(k, view)| *k == above && *view == SubagentView::All) {
++                    set(s, &above, SubagentView::All);
++                }
++                above
++            }
++            None => match input.forks.get(&key) {
++                Some(source) => source.clone(),
++                None => return,
++            },
++        };
++        set_family(s, &above, true);
++        key = above;
+     }
+-    forks == Some(true) || subs == Some(true)
+ }
+ 
+ pub(crate) fn expanded<'a>(s: &'a App, server: &'a ServerKey) -> impl Iterator<Item = &'a str> {
+diff --git a/packages/desktop/apps/desktop/src/shell/navigation/view_model.rs b/packages/desktop/apps/desktop/src/shell/navigation/view_model.rs
+index 9ee6146..f121998 100644
+--- a/packages/desktop/apps/desktop/src/shell/navigation/view_model.rs
++++ b/packages/desktop/apps/desktop/src/shell/navigation/view_model.rs
+@@ -33,6 +33,8 @@ struct SessionEntry {
+     idx: usize,
+     depth: usize,
+     subagents: Option<SubagentView>,
++    /// Personal patch: the state the row shows in place of its session's own.
++    status: Option<Status>,
+     more: Vec<SubagentMore>,
+     rails: u32,
+ }
+@@ -72,75 +74,108 @@ struct FlattenCtx<'a> {
+ }
+ 
+ impl FlattenCtx<'_> {
++    /// Personal patch: how urgent a state is: a request, a failure, work, then all else.
++    fn rank(status: Status) -> u8 {
++        match status {
++            Status::Approval | Status::Question => 0,
++            Status::Failed => 1,
++            Status::Working => 2,
++            _ => 3,
++        }
++    }
++
++    /// Personal patch: the most urgent state among the sessions under `cur`, down every level,
++    /// where one asks, failed or works.
++    fn below(&self, cur: usize, level: usize) -> Option<Status> {
++        if level > 16 {
++            return None;
++        }
++        let kids = self.children.get(&cur)?;
++        kids.iter()
++            .flat_map(|&kid| [Some(self.input.sessions[kid].status), self.below(kid, level + 1)])
++            .flatten()
++            .filter(|&status| Self::rank(status) < 3)
++            .min_by_key(|&status| Self::rank(status))
++    }
++
+     fn push_node(&self, cur: usize, depth: usize, out: &mut Vec<SessionEntry>) {
+         let pos = out.len();
+-        out.push(SessionEntry { idx: cur, depth, subagents: None, more: Vec::new(), rails: 0 });
+-        let parent = &self.input.sessions[cur];
+-        let saved = self.input.subagents.get(&*parent.key);
++        out.push(SessionEntry { idx: cur, depth, subagents: None, status: None, more: Vec::new(), rails: 0 });
++        let sessions = &self.input.sessions;
++        let parent = &sessions[cur];
++        // Personal patch: a folded session shows no row under it, and speaks for the sessions
++        // there where one of them is in a more urgent state than its own. Unfolded, its forks
++        // follow it one level in, each with rows of its own, and last one row that counts its
++        // subagents and unfolds them a level further in. Both start folded.
++        let _ = (self.limit_preview, self.must_show, self.open_path);
++        let open = self.input.collapsed.contains(&super::folds::family_id(&parent.key));
++        let fold = if open { SubagentView::All } else { SubagentView::FoldedAll };
+         let Some(kids) = self.children.get(&cur) else {
+             // Children the server has yet to list: the row's toggle asks for them.
+-            if saved.is_some() {
+-                out[pos].subagents = Some(SubagentView::FoldedAll);
++            if self.input.subagents.contains_key(&*parent.key) {
++                out[pos].subagents = Some(fold);
+             }
+             return;
+         };
+-        // Personal patch: a session's forks and its subagents each stand behind one row that
+-        // counts them, shows their most urgent state and unfolds them; both start folded. Folded,
+-        // a row lists none of its sessions but the open one, so the place one is at stays in view.
+-        let _ = (self.limit_preview, self.must_show);
+-        let sessions = &self.input.sessions;
+-        let subs_open = saved.copied() == Some(SubagentView::All);
+-        let forks_open = self.input.collapsed.contains(&super::folds::forks_id(&parent.key));
+-        out[pos].subagents = Some(if forks_open || subs_open { SubagentView::All } else { SubagentView::FoldedAll });
+-        let rank = |c: usize| match sessions[c].status {
+-            Status::Approval | Status::Question => 0u8,
+-            Status::Failed => 1,
+-            Status::Working => 2,
+-            _ => 3,
+-        };
++        out[pos].subagents = Some(fold);
++        if !open {
++            out[pos].status = self.below(cur, 0).filter(|&status| Self::rank(status) < Self::rank(parent.status));
++            return;
++        }
+         let (mut forks, mut subs): (Vec<usize>, Vec<usize>) = kids.iter().copied().partition(|&c| sessions[c].parent_id.is_none());
+         forks.sort_unstable_by(self.cmp_recent);
+         // A subagent keeps its place while it works: the order follows when a run or request began.
++        let rank = |c: usize| Self::rank(sessions[c].status);
+         let since = |c: usize| sessions[c].request_since.or(sessions[c].run_since).unwrap_or(i64::MAX);
+         subs.sort_unstable_by(|a, b| {
+-            let (ra, rb) = (rank(*a).min(3), rank(*b).min(3));
++            let (ra, rb) = (rank(*a), rank(*b));
+             if ra < 3 || rb < 3 {
+                 (ra, since(*a)).cmp(&(rb, since(*b))).then_with(|| sessions[*a].key.cmp(&sessions[*b].key))
+             } else {
+                 (self.cmp_recent)(a, b)
+             }
+         });
+-        for (members, are_forks, open) in [(forks, true, forks_open), (subs, false, subs_open)] {
+-            if members.is_empty() {
+-                continue;
+-            }
+-            let status = members.iter().copied().min_by_key(|&c| rank(c)).filter(|&c| rank(c) < 3).map_or(Status::Idle, |c| sessions[c].status);
+-            let head = SubagentMore {
+-                parent_key: parent.key.to_string(),
+-                parent_uid: parent.uid.to_string(),
+-                count: members.len(),
+-                forks: are_forks,
+-                status,
+-                depth: depth + 1,
+-                expanded: open,
+-                rails: 0,
+-            };
+-            // The row follows whatever stands last so far: the session itself, or the last row
+-            // of its forks.
+-            if let Some(last) = out.last_mut() {
+-                last.more.push(head);
+-            }
+-            for child in members {
+-                if open || self.open_path[child] {
+-                    self.push_node(child, depth + 1, out);
+-                }
++        for fork in forks {
++            self.push_node(fork, depth + 1, out);
++        }
++        if subs.is_empty() {
++            return;
++        }
++        let expanded = self.input.collapsed.contains(&super::folds::subagents_id(&parent.key));
++        // Unfolded, each subagent shows its own state.
++        let status = if expanded {
++            None
++        } else {
++            subs.iter()
++                .flat_map(|&sub| [Some(sessions[sub].status), self.below(sub, 0)])
++                .flatten()
++                .filter(|&status| Self::rank(status) < 3)
++                .min_by_key(|&status| Self::rank(status))
++        };
++        let head = SubagentMore {
++            parent_key: parent.key.to_string(),
++            parent_uid: parent.uid.to_string(),
++            count: subs.len(),
++            status: status.unwrap_or(Status::Idle),
++            depth: depth + 1,
++            expanded,
++            rails: 0,
++        };
++        // The row follows whatever stands last so far: the session itself, or the last row
++        // under its forks.
++        if let Some(last) = out.last_mut() {
++            last.more.push(head);
++        }
++        if expanded {
++            for sub in subs {
++                self.push_node(sub, depth + 2, out);
+             }
+         }
+     }
+ 
+     fn flatten_roots(&self, roots: Vec<usize>) -> Vec<SessionEntry> {
+         if self.children.is_empty() && self.input.subagents.is_empty() {
+-            return roots.into_iter().map(|idx| SessionEntry { idx, depth: 0, subagents: None, more: Vec::new(), rails: 0 }).collect();
++            return roots.into_iter().map(|idx| SessionEntry { idx, depth: 0, subagents: None, status: None, more: Vec::new(), rails: 0 }).collect();
+         }
+         let mut out = Vec::with_capacity(roots.len());
+         for root in roots { self.push_node(root, 0, &mut out); }
+@@ -512,7 +547,7 @@ pub fn project(input: &ViewInput, settings: &NavigationSettings, prev: Option<&L
+         let s = &input.sessions[idx];
+         Row::Session(SessionRow {
+             session: Rc::clone(s),
+-            status: status_of(idx, s),
++            status: entry.status.unwrap_or_else(|| status_of(idx, s)),
+             depth: entry.depth,
+             subagents: entry.subagents,
+             pinned: pin_set.contains(&*s.key),
+@@ -626,7 +661,6 @@ fn compute_lines_version(sections: &[Rc<Section>], lines: &[NavLine]) -> u64 {
+                     for m in &sr.more {
+                         m.expanded.hash(&mut h);
+                         m.count.hash(&mut h);
+-                        m.forks.hash(&mut h);
+                         m.status.hash(&mut h);
+                         m.depth.hash(&mut h);
+                     }
+diff --git a/packages/desktop/crates/opencode-ui/src/style.rs b/packages/desktop/crates/opencode-ui/src/style.rs
+index fd4951a..0cb498f 100644
+--- a/packages/desktop/crates/opencode-ui/src/style.rs
++++ b/packages/desktop/crates/opencode-ui/src/style.rs
+@@ -734,7 +734,9 @@ pub fn status_dot(p: &Pal, dot: Dot, size: f32) -> El {
+         Dot::Attention => "attention",
+         Dot::Failed => "failed",
+     };
+-    el().key(key).size(size, size).radius(size / 2.0).fill(dot_color(p, dot)).a11y_hidden()
++    // Personal patch: the sidebar's marks are squares with eased corners, apart from the ring
++    // of a session at work.
++    el().key(key).size(size, size).radius(1.5).fill(dot_color(p, dot)).a11y_hidden()
+ }
+ 
+ /// Desktop's eased fade into clear (`index.css:224-243`, `select-dialog.css:131-148`): `bg` at
