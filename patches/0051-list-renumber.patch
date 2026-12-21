@@ -1,0 +1,307 @@
+diff --git a/packages/desktop/apps/desktop/src/shell/view/composer/lists.rs b/packages/desktop/apps/desktop/src/shell/view/composer/lists.rs
+index c2482fe..6eafb60 100644
+--- a/packages/desktop/apps/desktop/src/shell/view/composer/lists.rs
++++ b/packages/desktop/apps/desktop/src/shell/view/composer/lists.rs
+@@ -36,9 +36,10 @@ pub(super) fn line_break(edit: &mut TextEdit) -> bool {
+     true
+ }
+ 
+-/// Tab and Shift+Tab on list lines: every line the selection touches moves a level in or out.
+-/// `None` leaves the key alone (no list line, a code block); `Some(false)` took it and changed
+-/// nothing (the top level). The caret and the selection stay on their text.
++/// Tab and Shift+Tab on list lines: every line the selection touches moves a level in or out,
++/// and the numbers of the lists it leaves and joins count on without a gap. `None` leaves the
++/// key alone (no list line, a code block); `Some(false)` took it and changed nothing (the top
++/// level). One step to undo, which puts the caret back where it was.
+ pub(super) fn shift(edit: &mut TextEdit, out: bool) -> Option<bool> {
+     if edit.has_extra_carets() {
+         return None;
+@@ -47,88 +48,204 @@ pub(super) fn shift(edit: &mut TextEdit, out: bool) -> Option<bool> {
+     if plan.edits.is_empty() {
+         return Some(false);
+     }
+-    // From the last line up, so the ranges above stay valid; each replaces an indent only.
+-    for (range, indent) in plan.edits.iter().rev() {
+-        edit.anchor = range.start;
+-        edit.focus = range.end;
+-        edit.insert_user(indent);
+-    }
+-    edit.set_selection(plan.anchor, plan.focus);
++    edit.undo_group(|edit| {
++        // From the last line up, so the ranges above stay valid; each replaces a line's indent,
++        // and its number where that changes.
++        for (range, lead) in plan.edits.iter().rev() {
++            edit.anchor = range.start;
++            edit.focus = range.end;
++            edit.insert_user(lead);
++        }
++        edit.set_selection(plan.anchor, plan.focus);
++    });
+     Some(true)
+ }
+ 
+ struct Shift {
+-    /// Each changed line's indent and what replaces it, in the text's order.
++    /// Each changed line's indent (and number) and what replaces it, in the text's order.
+     edits: Vec<(std::ops::Range<usize>, String)>,
+     anchor: usize,
+     focus: usize,
+ }
+ 
+-/// A line's indent in columns (a tab is four, as the prompt draws it) and its marker, when it is
+-/// a list line the prompt draws as one: `-` or a number, then a space. `+` and `*` are not.
+-fn item_of(line: &str) -> Option<(usize, usize, &str)> {
++/// A list line as the prompt draws one: `-` or a number, then a space. `+` and `*` are not.
++struct Item {
++    at: usize,
++    /// The indent's bytes and its columns (a tab is four, as the prompt draws it).
++    indent: usize,
++    width: usize,
++    marker: usize,
++    /// A numbered item's number and the sign after it.
++    number: Option<(u32, char)>,
++}
++
++fn item_of(line: &str, at: usize) -> Option<Item> {
+     let item = line.trim_start_matches([' ', '\t']);
+-    let indent = &line[..line.len() - item.len()];
++    let indent = line.len() - item.len();
+     let (marker, body) = item.split_once([' ', '\t'])?;
+-    if marker != "-" {
+-        ordered_number(marker)?;
+-    }
++    let number = if marker == "-" { None } else { Some((ordered_number(marker)?, marker.chars().last()?)) };
+     if fence_open(body.trim_start()).is_some() {
+         return None;
+     }
+-    let width = indent.chars().map(|c| if c == '\t' { 4 } else { 1 }).sum::<usize>();
+-    Some((indent.len(), width, marker))
++    let width = line[..indent].chars().map(|c| if c == '\t' { 4 } else { 1 }).sum::<usize>();
++    Some(Item { at, indent, width, marker: marker.len(), number })
++}
++
++/// Which list each item belongs to: items of one kind on one level, under one item above.
++fn lists(items: &[Item], widths: &[usize]) -> Vec<usize> {
++    let mut open: Vec<(usize, bool, usize)> = Vec::new();
++    let mut ids = Vec::with_capacity(items.len());
++    let mut next = 0;
++    for (item, &width) in items.iter().zip(widths) {
++        let numbered = item.number.is_some();
++        while open.last().is_some_and(|top| top.0 > width) {
++            open.pop();
++        }
++        let top = open.last().copied();
++        match top {
++            Some((w, kind, id)) if w == width && kind == numbered => ids.push(id),
++            _ => {
++                if top.is_some_and(|top| top.0 == width) {
++                    open.pop();
++                }
++                open.push((width, numbered, next));
++                ids.push(next);
++                next += 1;
++            }
++        }
++    }
++    ids
+ }
+ 
+ fn plan_shift(text: &str, anchor: usize, focus: usize, out: bool) -> Option<Shift> {
+     let (lo, hi) = (anchor.min(focus), anchor.max(focus));
+-    let before = text.get(..lo)?;
+-    let start = before.rfind('\n').map_or(0, |i| i + 1);
++    let start = text.get(..lo)?.rfind('\n').map_or(0, |i| i + 1);
+     // A selection that ends at a line's start does not touch that line.
+     let last = if hi > lo && text.get(..hi)?.ends_with('\n') { hi - 1 } else { hi };
+-    let end = last + text.get(last..)?.find('\n').unwrap_or(text.len() - last);
++    text.get(last..)?;
+     if in_fence(&text[..start]) {
+         return None;
+     }
+     let mut lines = Vec::new();
+-    let mut at = start;
+-    for line in text[start..end].split('\n') {
+-        let (len, width, _) = item_of(line)?;
+-        lines.push((at, len, width));
++    let mut at = 0;
++    for line in text.split('\n') {
++        lines.push((at, line));
+         at += line.len() + 1;
+     }
+-    let width = lines[0].2;
+-    // The list lines above, nearest first, up to the paragraph that ends the list.
+-    let mut above = text[..start].lines().rev().take_while(|l| l.trim().is_empty() || l.starts_with([' ', '\t']) || item_of(l).is_some()).filter_map(item_of);
++    let first = lines.iter().rposition(|&(at, _)| at <= start)?;
++    let until = lines.iter().rposition(|&(at, _)| at <= last)?;
++    if lines[first..=until].iter().any(|&(at, line)| item_of(line, at).is_none()) {
++        return None;
++    }
++    // The list around them: up and down to a blank line or a paragraph. Indented text between
++    // items belongs to the item above it.
++    let part = |&(at, line): &(usize, &str)| {
++        item_of(line, at).is_some() || (!line.trim().is_empty() && line.starts_with([' ', '\t']) && fence_open(line.trim_start()).is_none())
++    };
++    let top = first - lines[..first].iter().rev().take_while(|l| part(l)).count();
++    let end = until + 1 + lines[until + 1..].iter().take_while(|l| part(l)).count();
++    let mut items = Vec::new();
++    let mut moved = Vec::new();
++    for (index, &(at, line)) in lines.iter().enumerate().take(end).skip(top) {
++        if let Some(item) = item_of(line, at) {
++            items.push(item);
++            moved.push((first..=until).contains(&index));
++        }
++    }
++    let lead = moved.iter().position(|&m| m)?;
++    let width = items[lead].width;
++    let mut above = items[..lead].iter().rev();
+     let by = if out {
+-        match above.find(|&(_, w, _)| w < width) {
+-            Some((_, parent, _)) => width - parent,
++        match above.find(|item| item.width < width) {
++            Some(parent) => width - parent.width,
+             None => width.min(2),
+         }
+     } else {
+         // Under a number the text starts past its marker: `10. ` takes four columns, not two.
+-        match above.find(|&(_, w, _)| w <= width) {
+-            Some((_, w, marker)) if w == width && marker != "-" => marker.len() + 1,
++        match above.find(|item| item.width <= width) {
++            Some(item) if item.width == width && item.number.is_some() => item.marker + 1,
+             _ => 2,
+         }
+     };
++    let widths: Vec<usize> = items
++        .iter()
++        .zip(&moved)
++        .map(|(item, &m)| match (m, out) {
++            (false, _) => item.width,
++            (true, true) => item.width.saturating_sub(by),
++            (true, false) => item.width + by,
++        })
++        .collect();
++    if items.iter().zip(&widths).all(|(item, &w)| item.width == w) {
++        return Some(Shift { edits: Vec::new(), anchor, focus });
++    }
++    // The numbers. Every list a moved item left or joined counts on from its start: where the
++    // list it came from started, or at 1 where a moved item now leads.
++    let old: Vec<usize> = lists(&items, &items.iter().map(|item| item.width).collect::<Vec<_>>());
++    let new = lists(&items, &widths);
++    let count = items.len();
++    let mut starts: Vec<Option<u32>> = vec![None; count];
++    let mut left = vec![false; count];
++    let mut touched = vec![false; count];
++    let mut signs: Vec<Option<char>> = vec![None; count];
++    for (i, item) in items.iter().enumerate() {
++        if let Some((number, sign)) = item.number {
++            starts[old[i]].get_or_insert(number);
++            if !moved[i] {
++                signs[new[i]].get_or_insert(sign);
++            }
++        }
++        left[old[i]] |= moved[i];
++    }
++    for i in 0..count {
++        touched[new[i]] |= moved[i] || left[old[i]];
++    }
++    let mut counted: Vec<Option<u32>> = vec![None; count];
+     let mut edits = Vec::new();
+     let (mut new_anchor, mut new_focus) = (anchor as isize, focus as isize);
+-    for &(at, len, w) in &lines {
+-        let indent = if out { " ".repeat(w.saturating_sub(by)) } else { format!("{}{}", &text[at..at + len], " ".repeat(by)) };
+-        let grown = indent.len() as isize - len as isize;
+-        if grown == 0 {
++    for (i, item) in items.iter().enumerate() {
++        let indent = match (moved[i], out) {
++            (false, _) => None,
++            (true, true) => Some(" ".repeat(widths[i])),
++            (true, false) => Some(format!("{}{}", &text[item.at..item.at + item.indent], " ".repeat(by))),
++        };
++        let marker = item.number.filter(|_| touched[new[i]]).and_then(|(number, sign)| {
++            let value = match counted[new[i]] {
++                Some(before) => before.saturating_add(1),
++                None if moved[i] => 1,
++                None => starts[old[i]].unwrap_or(number),
++            };
++            counted[new[i]] = Some(value);
++            let sign = if moved[i] { signs[new[i]].unwrap_or(sign) } else { sign };
++            (value != number || sign != item.number?.1).then(|| format!("{value}{sign}"))
++        });
++        if indent.is_none() && marker.is_none() {
+             continue;
+         }
+-        for (old, new) in [(anchor, &mut new_anchor), (focus, &mut new_focus)] {
+-            if old >= at + len {
+-                *new += grown;
+-            } else if old > at {
+-                // Inside the indent: it stays, or ends up where the shorter indent ends.
+-                *new += (indent.len().min(old - at) as isize) - (old - at) as isize;
++        // Replace as little as changes: the indent alone, or the number alone, or both.
++        let from = if indent.is_some() { item.at } else { item.at + item.indent };
++        let to = if marker.is_some() { item.at + item.indent + item.marker } else { item.at + item.indent };
++        let lead = format!("{}{}", indent.as_deref().unwrap_or(""), marker.as_deref().unwrap_or(""));
++        let grown = lead.len() as isize - (to - from) as isize;
++        // The indent as it is after the change, up to which a caret inside it may stay.
++        let keep = indent.as_ref().map_or(0, String::len);
++        for (pos, moved_to) in [(anchor, &mut new_anchor), (focus, &mut new_focus)] {
++            if pos >= to {
++                *moved_to += grown;
++            } else if pos >= from {
++                // Inside the indent it stays, or ends up where a shorter indent ends; before a
++                // number it stays before it, and inside one it goes behind the new one.
++                let inside = pos - from;
++                let mark = if indent.is_some() { item.indent } else { 0 };
++                let lands = match inside.cmp(&mark) {
++                    std::cmp::Ordering::Less => inside.min(keep),
++                    std::cmp::Ordering::Equal => keep,
++                    std::cmp::Ordering::Greater => lead.len(),
++                };
++                *moved_to += lands as isize - inside as isize;
+             }
+         }
+-        edits.push((at..at + len, indent));
++        edits.push((from..to, lead));
+     }
+     Some(Shift { edits, anchor: new_anchor as usize, focus: new_focus as usize })
+ }
+@@ -203,7 +320,7 @@ mod tests {
+ 
+     #[test]
+     fn numbers_take_their_marker_width() {
+-        assert_eq!(run("1. a\n2. b|", false).as_deref(), Some("1. a\n   2. b|"));
++        assert_eq!(run("1. a\n2. b|", false).as_deref(), Some("1. a\n   1. b|"));
+         assert_eq!(run("10. a\n- b|", false).as_deref(), Some("10. a\n    - b|"));
+         assert_eq!(run("1. a\n   - b|", true).as_deref(), Some("1. a\n- b|"));
+     }
+@@ -225,6 +342,32 @@ mod tests {
+         assert_eq!(run("- a\n|- b\n|- c", false).as_deref(), Some("- a\n  |- b\n|- c"));
+     }
+ 
++    #[test]
++    fn numbers_count_on_where_an_item_left_or_joined() {
++        assert_eq!(run("1. a\n2. b\n3. c|\n4. d", false).as_deref(), Some("1. a\n2. b\n   1. c|\n3. d"));
++        assert_eq!(run("10. a\n11. elf|", false).as_deref(), Some("10. a\n    1. elf|"));
++        assert_eq!(run("1. a\n   1. b|\n   2. c\n2. d", true).as_deref(), Some("1. a\n2. b|\n   1. c\n3. d"));
++        assert_eq!(run("1. a\n   1. x\n2. b|\n3. c", false).as_deref(), Some("1. a\n   1. x\n   2. b|\n2. c"));
++        assert_eq!(run("1. a\n   1. x\n   2. y|\n2. b", true).as_deref(), Some("1. a\n   1. x\n2. y|\n3. b"));
++    }
++
++    #[test]
++    fn a_start_a_sign_and_other_lists_stay() {
++        // A list that starts past 1 keeps its start; the moved item leads its new list at 1.
++        assert_eq!(run("5. a\n6. b|\n7. c", false).as_deref(), Some("5. a\n   1. b|\n6. c"));
++        // The sign of the list it joins.
++        assert_eq!(run("1) a\n   1) x\n2. b|", false).as_deref(), Some("1) a\n   1) x\n   2) b|"));
++        // A list no item left or joined keeps its numbers, gaps and all.
++        assert_eq!(run("1. a\n   2. x\n   5. y\n2. b\n3. c|", false).as_deref(), Some("1. a\n   2. x\n   5. y\n2. b\n   1. c|"));
++        // Dashes stay dashes, and text under an item does not end its list.
++        assert_eq!(run("1. a\n   more\n2. b\n- c|\n3. d", false).as_deref(), Some("1. a\n   more\n2. b\n   - c|\n3. d"));
++        // The caret inside a number that changes lands behind the new one.
++        assert_eq!(run("1. a\n2. b\n3|. c", false).as_deref(), Some("1. a\n2. b\n   1.| c"));
++        assert_eq!(run("1. a\n|2. b\n3. c|", false).as_deref(), Some("1. a\n   |1. b\n   2. c|"));
++        // Two items that move together count on from each other.
++        assert_eq!(run("1. a\n   1. |x\n   2. y|\n   3. z\n2. b", true).as_deref(), Some("1. a\n2. |x\n3. y|\n   1. z\n4. b"));
++    }
++
+     #[test]
+     fn other_lines_keep_tab() {
+         for text in ["text|", "+ a|", "* a|", "-a|", "```\n- a|\n```", "- a\ntext|", "- |a\ntext|", "- ```|"] {

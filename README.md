@@ -100,6 +100,7 @@ Die App ist nicht signiert. Nach dem Laden über den Browser zeigt Windows beim 
 | `0048-list-wrap-indent.patch` | Bricht ein Listenpunkt im Eingabefeld um, beginnen die Folgezeilen unter seinem Text. |
 | `0049-family-rows.patch` | Forks und Unteragenten einer Session stehen je hinter einer eigenen Sammelzeile mit Anzahl und Status. Beide sind anfangs eingeklappt, nur die offene Session bleibt einzeln sichtbar. |
 | `0050-fold-keys.patch` | ⌘→ klappt die Unterzeilen der aktuellen Session auf, ⌘← klappt sie ein. Auf einer fokussierten Überschrift gilt das für deren Abschnitt. Beide Kürzel sind änderbar. |
+| `0051-list-renumber.patch` | ⇥ und ⇧⇥ zählen nummerierte Listen neu: Der verschobene Punkt bekommt die nächste Nummer seiner neuen Ebene, die Geschwister danach rücken lückenlos nach. ⌘Z stellt alles in einem Schritt wieder her. |
 
 Die früheren Patches 0010, 0017, 0018, 0020 und 0025 änderten nur die Sitzungszeile. Seit der Umstellung auf OpenCode v2.6.6 steckt ihr Endstand in `0007-sidebar-row-head.patch`.
 
