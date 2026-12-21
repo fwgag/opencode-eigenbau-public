@@ -1,0 +1,375 @@
+diff --git a/packages/desktop/apps/desktop/src/surfaces/files/mod.rs b/packages/desktop/apps/desktop/src/surfaces/files/mod.rs
+index d6df8d8..97a2a23 100644
+--- a/packages/desktop/apps/desktop/src/surfaces/files/mod.rs
++++ b/packages/desktop/apps/desktop/src/surfaces/files/mod.rs
+@@ -5,6 +5,7 @@ pub use opencode_feature_files::*;
+ pub(crate) mod pdf;
+ pub(crate) mod pose;
+ pub(crate) mod reply;
++pub(crate) mod tool_paths;
+ pub(crate) mod split;
+ 
+ pub(crate) use self::pose::{
+@@ -136,6 +137,10 @@ impl FilesHost for App {
+         Some((base, dir))
+     }
+ 
++    fn session_tool_paths(&self, sid: &str, codes: &[String]) -> Vec<String> {
++        tool_paths::named(self, sid, codes, &self.home_directory())
++    }
++
+     fn session_physical_directory(&self, sid: &str) -> Option<String> {
+         let dir = self.session_directory(sid).filter(|d| !d.is_empty()).unwrap_or_else(|| self.draft_dir());
+         if dir.is_empty() {
+diff --git a/packages/desktop/apps/desktop/src/surfaces/files/reply.rs b/packages/desktop/apps/desktop/src/surfaces/files/reply.rs
+index 00dc90c..75c29b8 100644
+--- a/packages/desktop/apps/desktop/src/surfaces/files/reply.rs
++++ b/packages/desktop/apps/desktop/src/surfaces/files/reply.rs
+@@ -621,7 +621,24 @@ pub(crate) fn menu(app: &mut App, href: &str, press: PointerPress, tx: &mut Tx)
+     };
+     // Verify local fixed drive / MNT_LOCAL and zero reparse points BEFORE touching disk so
+     // right-clicking a mapped drive, subst-to-UNC, junction, or autofs link never leaks credentials.
+-    let Ok(verified) = browser_policy::verify_local_path(&path) else { return false };
++    let mut verified = browser_policy::verify_local_path(&path).ok().filter(|v| v.is_file || v.is_dir);
++    // Personal patch: code naming a file the session's folder does not hold, which a tool call
++    // of the session named: the menu is that file's.
++    if verified.is_none()
++        && let Some(code) = href.strip_prefix(opencode_ui::style::CODE_LINK)
++        && let Some(sid) = app.active_session_id().map(str::to_owned)
++    {
++        let home = app.home_directory().into_owned();
++        let mut found = super::tool_paths::named(app, &sid, &[code.trim().to_owned()], &home)
++            .into_iter()
++            .filter_map(|p| browser_policy::verify_local_path(&p).ok())
++            .filter(|v| v.is_file || v.is_dir);
++        verified = match (found.next(), found.next()) {
++            (Some(one), None) => Some(one),
++            _ => None,
++        };
++    }
++    let Some(verified) = verified else { return false };
+     let is_plain_dir = verified.is_dir
+         && !browser_policy::is_macos_bundle(&verified.path)
+         && !browser_policy::is_clsid_folder_name(&verified.path);
+@@ -630,19 +647,23 @@ pub(crate) fn menu(app: &mut App, href: &str, press: PointerPress, tx: &mut Tx)
+         menu.item(Item::new("manager", t!("plugin.file.open.ariaLabel", app = manager)))
+     } else if verified.is_file {
+         // Open uses the same in-app routing as a click, even for files outside the project.
+-        menu.item(Item::new("open", t!("ui.sessionReview.openFile")))
+-            .item(Item::new("manager", t!("plugin.file.view.reveal", app = manager)))
++        menu.item(Item::new("open", t!("rune.link.menu.openFile")))
++            .item(Item::new("manager", t!("rune.link.menu.reveal", app = manager)))
+     } else if verified.is_dir {
+-        menu.item(Item::new("manager", t!("plugin.file.view.reveal", app = manager)))
++        menu.item(Item::new("manager", t!("rune.link.menu.reveal", app = manager)))
+     } else {
+         return false;
+     };
++    // Personal patch: the path, for a terminal or another app.
++    let menu = menu.item(Item::new("copy", t!("rune.link.menu.copyPath")));
+     let reveal_path = verified.path;
++    let copy_path = reveal_path.clone();
+     let open_href = href.to_owned();
+     popup::open(app, menu, press, tx, move |app, id, tx| match id {
+         Some("open") => app.open_reply_link(&open_href, tx),
+         Some("manager") if is_plain_dir && app.can_open_in() => app.open_in_at(crate::open_in::FINDER, &reveal_path),
+         Some("manager") => crate::open_in::reveal_abs(app, reveal_path),
++        Some("copy") => tx.copy(copy_path),
+         _ => {}
+     });
+     true
+diff --git a/packages/desktop/apps/desktop/src/surfaces/files/tool_paths.rs b/packages/desktop/apps/desktop/src/surfaces/files/tool_paths.rs
+new file mode 100644
+index 0000000..d06d36b
+--- /dev/null
++++ b/packages/desktop/apps/desktop/src/surfaces/files/tool_paths.rs
+@@ -0,0 +1,103 @@
++//! Personal patch: where a session's tool calls named a file. A reply often names a file it made
++//! by its name alone; when the session's folder holds no such file, the calls that read, wrote
++//! or made it say where it lies.
++
++use opencode_kit::model::{Message, Part};
++use serde_json::Value;
++
++use crate::App;
++
++/// The newest calls read, the start of each one's output, and the paths gathered at most.
++const CALLS: usize = 400;
++const OUTPUT: usize = 16 * 1024;
++const FOUND: usize = 32;
++
++/// The absolute paths session `sid`'s tool calls named, in what they were given or what they
++/// returned, that end with one of the relative paths `codes` name. `home` stands for a leading `~`.
++pub(crate) fn named(app: &App, sid: &str, codes: &[String], home: &str) -> Vec<String> {
++    let _paused = rune::tracked::Paused::new();
++    let tails: Vec<String> = codes.iter().filter_map(|code| tail(code)).collect();
++    let mut out = Vec::new();
++    if tails.is_empty() {
++        return out;
++    }
++    let Some(transcript) = rune::Tracked::untracked(&app.transcripts).get(sid) else { return out };
++    let mut calls = 0;
++    for message in transcript.messages.iter().rev() {
++        let Message::Assistant(reply) = message else { continue };
++        for part in reply.parts.iter() {
++            let Part::Tool(tool) = part else { continue };
++            calls += 1;
++            let mut read = |text: &str| {
++                for tail in &tails {
++                    gather(text, tail, home, &mut out);
++                }
++            };
++            strings(&tool.payload.input(), &mut read);
++            if let Some(output) = tool.payload.output_prefix(&tool.status, OUTPUT) {
++                read(output.as_ref());
++            }
++        }
++        if calls >= CALLS || out.len() >= FOUND {
++            break;
++        }
++    }
++    out.truncate(FOUND);
++    out
++}
++
++/// `/` and the relative path `code` names, without its line and a leading `./` or `../`; none for
++/// a path that says where it lies.
++fn tail(code: &str) -> Option<String> {
++    let path = crate::files::code_paths::path_line_suffix(code.trim()).0.replace('\\', "/");
++    let mut rest = path.as_str();
++    while let Some(next) = rest.strip_prefix("./").or_else(|| rest.strip_prefix("../")) {
++        rest = next;
++    }
++    (!rest.is_empty() && !rest.starts_with(['/', '~']) && !rest.contains(':')).then(|| format!("/{rest}"))
++}
++
++fn strings(value: &Value, read: &mut dyn FnMut(&str)) {
++    match value {
++        Value::String(text) => read(text),
++        Value::Array(items) => items.iter().for_each(|item| strings(item, read)),
++        Value::Object(fields) => fields.values().for_each(|field| strings(field, read)),
++        _ => {}
++    }
++}
++
++/// The paths in `text` that end with `tail`: the word around each place it stands, and, for a
++/// path with spaces, what stands between the quotes or on the line around it.
++fn gather(text: &str, tail: &str, home: &str, out: &mut Vec<String>) {
++    for (at, _) in text.match_indices(tail) {
++        let end = at + tail.len();
++        // A longer name goes on here: `clip.mp4.part`, `clip.mp4-old`.
++        let mut after = text[end..].chars();
++        let goes_on = match after.next() {
++            Some('.') => after.next().is_some_and(char::is_alphanumeric),
++            Some(c) => c.is_alphanumeric() || matches!(c, '_' | '-' | '/'),
++            None => false,
++        };
++        if goes_on {
++            continue;
++        }
++        let quote = |c: char| matches!(c, '"' | '\'' | '`' | '\n' | '\r');
++        let word = |c: char| quote(c) || c.is_whitespace() || matches!(c, '=' | '(' | '[' | '<' | '>' | ',' | ';' | '|');
++        for start in [after_last(&text[..at], &word), after_last(&text[..at], &quote)] {
++            let found = text[start..end].trim_start();
++            let path = match found.strip_prefix("~/") {
++                Some(rest) if !home.is_empty() => format!("{}/{rest}", home.trim_end_matches('/')),
++                _ if found.starts_with('/') => found.to_owned(),
++                _ => continue,
++            };
++            if !path.contains("/../") && !path.starts_with("//") && !out.contains(&path) {
++                out.push(path);
++            }
++        }
++    }
++}
++
++/// Where `text` goes on after the last character `ends` holds for.
++fn after_last(text: &str, ends: &dyn Fn(char) -> bool) -> usize {
++    text.char_indices().rev().find(|&(_, c)| ends(c)).map_or(0, |(i, c)| i + c.len_utf8())
++}
+diff --git a/packages/desktop/crates/opencode-i18n/locales/rune/de.json b/packages/desktop/crates/opencode-i18n/locales/rune/de.json
+index e801eb9..e6f7046 100644
+--- a/packages/desktop/crates/opencode-i18n/locales/rune/de.json
++++ b/packages/desktop/crates/opencode-i18n/locales/rune/de.json
+@@ -586,5 +586,8 @@
+   "rune.settings.shortcuts.promptNeedsModifier": "Verwende für Prompt-Kurzbefehle eine Zusatztaste, die Eingabetaste oder eine Funktionstaste.",
+   "rune.sections.none": "Ohne Abschnitt",
+   "rune.command.rows.unfold": "Unterzeilen ausklappen",
+-  "rune.command.rows.fold": "Unterzeilen einklappen"
++  "rune.command.rows.fold": "Unterzeilen einklappen",
++  "rune.link.menu.openFile": "Öffnen",
++  "rune.link.menu.reveal": "Im {{app}} zeigen",
++  "rune.link.menu.copyPath": "Pfad kopieren"
+ }
+diff --git a/packages/desktop/crates/opencode-i18n/locales/rune/en.json b/packages/desktop/crates/opencode-i18n/locales/rune/en.json
+index 2881725..eb797f5 100644
+--- a/packages/desktop/crates/opencode-i18n/locales/rune/en.json
++++ b/packages/desktop/crates/opencode-i18n/locales/rune/en.json
+@@ -870,5 +870,8 @@
+   "rune.settings.shortcuts.promptNeedsModifier": "Use a modifier key, Enter, or a function key for prompt shortcuts.",
+   "rune.sections.none": "No section",
+   "rune.command.rows.unfold": "Unfold rows below",
+-  "rune.command.rows.fold": "Fold rows below"
++  "rune.command.rows.fold": "Fold rows below",
++  "rune.link.menu.openFile": "Open",
++  "rune.link.menu.reveal": "Show in {{app}}",
++  "rune.link.menu.copyPath": "Copy path"
+ }
+diff --git a/packages/desktop/features/files/src/code_paths.rs b/packages/desktop/features/files/src/code_paths.rs
+index 62dcdc7..0c7343d 100644
+--- a/packages/desktop/features/files/src/code_paths.rs
++++ b/packages/desktop/features/files/src/code_paths.rs
+@@ -83,7 +83,7 @@ mod shadow;
+ mod syntax;
+ pub use media::{MediaProbe, reply_media_found};
+ pub(crate) use replies::Replies;
+-pub(crate) use resolve::{absolute_path_is_dir, execute_check_code_path, execute_resolve_code_link};
++pub(crate) use resolve::{absolute_path_is_dir, execute_check_code_path, execute_resolve_code_link, tool_path};
+ use shadow::{outside_paths_in, shadowed_by_outside};
+ pub use syntax::{path_line_suffix, reads_as_path};
+ use syntax::{file_link, is_absolute_link, strip_parent_prefix};
+@@ -231,8 +231,11 @@ pub fn reply_code_links(host: &dyn FilesHost, session: &str, body: &str, live: b
+     let dir = link_directory(host, sid);
+     let home = host.home_directory().into_owned();
+     let waker = host.waker();
++    let named = codes.clone();
+     let raw = host.files_untracked().replies.read(sid, codes, &server.base, || dir.clone(), &home, waker.as_ref(), |_| {
+-        replies::Resolver::Reply { server: server.clone(), dir: dir.clone(), home: home.clone() }
++        // Personal patch: read once per round of checks, not per frame.
++        let known = host.session_tool_paths(sid, &named);
++        replies::Resolver::Reply { server: server.clone(), dir: dir.clone(), home: home.clone(), known }
+     })?;
+     let need_shadow_check = raw.iter().any(|(code, hit)| match hit {
+         ReplyMatch::Substituted(_) | ReplyMatch::Picker => true,
+@@ -315,7 +318,9 @@ pub fn open_code_path(host: &mut dyn FilesHost, code: &str, tx: &mut Tx) {
+         return;
+     };
+     let dir = link_directory(host, &sid);
++    let known = host.session_tool_paths(&sid, &[code.to_owned()]);
+     host.spawn_job(FilesJob::ResolveCodeLink {
++        known,
+         session_id: sid,
+         server_base,
+         directory: dir,
+diff --git a/packages/desktop/features/files/src/code_paths/replies.rs b/packages/desktop/features/files/src/code_paths/replies.rs
+index 03b54ea..32da815 100644
+--- a/packages/desktop/features/files/src/code_paths/replies.rs
++++ b/packages/desktop/features/files/src/code_paths/replies.rs
+@@ -21,15 +21,15 @@ use super::syntax::{file_link, is_absolute_link, strip_parent_prefix};
+ use super::{FAILED_FOR, FOUND_FOR, MISSING_FOR, MISSING_LOCATION_FOR, MediaProbe, ReplyMatch};
+ 
+ pub(super) enum Resolver {
+-    Reply { server: Server, dir: String, home: String },
++    Reply { server: Server, dir: String, home: String, known: Vec<String> },
+     Media { server: Option<Server>, dir: String, probes: Vec<(String, MediaProbe)> },
+ }
+ 
+ impl Resolver {
+     async fn resolve(&self, code: &str, missing: &mut MissingParents) -> ResolveOutcome {
+         match self {
+-            Self::Reply { server, dir, home } => {
+-                super::resolve::resolve_reply_path(server, dir, home, code, missing).await
++            Self::Reply { server, dir, home, known } => {
++                super::resolve::resolve_reply_path(server, dir, home, code, known, missing).await
+             }
+             Self::Media { server, dir, probes } => {
+                 let Some((_, probe)) = probes.iter().find(|(k, _)| k == code) else {
+diff --git a/packages/desktop/features/files/src/code_paths/resolve.rs b/packages/desktop/features/files/src/code_paths/resolve.rs
+index 62b4f94..7933054 100644
+--- a/packages/desktop/features/files/src/code_paths/resolve.rs
++++ b/packages/desktop/features/files/src/code_paths/resolve.rs
+@@ -313,11 +313,37 @@ async fn machine_file_exists(srv: &Server, path: &str) -> bool {
+ /// opencode#65689) and network shares are no; an absolute path is listed in its folder (never
+ /// falling back to a workspace basename search); any other is searched for and tagged when the
+ /// match came from a suffix/basename substitution rather than an exact path.
++/// Personal patch: the one existing file or folder among `known`, the absolute paths a session's
++/// tool calls named, that ends with the relative `path`. A name that fits several stays text.
++pub(crate) async fn tool_path(srv: &Server, dir: &str, path: &str, known: &[String]) -> Option<ResolvedCodeLink> {
++    let query = strip_parent_prefix(path);
++    if query.is_empty() || query == ".." {
++        return None;
++    }
++    let tail = format!("/{query}");
++    let mut seen: Vec<&str> = Vec::new();
++    let mut hit = None;
++    for candidate in known.iter().filter(|c| c.ends_with(&tail) && is_absolute_link(c)).take(8) {
++        if seen.contains(&candidate.as_str()) {
++            continue;
++        }
++        seen.push(candidate.as_str());
++        if let FsFetch::Ok(Some(kind)) = absolute_path_kind_status(srv, dir, candidate).await {
++            if hit.is_some() {
++                return None;
++            }
++            hit = Some(kind.into_link(candidate.clone()));
++        }
++    }
++    hit
++}
++
+ pub(super) async fn resolve_reply_path(
+     srv: &Server,
+     dir: &str,
+     home: &str,
+     code: &str,
++    known: &[String],
+     missing: &mut MissingParents,
+ ) -> ResolveOutcome {
+     if browser_policy::is_raw_unc_href(code) {
+@@ -351,7 +377,12 @@ pub(super) async fn resolve_reply_path(
+         if opencode_kit::path::is_absolute(&path) {
+             return ResolveOutcome::Missing;
+         }
+-        return match resolve_code_link_status(srv, dir, &path, missing).await {
++        let found = resolve_code_link_status(srv, dir, &path, missing).await;
++        // Personal patch: a name the workspace does not hold may be a file a tool call named.
++        if matches!(found, FsFetch::Ok(None) | FsFetch::MissingPath) && tool_path(srv, dir, &path, known).await.is_some() {
++            return ResolveOutcome::Found(ReplyMatch::Exact { outside: true });
++        }
++        return match found {
+             FsFetch::Ok(Some(ResolvedCodeLink::File(entry) | ResolvedCodeLink::Directory(entry)))
+                 if is_absolute_link(&entry) =>
+             {
+diff --git a/packages/desktop/features/files/src/host.rs b/packages/desktop/features/files/src/host.rs
+index 21a1f45..237b3a2 100644
+--- a/packages/desktop/features/files/src/host.rs
++++ b/packages/desktop/features/files/src/host.rs
+@@ -82,6 +82,8 @@ pub enum FilesJob {
+         path: String,
+         code: String,
+         lines: Option<(u32, u32)>,
++        /// Personal patch: where the session's tool calls named a file of this name.
++        known: Vec<String>,
+     },
+ }
+ 
+@@ -132,6 +134,11 @@ pub trait FilesHost: opencode_kernel::AppEnv + opencode_kernel::AppFeedback {
+     fn files_mut(&mut self) -> &mut FilesPane;
+     /// Marks files pane state dirty when interior-mutable state (reply link answers) changed.
+     fn touch_files(&self) {}
++    /// Personal patch: the absolute paths session `sid`'s tool calls named that end with one of
++    /// the paths `codes` name, for a file a reply names without saying where it lies.
++    fn session_tool_paths(&self, _sid: &str, _codes: &[String]) -> Vec<String> {
++        Vec::new()
++    }
+ 
+     /// Working directory of session `sid`, if loaded.
+     fn session_directory(&self, sid: &str) -> Option<&str>;
+diff --git a/packages/desktop/features/files/src/ops.rs b/packages/desktop/features/files/src/ops.rs
+index b667664..1a0eb33 100644
+--- a/packages/desktop/features/files/src/ops.rs
++++ b/packages/desktop/features/files/src/ops.rs
+@@ -19,8 +19,11 @@ pub async fn execute_job(server: &Server, job: FilesJob) -> FilesReply {
+             let exists = code_paths::execute_check_code_path(server, &directory, &target).await;
+             FilesReply::CodePathChecked { session_id, server_base, directory, doc_path, code, exists }
+         }
+-        FilesJob::ResolveCodeLink { session_id, server_base, directory, path, code, lines } => {
+-            let target = code_paths::execute_resolve_code_link(server, &directory, &path).await;
++        FilesJob::ResolveCodeLink { session_id, server_base, directory, path, code, lines, known } => {
++            let mut target = code_paths::execute_resolve_code_link(server, &directory, &path).await;
++            if target.is_none() {
++                target = code_paths::tool_path(server, &directory, &path, &known).await;
++            }
+             FilesReply::CodeLinkResolved { session_id, server_base, directory, code, lines, target }
+         }
+     }
