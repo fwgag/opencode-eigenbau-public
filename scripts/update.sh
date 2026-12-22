@@ -44,7 +44,7 @@ if git merge-base --is-ancestor refs/heads/upstream HEAD; then
   exit 0
 fi
 branch="opencode-$tag"
-[ "$(git branch --show-current)" = "$branch" ] || git switch --quiet --create "$branch"
+git switch --quiet "$branch" 2> /dev/null || git switch --quiet --create "$branch"
 if git -c merge.conflictStyle=zdiff3 -c merge.renameLimit=20000 merge --no-ff -m "OpenCode $tag" upstream > /dev/null; then
   echo "OpenCode $tag ist ohne Konflikte auf dem Zweig $branch zusammengeführt."
 else
