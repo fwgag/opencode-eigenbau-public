@@ -23,7 +23,7 @@ Dienstags um 9 Uhr prüft eine OpenCode-Automatisierung, ob es eine neue Version
 1. `scripts/update.sh`. Konflikte lösen nach der Regel unten, dann `git add` und `git commit`.
 2. Durchsehen, was die Version neu mitbringt: `git log -1 upstream` und `git diff upstream~ upstream --stat -- packages/desktop`, dazu die Versionshinweise von OpenCode.
 3. Zweig hochladen, `gh workflow run build.yml --ref opencode-<version> -f stage=check`. Fehler beheben, bis die Prüfung grün ist.
-4. `gh workflow run build.yml --ref opencode-<version> -f stage=all` baut Mac und Windows und legt eine Vorabversion ab. Ihr Name endet auf den Inhalt des Codes, zum Beispiel `v2.6.7-e1ab97d1`. Derselbe Stand ergibt auf jedem Zweig denselben Namen, ein zweiter Bau für `main` entfällt.
+4. `gh workflow run build.yml --ref opencode-<version> -f stage=all` baut Mac und Windows und legt eine Vorabversion ab. Ihr Name endet auf den Inhalt des Codes, zum Beispiel `v2.6.7-e1ab97d1`. Derselbe Stand ergibt auf jedem Zweig denselben Namen, ein zweiter Bau für `main` entfällt. Meldet ein Lauf, dass keine Maschine frei war („not acquired by Runner“), genügt `gh run rerun <lauf> --failed`.
 5. Die Mac-App laden und `python3 -I tests/run.py <app> <zielordner>` ausführen. Die Bilder ansehen.
 6. `main` per Fast-Forward nachziehen, `main` und `upstream` hochladen, die Ausgabe freigeben: `gh release edit <ausgabe> --prerelease=false --latest`.
 7. `scripts/update-on-quit.sh <ausgabe>`. Die App wechselt beim nächsten Beenden und öffnet sich wieder.
