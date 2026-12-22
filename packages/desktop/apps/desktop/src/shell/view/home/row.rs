@@ -147,8 +147,6 @@ pub(super) struct RowMeta<'a> {
     pub server: &'a opencode_kit::servers::ServerKey,
     pub project: Option<&'a model::Project>,
     pub name: Cow<'a, str>,
-    /// Personal patch: the name beside the title, led by the session's own project.
-    pub label: String,
     /// Personal patch: the session is a fork (`navigation::forks`).
     pub fork: bool,
     pub open: bool,
@@ -163,7 +161,7 @@ impl<'a> RowMeta<'a> {
     pub(super) fn of(s: &'a App, ses: &'a SessionInfo, snap: &HomeStatusSnap<'_>, stacked_row: bool) -> Self {
         let server = crate::servers::runtime::active(s);
         let project = s.project_for_session(ses);
-        let label = project_or_dir_cow(project, &ses.directory).into_owned();
+        let name = project_or_dir_cow(project, &ses.directory);
         let fork = crate::shell::navigation::forks::is_fork(ses);
         // `HomeSessionIndicators`: a busy session shows its activity ring instead of the dot.
         let marks = snap.marks(&ses.id);
@@ -184,7 +182,7 @@ impl<'a> RowMeta<'a> {
             rune::Tracked::id(&s.appearance_state.icons),
             rune::Tracked::version(&s.appearance_state.icons),
         );
-        Self { server, project, name, label, fork, open, busy, unread, show_location, branch, icons_ver }
+        Self { server, project, name, fork, open, busy, unread, show_location, branch, icons_ver }
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -216,7 +214,7 @@ impl<'a> RowMeta<'a> {
             self.server.as_str(),
             (ses.id.as_str(), &*ses.title, ses.directory.as_str()),
             project_key,
-            (&*self.name, self.label.as_str(), self.fork, self.open, self.busy, self.unread, self.show_location, self.branch),
+            (&*self.name, self.fork, self.open, self.busy, self.unread, self.show_location, self.branch),
             (show_project, labels_w.to_bits(), stacked, gap.to_bits()),
         )
             .hash(h);
@@ -374,7 +372,7 @@ impl Parts {
         // reads (a left-to-right name in a right-to-left row would otherwise sit at the row's far end).
         let project_el = show_project.then(|| {
             row().key("project-room").grow(1.0).shrink().min_w(0.0).child(
-                text(meta.label.clone())
+                text(&*meta.name)
                     .key("project-name")
                     .font(project_font)
                     .color(p.muted)
