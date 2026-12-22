@@ -119,7 +119,7 @@ pub(super) fn titlebar(s: &App, p: &Pal, cx: &mut Cx<App>) -> Option<El> {
                 .window_drag_thresholded();
             return Some(col().key("titlebar").w_full().h(chrome.row_h).child(row));
         }
-        return Some(built.build(&crate::palette::kit(p)).window_drag_thresholded());
+        return Some(built.build(&crate::palette::kit(p)).role("group").window_drag_thresholded());
     }
     if !top {
         // Stationary titlebar toggle swaps immediately (`packages/app/src/shell/titlebar/titlebar.tsx:810`).
@@ -145,7 +145,7 @@ pub(super) fn titlebar(s: &App, p: &Pal, cx: &mut Cx<App>) -> Option<El> {
             };
             built = built.trailing(items);
         }
-        return Some(built.build(&crate::palette::kit(p)).window_drag_thresholded());
+        return Some(built.build(&crate::palette::kit(p)).role("group").window_drag_thresholded());
     }
     let bar = bar.leading(toggle_button(s, p, false, false));
     // `-me-0.5`: the first tab's avatar 10 from Search, past the row's gap and the tab's own inset (#63108).
@@ -160,6 +160,7 @@ pub(super) fn titlebar(s: &App, p: &Pal, cx: &mut Cx<App>) -> Option<El> {
         crate::keymap::overrides::version(),
         home_open,
         auto_open,
+        s.search_label(),
         // Personal patch: the tab filter's two buttons and Settings.
         (projects_on, groups_on, settings_open),
     );
@@ -170,7 +171,7 @@ pub(super) fn titlebar(s: &App, p: &Pal, cx: &mut Cx<App>) -> Option<El> {
             .center_y()
             .no_window_drag()
             .child(home_button(p, home_open))
-            .child(search_button(p))
+            .child(search_button(p, s.search_label()))
             .child(automations_button(p, auto_open))
             .child(projects_button(p, projects_on))
             .child(groups_button(p, groups_on))
@@ -205,7 +206,7 @@ pub(super) fn titlebar(s: &App, p: &Pal, cx: &mut Cx<App>) -> Option<El> {
         };
         bar = bar.trailing(items);
     }
-    Some(bar.tabs(strip).build(&crate::palette::kit(p)).window_drag_thresholded())
+    Some(bar.tabs(strip).build(&crate::palette::kit(p)).role("group").window_drag_thresholded())
 }
 
 /// Points before the row's first control: `ps-3.5` on Windows, `ps-[sidebar-inset - 2]` beside
@@ -331,9 +332,9 @@ fn home_button(p: &Pal, open: bool) -> El {
         })
 }
 
-fn search_button(p: &Pal) -> El {
-    nav_button(p, "search", t!("command.session.search"), &ic::MAGNIFYING_GLASS, false)
-        .help(t!("command.session.search")).help_keys(crate::keymap::Bind::SessionSearch.keycaps())
+fn search_button(p: &Pal, label: &'static str) -> El {
+    nav_button(p, "search", label, &ic::MAGNIFYING_GLASS, false)
+        .help(label).help_keys(crate::keymap::Bind::SessionSearch.keycaps())
         .matched(NAV_SEARCH).matched_crop().motion(GLIDE)
         .on_press(|s: &mut App, tx: &mut Tx| {
             s.close_settings();

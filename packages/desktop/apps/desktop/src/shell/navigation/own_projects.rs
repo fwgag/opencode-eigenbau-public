@@ -110,7 +110,7 @@ pub fn of_tab<'a>(s: &'a App, t: &Tab) -> Option<&'a str> {
 
 /// The "Projekt" submenu of a tab's or a session row's menu.
 pub fn menu_lines(s: &App, key: &str) -> Vec<Line> {
-    vec![Line::Sub { id: SUB.into(), title: "Eigenes Projekt".into(), menu: submenu(s, key) }]
+    vec![Line::Sub { id: SUB.into(), title: "Eigenes Projekt".into(), enabled: true, menu: submenu(s, key) }]
 }
 
 /// The "Projekt" submenu itself, for the session with `key`.
