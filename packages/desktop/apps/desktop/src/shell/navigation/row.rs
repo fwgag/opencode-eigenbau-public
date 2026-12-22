@@ -278,8 +278,8 @@ fn render_draft_row_inner(p: &Pal, uid: &str, id: &str, title: String, selected:
                 .on_press(move |s: &mut App, tx: &mut Tx| s.select_tab(&uid, tx))
                 .child(icon(&ic::EDIT, 14.0).color(p.icon_muted))
                 .child(
-                    // Draft rows match session rows: muted idle and text selected.
-                    { let font = section_head::row_font(p, selected); let t = text(title).font(font).color(section_head::row_ink(p, selected)); let t = if !selected { t.group_color(p.text) } else { t }; fade(t.grow(1.0).shrink().min_w(0.0), font) }
+                    // Personal patch: like session rows, the open draft shows by its fill alone.
+                    { let font = section_head::row_font(p, selected); let t = text(title).font(font).color(section_head::row_ink(p, false)); let t = if !selected { t.group_color(p.text) } else { t }; fade(t.grow(1.0).shrink().min_w(0.0), font) }
                         .dir(rune::Direction::Auto),
                 )
         })
@@ -460,13 +460,11 @@ fn render_session_row(
             // The actions end on the row's last column and sit centred on the row's content.
             let lane_h = 16.0;
             let inline = inline_actions(p, sr, actions, always_show_actions, lane_h);
-            // Like the old sidebar: the title is in the text colour while current, faint otherwise.
             let highlighted = selected || multi_selected;
-            // Personal patch: three strengths. In full while open or waiting for the person,
-            // weaker while working, weakest at rest.
+            // Personal patch: three strengths. In full while waiting for the person, weaker while
+            // working, weakest at rest. The open row shows by its fill alone.
             let title_ink = match sr.status {
                 _ if sr.archived => p.faint,
-                _ if highlighted => p.text,
                 Status::Approval | Status::Question | Status::Failed | Status::Unread => p.text,
                 Status::Working => p.muted,
                 Status::Idle => p.faint,

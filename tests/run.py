@@ -46,6 +46,15 @@ class Screen:
         label = (self.keys.get(key) or {}).get("label") or ""
         return [] if part in label else [f"{key} heißt „{label}“ statt „{part}“"]
 
+    def picked(self, text, like=None):
+        """Die offene Zeile hebt nur ihr Hintergrund hervor: Ihre Schrift ist nicht weiß, sondern wie in der Zeile `like`."""
+        def ink(title):
+            return next((e["color"] for e in self.elements if e.get("text") == title and "/nav-sessions-body/" in e["path"]), None)
+        fills = [e["fill"] for e in self.elements if e.get("itemSelected") and "/nav-sessions-body/" in e["path"]]
+        color, full = ink(text), (self.keys.get("prompt") or {}).get("color")
+        wrong = [f"Schrift der offenen Zeile: {color}"] if color in (None, full) or (like and color != ink(like)) else []
+        return wrong + ([] if fills and fills[0][7:] != "00" else [f"Hintergrund der offenen Zeile: {fills}"])
+
     def prompt(self, *lines):
         text = (self.keys.get("prompt") or {}).get("text") or ""
         found = [" ".join(line.split()) for line in text.split("\n")]
@@ -87,6 +96,8 @@ CASES = {
         *FORKS, "Fix footnote numbering in exported PDFs", "1 Unteragent", "11 Unteragenten",
         "Waiting subagent", "Working subagent 1", "Failed subagent") + s.shows("9 Min.")),
     "farben": ("subagents", LIST, [], lambda s: levels(s)),
+    "auswahl-ruhend": ("open", LIST, [key("ArrowDown", **CMD)], lambda s: s.picked("Idle fork", "Fork in another group")),
+    "auswahl-entwurf": ("closed", LIST, [tap("nav-new"), write("Nachfrage")], lambda s: s.picked("Nachfrage")),
     "aufklappen": ("closed", LIST, [key("ArrowRight", **CMD)], lambda s: s.shows(*FORKS, "11 Unteragenten")),
     "einklappen": ("open", LIST, [key("ArrowLeft", **CMD)], lambda s: s.lacks(*FORKS, "11 Unteragenten")),
     "naechste-sitzung": ("closed", LIST, [key("ArrowDown", **CMD)], lambda s: s.title("Upgrade the build to the 2026 toolchain")),
