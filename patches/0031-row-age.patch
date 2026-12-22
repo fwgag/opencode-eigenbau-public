@@ -1,5 +1,5 @@
 diff --git a/packages/desktop/apps/desktop/src/shell/navigation/model.rs b/packages/desktop/apps/desktop/src/shell/navigation/model.rs
-index 0da7b2c..67c8971 100644
+index 0da7b2cd..67c8971c 100644
 --- a/packages/desktop/apps/desktop/src/shell/navigation/model.rs
 +++ b/packages/desktop/apps/desktop/src/shell/navigation/model.rs
 @@ -137,6 +137,10 @@ pub struct NavSession {
@@ -22,7 +22,7 @@ index 0da7b2c..67c8971 100644
              hidden: self.hidden,
              hidden_at: self.hidden_at,
 diff --git a/packages/desktop/apps/desktop/src/shell/navigation/row.rs b/packages/desktop/apps/desktop/src/shell/navigation/row.rs
-index 5e2db1f..3a9eb6f 100644
+index 5e2db1f4..3a9eb6f0 100644
 --- a/packages/desktop/apps/desktop/src/shell/navigation/row.rs
 +++ b/packages/desktop/apps/desktop/src/shell/navigation/row.rs
 @@ -376,7 +376,7 @@ fn render_session_row(
@@ -35,7 +35,7 @@ index 5e2db1f..3a9eb6f 100644
      // row's drag offset and lifted flag join `row_ver` so only rows whose place changes rebuild.
      let draggable = sr.pinned && sr.depth == 0 && !sr.archived;
 diff --git a/packages/desktop/apps/desktop/src/shell/navigation/source.rs b/packages/desktop/apps/desktop/src/shell/navigation/source.rs
-index a729b89..855596b 100644
+index a729b895..855596b3 100644
 --- a/packages/desktop/apps/desktop/src/shell/navigation/source.rs
 +++ b/packages/desktop/apps/desktop/src/shell/navigation/source.rs
 @@ -421,6 +421,8 @@ fn collect_server<'a>(

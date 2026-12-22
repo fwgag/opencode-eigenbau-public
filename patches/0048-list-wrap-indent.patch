@@ -1,5 +1,5 @@
 diff --git a/packages/desktop/crates/session-view/src/composer/list_marks.rs b/packages/desktop/crates/session-view/src/composer/list_marks.rs
-index 772376b..d7e39b9 100644
+index 772376b2..d7e39b96 100644
 --- a/packages/desktop/crates/session-view/src/composer/list_marks.rs
 +++ b/packages/desktop/crates/session-view/src/composer/list_marks.rs
 @@ -19,10 +19,44 @@ fn ordered(marker: &str) -> bool {
@@ -66,7 +66,7 @@ index 772376b..d7e39b9 100644
      }
  }
 diff --git a/packages/desktop/crates/session-view/src/composer/view.rs b/packages/desktop/crates/session-view/src/composer/view.rs
-index 2121ccb..2c63580 100644
+index 2121ccb7..2c63580f 100644
 --- a/packages/desktop/crates/session-view/src/composer/view.rs
 +++ b/packages/desktop/crates/session-view/src/composer/view.rs
 @@ -194,7 +194,9 @@ fn prompt_field_face(p: &Pal, spec: PromptFieldSpec<'_>) -> El {

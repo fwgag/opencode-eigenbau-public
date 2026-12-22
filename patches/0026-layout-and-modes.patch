@@ -1,5 +1,5 @@
 diff --git a/packages/desktop/apps/desktop/src/shell/nav/layout_state.rs b/packages/desktop/apps/desktop/src/shell/nav/layout_state.rs
-index 0d770f0..439ff00 100644
+index 0d770f0b..439ff000 100644
 --- a/packages/desktop/apps/desktop/src/shell/nav/layout_state.rs
 +++ b/packages/desktop/apps/desktop/src/shell/nav/layout_state.rs
 @@ -327,6 +327,31 @@ impl App {
@@ -35,7 +35,7 @@ index 0d770f0..439ff00 100644
      /// It ends a tab drag, a rename and the peek first, so nothing is mid-gesture while the tabs fly.
      pub fn sync_tab_layout(&mut self, tx: &mut Tx) {
 diff --git a/packages/desktop/apps/desktop/src/shell/view/sidebar.rs b/packages/desktop/apps/desktop/src/shell/view/sidebar.rs
-index 4cea38f..f101a2e 100644
+index 4cea38f7..f101a2ed 100644
 --- a/packages/desktop/apps/desktop/src/shell/view/sidebar.rs
 +++ b/packages/desktop/apps/desktop/src/shell/view/sidebar.rs
 @@ -463,6 +463,8 @@ fn own_footer(p: &Pal) -> El {
@@ -48,7 +48,7 @@ index 4cea38f..f101a2e 100644
  }
  
 diff --git a/packages/desktop/apps/desktop/src/shell/view/sidebar/peek_chrome.rs b/packages/desktop/apps/desktop/src/shell/view/sidebar/peek_chrome.rs
-index 16bdf96..a4b28e4 100644
+index 16bdf96c..a4b28e40 100644
 --- a/packages/desktop/apps/desktop/src/shell/view/sidebar/peek_chrome.rs
 +++ b/packages/desktop/apps/desktop/src/shell/view/sidebar/peek_chrome.rs
 @@ -141,7 +141,7 @@ fn can_peek(s: &App) -> bool {
@@ -85,7 +85,7 @@ index 16bdf96..a4b28e4 100644
 \ No newline at end of file
 +}
 diff --git a/packages/desktop/apps/desktop/src/shell/view/titlebar.rs b/packages/desktop/apps/desktop/src/shell/view/titlebar.rs
-index f20ce2f..b071fab 100644
+index f20ce2f0..b071fab3 100644
 --- a/packages/desktop/apps/desktop/src/shell/view/titlebar.rs
 +++ b/packages/desktop/apps/desktop/src/shell/view/titlebar.rs
 @@ -147,6 +147,7 @@ pub(super) fn titlebar(s: &App, p: &Pal, cx: &mut Cx<App>) -> Option<El> {

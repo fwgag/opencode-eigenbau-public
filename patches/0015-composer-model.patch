@@ -1,5 +1,5 @@
 diff --git a/packages/desktop/apps/desktop/src/shell/view/composer/toolbar.rs b/packages/desktop/apps/desktop/src/shell/view/composer/toolbar.rs
-index 3181d0b..f7ed987 100644
+index 3181d0b9..f7ed987c 100644
 --- a/packages/desktop/apps/desktop/src/shell/view/composer/toolbar.rs
 +++ b/packages/desktop/apps/desktop/src/shell/view/composer/toolbar.rs
 @@ -31,14 +31,47 @@ struct ToolbarMeasured {
@@ -267,7 +267,7 @@ index 3181d0b..f7ed987 100644
 +    }
 +}
 diff --git a/packages/desktop/crates/opencode-pickers/src/presets/view.rs b/packages/desktop/crates/opencode-pickers/src/presets/view.rs
-index fc97a70..90ff2e3 100644
+index fc97a700..90ff2e3b 100644
 --- a/packages/desktop/crates/opencode-pickers/src/presets/view.rs
 +++ b/packages/desktop/crates/opencode-pickers/src/presets/view.rs
 @@ -160,8 +160,18 @@ fn trigger_label<'a>(pk: &'a Pickers, sel: &'a ModelRef) -> TriggerLabel<'a> {
@@ -314,7 +314,7 @@ index fc97a70..90ff2e3 100644
              rune::HasPopup::Dialog
          } else {
 diff --git a/packages/desktop/crates/opencode-pickers/src/view.rs b/packages/desktop/crates/opencode-pickers/src/view.rs
-index c254a49..a2ddd21 100644
+index c254a492..a2ddd218 100644
 --- a/packages/desktop/crates/opencode-pickers/src/view.rs
 +++ b/packages/desktop/crates/opencode-pickers/src/view.rs
 @@ -355,6 +355,13 @@ pub fn model_label_w(

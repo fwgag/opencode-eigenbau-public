@@ -1,6 +1,6 @@
 diff --git a/packages/desktop/apps/desktop/src/shell/navigation/forks.rs b/packages/desktop/apps/desktop/src/shell/navigation/forks.rs
 new file mode 100644
-index 0000000..98e3f89
+index 00000000..98e3f892
 --- /dev/null
 +++ b/packages/desktop/apps/desktop/src/shell/navigation/forks.rs
 @@ -0,0 +1,143 @@
@@ -148,7 +148,7 @@ index 0000000..98e3f89
 +    }
 +}
 diff --git a/packages/desktop/apps/desktop/src/shell/navigation/list/section.rs b/packages/desktop/apps/desktop/src/shell/navigation/list/section.rs
-index 801eae5..176677d 100644
+index 801eae50..176677d4 100644
 --- a/packages/desktop/apps/desktop/src/shell/navigation/list/section.rs
 +++ b/packages/desktop/apps/desktop/src/shell/navigation/list/section.rs
 @@ -24,7 +24,7 @@ fn section_title(heading: &SectionHeading) -> String {
@@ -169,7 +169,7 @@ index 801eae5..176677d 100644
          sec.unread.len().hash(&mut h);
          for (srv, id) in sec.unread.iter() {
 diff --git a/packages/desktop/apps/desktop/src/shell/navigation/mod.rs b/packages/desktop/apps/desktop/src/shell/navigation/mod.rs
-index ef9a404..abf2664 100644
+index ef9a4048..abf2664a 100644
 --- a/packages/desktop/apps/desktop/src/shell/navigation/mod.rs
 +++ b/packages/desktop/apps/desktop/src/shell/navigation/mod.rs
 @@ -5,6 +5,7 @@
@@ -190,7 +190,7 @@ index ef9a404..abf2664 100644
              model::SectionHeading::Status(_)
              | model::SectionHeading::Date(_)
 diff --git a/packages/desktop/apps/desktop/src/shell/navigation/model.rs b/packages/desktop/apps/desktop/src/shell/navigation/model.rs
-index 4dcdd8a..64d19e7 100644
+index 4dcdd8ac..64d19e7c 100644
 --- a/packages/desktop/apps/desktop/src/shell/navigation/model.rs
 +++ b/packages/desktop/apps/desktop/src/shell/navigation/model.rs
 @@ -215,6 +215,9 @@ pub struct ViewInput {
@@ -222,7 +222,7 @@ index 4dcdd8a..64d19e7 100644
      Hidden,
  }
 diff --git a/packages/desktop/apps/desktop/src/shell/navigation/source.rs b/packages/desktop/apps/desktop/src/shell/navigation/source.rs
-index f38d88e..4870e09 100644
+index f38d88e0..4870e095 100644
 --- a/packages/desktop/apps/desktop/src/shell/navigation/source.rs
 +++ b/packages/desktop/apps/desktop/src/shell/navigation/source.rs
 @@ -437,7 +437,7 @@ fn collect_server<'a>(
@@ -273,7 +273,7 @@ index f38d88e..4870e09 100644
          drafts: SharedSlice::from(drafts),
          pins: SharedSlice::from(pin_keys),
 diff --git a/packages/desktop/apps/desktop/src/shell/navigation/tabs.rs b/packages/desktop/apps/desktop/src/shell/navigation/tabs.rs
-index 92c4ef0..3bd796c 100644
+index 92c4ef08..3bd796c9 100644
 --- a/packages/desktop/apps/desktop/src/shell/navigation/tabs.rs
 +++ b/packages/desktop/apps/desktop/src/shell/navigation/tabs.rs
 @@ -15,8 +15,11 @@ const EMPTY_TEXT: TextStyle = TextStyle::new(12.0, 500.0).lh(16.0);
@@ -299,7 +299,7 @@ index 92c4ef0..3bd796c 100644
      (shown, tab_strip::Sections::default())
  }
 diff --git a/packages/desktop/apps/desktop/src/shell/navigation/view_model.rs b/packages/desktop/apps/desktop/src/shell/navigation/view_model.rs
-index 7c064a3..66a4739 100644
+index 7c064a32..66a4739e 100644
 --- a/packages/desktop/apps/desktop/src/shell/navigation/view_model.rs
 +++ b/packages/desktop/apps/desktop/src/shell/navigation/view_model.rs
 @@ -248,7 +248,7 @@ pub fn project(input: &ViewInput, settings: &NavigationSettings, prev: Option<&L
@@ -331,7 +331,7 @@ index 7c064a3..66a4739 100644
          GroupBy::None => specs.push(Spec::sessions(
              "main",
 diff --git a/packages/desktop/apps/desktop/src/shell/view/home/list.rs b/packages/desktop/apps/desktop/src/shell/view/home/list.rs
-index 9dfa52b..6ff793c 100644
+index 9dfa52bc..6ff793ca 100644
 --- a/packages/desktop/apps/desktop/src/shell/view/home/list.rs
 +++ b/packages/desktop/apps/desktop/src/shell/view/home/list.rs
 @@ -156,6 +156,17 @@ impl App {
@@ -353,7 +353,7 @@ index 9dfa52b..6ff793c 100644
              let place = |ses: &&SessionInfo| h.get(ses.id.as_str()).map_or(usize::MAX, |&(at, _)| at);
              for list in rows.iter_mut().chain(folds.iter_mut().flat_map(|f| f.iter_mut().map(|f| &mut f.sessions))) {
 diff --git a/packages/desktop/apps/desktop/src/shell/view/tab_strip.rs b/packages/desktop/apps/desktop/src/shell/view/tab_strip.rs
-index 41674b6..5089236 100644
+index 41674b60..50892365 100644
 --- a/packages/desktop/apps/desktop/src/shell/view/tab_strip.rs
 +++ b/packages/desktop/apps/desktop/src/shell/view/tab_strip.rs
 @@ -150,7 +150,11 @@ fn compute_tab_meta<'a>(
@@ -370,7 +370,7 @@ index 41674b6..5089236 100644
          && with_prefixed_key("tab:", uid, |sel_key| super::sidebar::selection::is_selected(s, sel_key));
      let menu_open = menu_matches_tab(ctx.menu_on, t);
 diff --git a/packages/desktop/apps/desktop/src/shell/view/tab_strip/cache.rs b/packages/desktop/apps/desktop/src/shell/view/tab_strip/cache.rs
-index ff47465..e0cc912 100644
+index ff47465d..e0cc9124 100644
 --- a/packages/desktop/apps/desktop/src/shell/view/tab_strip/cache.rs
 +++ b/packages/desktop/apps/desktop/src/shell/view/tab_strip/cache.rs
 @@ -573,6 +573,13 @@ pub(super) fn build_cached_strip_data(

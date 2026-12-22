@@ -1,5 +1,5 @@
 diff --git a/packages/desktop/apps/desktop/src/shell/navigation/list.rs b/packages/desktop/apps/desktop/src/shell/navigation/list.rs
-index 828163b..9357f2f 100644
+index 828163b0..9357f2fa 100644
 --- a/packages/desktop/apps/desktop/src/shell/navigation/list.rs
 +++ b/packages/desktop/apps/desktop/src/shell/navigation/list.rs
 @@ -15,7 +15,7 @@ use opencode_ui::palette::Pal;
@@ -28,7 +28,7 @@ index 828163b..9357f2f 100644
          }
      }
 diff --git a/packages/desktop/apps/desktop/src/shell/navigation/row.rs b/packages/desktop/apps/desktop/src/shell/navigation/row.rs
-index 9cabbb9..5e2db1f 100644
+index 9cabbb90..5e2db1f4 100644
 --- a/packages/desktop/apps/desktop/src/shell/navigation/row.rs
 +++ b/packages/desktop/apps/desktop/src/shell/navigation/row.rs
 @@ -6,29 +6,133 @@ use opencode_i18n::t;
@@ -591,7 +591,7 @@ index 9cabbb9..5e2db1f 100644
  /// pointer above its neighbours while lifted, and steps aside as another passes it.
  fn pinned_drag(row_el: El, uid: &str, offset: f32, lifted: bool) -> El {
 diff --git a/packages/desktop/apps/desktop/src/shell/navigation/tab_filter.rs b/packages/desktop/apps/desktop/src/shell/navigation/tab_filter.rs
-index 0dfdb65..e40bdb2 100644
+index 0dfdb65a..e40bdb2a 100644
 --- a/packages/desktop/apps/desktop/src/shell/navigation/tab_filter.rs
 +++ b/packages/desktop/apps/desktop/src/shell/navigation/tab_filter.rs
 @@ -78,6 +78,19 @@ fn sections(s: &App) -> &crate::tabs::sections::Doc {
@@ -615,7 +615,7 @@ index 0dfdb65..e40bdb2 100644
      match filter {
          TabFilter::Waiting => waiting(s, t),
 diff --git a/packages/desktop/apps/desktop/src/shell/view/tab_strip.rs b/packages/desktop/apps/desktop/src/shell/view/tab_strip.rs
-index 5089236..a9fbc02 100644
+index 50892365..a9fbc025 100644
 --- a/packages/desktop/apps/desktop/src/shell/view/tab_strip.rs
 +++ b/packages/desktop/apps/desktop/src/shell/view/tab_strip.rs
 @@ -133,7 +133,7 @@ pub(super) struct TabMeta<'a> {
@@ -637,7 +637,7 @@ index 5089236..a9fbc02 100644
  }
  
 diff --git a/packages/desktop/apps/desktop/src/shell/view/tab_strip/cache.rs b/packages/desktop/apps/desktop/src/shell/view/tab_strip/cache.rs
-index e0cc912..c22f98b 100644
+index e0cc9124..c22f98b3 100644
 --- a/packages/desktop/apps/desktop/src/shell/view/tab_strip/cache.rs
 +++ b/packages/desktop/apps/desktop/src/shell/view/tab_strip/cache.rs
 @@ -154,8 +154,9 @@ pub(super) struct CachedTabData {
@@ -688,7 +688,7 @@ index e0cc912..c22f98b 100644
          }
      }
 diff --git a/packages/desktop/apps/desktop/src/shell/view/tab_strip/slot.rs b/packages/desktop/apps/desktop/src/shell/view/tab_strip/slot.rs
-index 73ee866..c3acc43 100644
+index 73ee8661..c3acc430 100644
 --- a/packages/desktop/apps/desktop/src/shell/view/tab_strip/slot.rs
 +++ b/packages/desktop/apps/desktop/src/shell/view/tab_strip/slot.rs
 @@ -524,7 +524,11 @@ pub(super) fn item<'a>(

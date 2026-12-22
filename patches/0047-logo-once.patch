@@ -1,5 +1,5 @@
 diff --git a/packages/desktop/apps/desktop/src/shell/navigation/row.rs b/packages/desktop/apps/desktop/src/shell/navigation/row.rs
-index f458366..170b6ff 100644
+index f458366f..170b6fff 100644
 --- a/packages/desktop/apps/desktop/src/shell/navigation/row.rs
 +++ b/packages/desktop/apps/desktop/src/shell/navigation/row.rs
 @@ -62,16 +62,26 @@ pub(crate) fn own_logo(p: &Pal, id: &str) -> El {

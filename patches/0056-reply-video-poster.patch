@@ -1,5 +1,5 @@
 diff --git a/packages/desktop/apps/desktop/src/plugin_host/native/embeds/poll.rs b/packages/desktop/apps/desktop/src/plugin_host/native/embeds/poll.rs
-index 79a79ee..759696d 100644
+index 79a79eef..759696df 100644
 --- a/packages/desktop/apps/desktop/src/plugin_host/native/embeds/poll.rs
 +++ b/packages/desktop/apps/desktop/src/plugin_host/native/embeds/poll.rs
 @@ -24,6 +24,20 @@ pub fn is_embed_tab(app: &App, tab_id: u64) -> bool {
@@ -53,7 +53,7 @@ index 79a79ee..759696d 100644
      for _tid in tabs {
          #[cfg(not(target_arch = "wasm32"))]
 diff --git a/packages/desktop/apps/desktop/src/shell/view/session/host.rs b/packages/desktop/apps/desktop/src/shell/view/session/host.rs
-index b37f4b9..dc8f9df 100644
+index b37f4b92..dc8f9df5 100644
 --- a/packages/desktop/apps/desktop/src/shell/view/session/host.rs
 +++ b/packages/desktop/apps/desktop/src/shell/view/session/host.rs
 @@ -477,7 +477,15 @@ impl session_view::TimelineHost for App {
@@ -74,7 +74,7 @@ index b37f4b9..dc8f9df 100644
      fn reply_media_width(&self) -> f32 {
          let width = self.content_width();
 diff --git a/packages/desktop/apps/desktop/src/surfaces/files/mod.rs b/packages/desktop/apps/desktop/src/surfaces/files/mod.rs
-index 103d213..cb8059a 100644
+index 103d2133..cb8059a4 100644
 --- a/packages/desktop/apps/desktop/src/surfaces/files/mod.rs
 +++ b/packages/desktop/apps/desktop/src/surfaces/files/mod.rs
 @@ -4,6 +4,8 @@ pub use opencode_feature_files::*;
@@ -97,7 +97,7 @@ index 103d213..cb8059a 100644
                  .with_render(crate::overlays::layer::MEDIA_LIGHTBOX, |s, cx| {
 diff --git a/packages/desktop/apps/desktop/src/surfaces/files/poster/mod.rs b/packages/desktop/apps/desktop/src/surfaces/files/poster/mod.rs
 new file mode 100644
-index 0000000..9529baa
+index 00000000..9529baad
 --- /dev/null
 +++ b/packages/desktop/apps/desktop/src/surfaces/files/poster/mod.rs
 @@ -0,0 +1,310 @@
@@ -413,7 +413,7 @@ index 0000000..9529baa
 +}
 diff --git a/packages/desktop/apps/desktop/src/surfaces/files/poster/server.rs b/packages/desktop/apps/desktop/src/surfaces/files/poster/server.rs
 new file mode 100644
-index 0000000..e91c8fc
+index 00000000..e91c8fc1
 --- /dev/null
 +++ b/packages/desktop/apps/desktop/src/surfaces/files/poster/server.rs
 @@ -0,0 +1,389 @@
@@ -807,7 +807,7 @@ index 0000000..e91c8fc
 +    Ok(hex)
 +}
 diff --git a/packages/desktop/apps/desktop/src/surfaces/files/reply.rs b/packages/desktop/apps/desktop/src/surfaces/files/reply.rs
-index 75c29b8..de9b4c3 100644
+index 75c29b84..de9b4c3a 100644
 --- a/packages/desktop/apps/desktop/src/surfaces/files/reply.rs
 +++ b/packages/desktop/apps/desktop/src/surfaces/files/reply.rs
 @@ -245,7 +245,8 @@ fn media_preview(app: &App, session: Option<&str>, href: &str, allow_audio: bool
@@ -846,7 +846,7 @@ index 75c29b8..de9b4c3 100644
  fn spawn_auth_media_load(
      app: &App,
 diff --git a/packages/desktop/crates/session-view/src/host.rs b/packages/desktop/crates/session-view/src/host.rs
-index 621f14b..a84087c 100644
+index 621f14b2..a84087ca 100644
 --- a/packages/desktop/crates/session-view/src/host.rs
 +++ b/packages/desktop/crates/session-view/src/host.rs
 @@ -281,6 +281,10 @@ pub trait TimelineHost: Sized + 'static {
@@ -861,7 +861,7 @@ index 621f14b..a84087c 100644
      fn fullscreen_reply_video(&mut self, _name: &str, _clip: std::rc::Rc<dyn AsRef<rune::Player>>, _tx: &mut Tx) {}
      fn load_reply_video(&mut self, _key: &media::ClipKey, _token: u64, _url: &str, _tx: &mut Tx) -> media::ReplyMediaLoad { media::ReplyMediaLoad::Failed }
 diff --git a/packages/desktop/crates/session-view/src/images/mod.rs b/packages/desktop/crates/session-view/src/images/mod.rs
-index fa526e5..794d044 100644
+index fa526e56..794d044b 100644
 --- a/packages/desktop/crates/session-view/src/images/mod.rs
 +++ b/packages/desktop/crates/session-view/src/images/mod.rs
 @@ -197,6 +197,11 @@ impl MediaStore {
@@ -877,7 +877,7 @@ index fa526e5..794d044 100644
          self.cache.borrow_mut()
              .get_or_insert_with(|| cache::WindowCache::new(self.waker.clone().unwrap_or_else(|| Arc::new(|| {}))))
 diff --git a/packages/desktop/crates/session-view/src/media/gallery.rs b/packages/desktop/crates/session-view/src/media/gallery.rs
-index 9ec4a92..29cfa0f 100644
+index 9ec4a925..29cfa0ff 100644
 --- a/packages/desktop/crates/session-view/src/media/gallery.rs
 +++ b/packages/desktop/crates/session-view/src/media/gallery.rs
 @@ -120,6 +120,8 @@ fn clip_requests<'a>(
@@ -927,7 +927,7 @@ index 9ec4a92..29cfa0f 100644
  
      let fold_key = build_fold_key(scope, paths, mentioned);
 diff --git a/packages/desktop/crates/session-view/src/media/mod.rs b/packages/desktop/crates/session-view/src/media/mod.rs
-index 1a6d720..e67b76f 100644
+index 1a6d720f..e67b76f9 100644
 --- a/packages/desktop/crates/session-view/src/media/mod.rs
 +++ b/packages/desktop/crates/session-view/src/media/mod.rs
 @@ -68,6 +68,21 @@ pub(crate) fn format_clock(s: u64) -> String {
@@ -953,7 +953,7 @@ index 1a6d720..e67b76f 100644
  /// shows it, and loads once one does; an audio clip's has no element and no video track, so it
  /// plays on its own (`rune::Player::audio`).
 diff --git a/packages/desktop/crates/session-view/src/video.rs b/packages/desktop/crates/session-view/src/video.rs
-index fbbd058..163ce76 100644
+index fbbd0586..163ce764 100644
 --- a/packages/desktop/crates/session-view/src/video.rs
 +++ b/packages/desktop/crates/session-view/src/video.rs
 @@ -14,11 +14,11 @@ use std::sync::atomic::{AtomicU64, Ordering};

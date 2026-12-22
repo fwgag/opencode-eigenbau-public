@@ -1,5 +1,5 @@
 diff --git a/packages/desktop/apps/desktop/src/surfaces/files/mod.rs b/packages/desktop/apps/desktop/src/surfaces/files/mod.rs
-index e13a197..103d213 100644
+index e13a1975..103d2133 100644
 --- a/packages/desktop/apps/desktop/src/surfaces/files/mod.rs
 +++ b/packages/desktop/apps/desktop/src/surfaces/files/mod.rs
 @@ -6,6 +6,7 @@ pub(crate) mod html_preview;
@@ -22,7 +22,7 @@ index e13a197..103d213 100644
          let dir = self.session_directory(sid).filter(|d| !d.is_empty()).unwrap_or_else(|| self.draft_dir());
          if dir.is_empty() {
 diff --git a/packages/desktop/apps/desktop/src/surfaces/files/reply.rs b/packages/desktop/apps/desktop/src/surfaces/files/reply.rs
-index 00dc90c..75c29b8 100644
+index 00dc90cb..75c29b84 100644
 --- a/packages/desktop/apps/desktop/src/surfaces/files/reply.rs
 +++ b/packages/desktop/apps/desktop/src/surfaces/files/reply.rs
 @@ -621,7 +621,24 @@ pub(crate) fn menu(app: &mut App, href: &str, press: PointerPress, tx: &mut Tx)
@@ -80,7 +80,7 @@ index 00dc90c..75c29b8 100644
      true
 diff --git a/packages/desktop/apps/desktop/src/surfaces/files/tool_paths.rs b/packages/desktop/apps/desktop/src/surfaces/files/tool_paths.rs
 new file mode 100644
-index 0000000..d06d36b
+index 00000000..d06d36ba
 --- /dev/null
 +++ b/packages/desktop/apps/desktop/src/surfaces/files/tool_paths.rs
 @@ -0,0 +1,103 @@
@@ -188,7 +188,7 @@ index 0000000..d06d36b
 +    text.char_indices().rev().find(|&(_, c)| ends(c)).map_or(0, |(i, c)| i + c.len_utf8())
 +}
 diff --git a/packages/desktop/crates/opencode-i18n/locales/rune/de.json b/packages/desktop/crates/opencode-i18n/locales/rune/de.json
-index e5a94cb..f8bc5aa 100644
+index e5a94cbf..f8bc5aa9 100644
 --- a/packages/desktop/crates/opencode-i18n/locales/rune/de.json
 +++ b/packages/desktop/crates/opencode-i18n/locales/rune/de.json
 @@ -612,5 +612,8 @@
@@ -202,7 +202,7 @@ index e5a94cb..f8bc5aa 100644
 +  "rune.link.menu.copyPath": "Pfad kopieren"
  }
 diff --git a/packages/desktop/crates/opencode-i18n/locales/rune/en.json b/packages/desktop/crates/opencode-i18n/locales/rune/en.json
-index 4b9cc90..3c3e465 100644
+index 4b9cc904..3c3e465e 100644
 --- a/packages/desktop/crates/opencode-i18n/locales/rune/en.json
 +++ b/packages/desktop/crates/opencode-i18n/locales/rune/en.json
 @@ -888,5 +888,8 @@
@@ -216,7 +216,7 @@ index 4b9cc90..3c3e465 100644
 +  "rune.link.menu.copyPath": "Copy path"
  }
 diff --git a/packages/desktop/features/files/src/code_paths.rs b/packages/desktop/features/files/src/code_paths.rs
-index 9cf9a03..92df63c 100644
+index 9cf9a03b..92df63c5 100644
 --- a/packages/desktop/features/files/src/code_paths.rs
 +++ b/packages/desktop/features/files/src/code_paths.rs
 @@ -83,7 +83,7 @@ mod shadow;
@@ -252,7 +252,7 @@ index 9cf9a03..92df63c 100644
          server_base,
          directory: dir,
 diff --git a/packages/desktop/features/files/src/code_paths/replies.rs b/packages/desktop/features/files/src/code_paths/replies.rs
-index 4ebceea..2444969 100644
+index 4ebceeae..2444969d 100644
 --- a/packages/desktop/features/files/src/code_paths/replies.rs
 +++ b/packages/desktop/features/files/src/code_paths/replies.rs
 @@ -22,15 +22,15 @@ use super::syntax::{file_link, is_absolute_link, strip_parent_prefix};
@@ -275,7 +275,7 @@ index 4ebceea..2444969 100644
              Self::Media { server, dir, probes } => {
                  let Some((_, probe)) = probes.iter().find(|(k, _)| k == code) else {
 diff --git a/packages/desktop/features/files/src/code_paths/resolve.rs b/packages/desktop/features/files/src/code_paths/resolve.rs
-index f89f8f5..008005b 100644
+index f89f8f51..008005bd 100644
 --- a/packages/desktop/features/files/src/code_paths/resolve.rs
 +++ b/packages/desktop/features/files/src/code_paths/resolve.rs
 @@ -343,11 +343,37 @@ fn machine_file_exists<'a>(srv: &'a Server, path: &'a str) -> BoxFuture<'a, bool
@@ -331,7 +331,7 @@ index f89f8f5..008005b 100644
                  if is_absolute_link(&entry) =>
              {
 diff --git a/packages/desktop/features/files/src/host.rs b/packages/desktop/features/files/src/host.rs
-index 9635a70..12d9c56 100644
+index 9635a700..12d9c569 100644
 --- a/packages/desktop/features/files/src/host.rs
 +++ b/packages/desktop/features/files/src/host.rs
 @@ -82,6 +82,8 @@ pub enum FilesJob {
@@ -356,7 +356,7 @@ index 9635a70..12d9c56 100644
      /// Working directory of session `sid`, if loaded.
      fn session_directory(&self, sid: &str) -> Option<&str>;
 diff --git a/packages/desktop/features/files/src/ops.rs b/packages/desktop/features/files/src/ops.rs
-index 834c1c2..185b80c 100644
+index 834c1c2d..185b80cc 100644
 --- a/packages/desktop/features/files/src/ops.rs
 +++ b/packages/desktop/features/files/src/ops.rs
 @@ -19,8 +19,11 @@ pub async fn execute_job(server: &Server, job: FilesJob) -> FilesReply {

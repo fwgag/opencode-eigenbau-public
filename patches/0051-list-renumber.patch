@@ -1,5 +1,5 @@
 diff --git a/packages/desktop/apps/desktop/src/shell/view/composer/lists.rs b/packages/desktop/apps/desktop/src/shell/view/composer/lists.rs
-index c2482fe..6eafb60 100644
+index c2482fec..6eafb60d 100644
 --- a/packages/desktop/apps/desktop/src/shell/view/composer/lists.rs
 +++ b/packages/desktop/apps/desktop/src/shell/view/composer/lists.rs
 @@ -36,9 +36,10 @@ pub(super) fn line_break(edit: &mut TextEdit) -> bool {

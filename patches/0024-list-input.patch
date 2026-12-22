@@ -1,5 +1,5 @@
 diff --git a/packages/desktop/apps/desktop/src/shell/view/composer.rs b/packages/desktop/apps/desktop/src/shell/view/composer.rs
-index b99504a..e0ae18a 100644
+index b99504a2..e0ae18ad 100644
 --- a/packages/desktop/apps/desktop/src/shell/view/composer.rs
 +++ b/packages/desktop/apps/desktop/src/shell/view/composer.rs
 @@ -8,6 +8,7 @@ use opencode_i18n::t;
@@ -11,7 +11,7 @@ index b99504a..e0ae18a 100644
  mod toolbar;
  pub(super) mod touch;
 diff --git a/packages/desktop/apps/desktop/src/shell/view/composer/keys.rs b/packages/desktop/apps/desktop/src/shell/view/composer/keys.rs
-index b526e65..e3aba09 100644
+index b526e654..e3aba095 100644
 --- a/packages/desktop/apps/desktop/src/shell/view/composer/keys.rs
 +++ b/packages/desktop/apps/desktop/src/shell/view/composer/keys.rs
 @@ -39,14 +39,26 @@ impl App {
@@ -54,7 +54,7 @@ index b526e65..e3aba09 100644
              }
 diff --git a/packages/desktop/apps/desktop/src/shell/view/composer/lists.rs b/packages/desktop/apps/desktop/src/shell/view/composer/lists.rs
 new file mode 100644
-index 0000000..9e987b3
+index 00000000..9e987b39
 --- /dev/null
 +++ b/packages/desktop/apps/desktop/src/shell/view/composer/lists.rs
 @@ -0,0 +1,75 @@

@@ -1,5 +1,5 @@
 diff --git a/packages/desktop/apps/desktop/src/shell/view/composer/keys.rs b/packages/desktop/apps/desktop/src/shell/view/composer/keys.rs
-index e3aba09..f8e16dc 100644
+index e3aba095..f8e16dce 100644
 --- a/packages/desktop/apps/desktop/src/shell/view/composer/keys.rs
 +++ b/packages/desktop/apps/desktop/src/shell/view/composer/keys.rs
 @@ -59,6 +59,20 @@ impl App {
@@ -38,7 +38,7 @@ index e3aba09..f8e16dc 100644
              return true;
          }
 diff --git a/packages/desktop/apps/desktop/src/shell/view/composer/lists.rs b/packages/desktop/apps/desktop/src/shell/view/composer/lists.rs
-index 9e987b3..c2482fe 100644
+index 9e987b39..c2482fec 100644
 --- a/packages/desktop/apps/desktop/src/shell/view/composer/lists.rs
 +++ b/packages/desktop/apps/desktop/src/shell/view/composer/lists.rs
 @@ -36,6 +36,103 @@ pub(super) fn line_break(edit: &mut TextEdit) -> bool {

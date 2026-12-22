@@ -1,5 +1,5 @@
 diff --git a/packages/desktop/apps/desktop/src/session/meta/open.rs b/packages/desktop/apps/desktop/src/session/meta/open.rs
-index 114eeb3..cb3a26d 100644
+index 114eeb30..cb3a26d1 100644
 --- a/packages/desktop/apps/desktop/src/session/meta/open.rs
 +++ b/packages/desktop/apps/desktop/src/session/meta/open.rs
 @@ -339,6 +339,8 @@ impl App {
@@ -12,7 +12,7 @@ index 114eeb3..cb3a26d 100644
          crate::tabs::strip_motion::cancel_user_close(
              self,
 diff --git a/packages/desktop/apps/desktop/src/shell/navigation/folds.rs b/packages/desktop/apps/desktop/src/shell/navigation/folds.rs
-index 6f62d71..c334c25 100644
+index 6f62d716..c334c252 100644
 --- a/packages/desktop/apps/desktop/src/shell/navigation/folds.rs
 +++ b/packages/desktop/apps/desktop/src/shell/navigation/folds.rs
 @@ -9,25 +9,31 @@ const KEY: &str = "navigation.sectionFolds";
@@ -84,7 +84,7 @@ index 6f62d71..c334c25 100644
      true
  }
 diff --git a/packages/desktop/apps/desktop/src/shell/navigation/mod.rs b/packages/desktop/apps/desktop/src/shell/navigation/mod.rs
-index db17d23..2c3541f 100644
+index db17d237..2c3541f9 100644
 --- a/packages/desktop/apps/desktop/src/shell/navigation/mod.rs
 +++ b/packages/desktop/apps/desktop/src/shell/navigation/mod.rs
 @@ -439,9 +439,9 @@ pub(crate) fn fold_section(s: &mut App, id: &str, fold: bool) {
@@ -129,7 +129,7 @@ index db17d23..2c3541f 100644
  
  fn focus_in_panes(tx: &rune::Tx) -> bool {
 diff --git a/packages/desktop/apps/desktop/src/shell/navigation/model.rs b/packages/desktop/apps/desktop/src/shell/navigation/model.rs
-index f389342..cb8dd41 100644
+index f3893427..cb8dd415 100644
 --- a/packages/desktop/apps/desktop/src/shell/navigation/model.rs
 +++ b/packages/desktop/apps/desktop/src/shell/navigation/model.rs
 @@ -385,9 +385,7 @@ pub struct SubagentMore {
@@ -153,7 +153,7 @@ index f389342..cb8dd41 100644
  }
  
 diff --git a/packages/desktop/apps/desktop/src/shell/navigation/row.rs b/packages/desktop/apps/desktop/src/shell/navigation/row.rs
-index d236d8c..f416756 100644
+index d236d8c8..f4167566 100644
 --- a/packages/desktop/apps/desktop/src/shell/navigation/row.rs
 +++ b/packages/desktop/apps/desktop/src/shell/navigation/row.rs
 @@ -290,6 +290,7 @@ fn family_toggle(p: &Pal, sr: &SessionRow, view: SubagentView) -> El {
@@ -233,7 +233,7 @@ index d236d8c..f416756 100644
                          .gap(4.0)
                          // Smaller and weaker than any title above it.
 diff --git a/packages/desktop/apps/desktop/src/shell/navigation/subagents.rs b/packages/desktop/apps/desktop/src/shell/navigation/subagents.rs
-index 1437af1..7eb6a8e 100644
+index 1437af16..7eb6a8ef 100644
 --- a/packages/desktop/apps/desktop/src/shell/navigation/subagents.rs
 +++ b/packages/desktop/apps/desktop/src/shell/navigation/subagents.rs
 @@ -75,40 +75,94 @@ pub(super) fn set(s: &mut App, key: &str, view: SubagentView) {
@@ -356,7 +356,7 @@ index 1437af1..7eb6a8e 100644
  
  pub(crate) fn expanded<'a>(s: &'a App, server: &'a ServerKey) -> impl Iterator<Item = &'a str> {
 diff --git a/packages/desktop/apps/desktop/src/shell/navigation/view_model.rs b/packages/desktop/apps/desktop/src/shell/navigation/view_model.rs
-index 041b035..26ffe23 100644
+index 041b0358..26ffe23b 100644
 --- a/packages/desktop/apps/desktop/src/shell/navigation/view_model.rs
 +++ b/packages/desktop/apps/desktop/src/shell/navigation/view_model.rs
 @@ -33,6 +33,8 @@ struct SessionEntry {
@@ -540,7 +540,7 @@ index 041b035..26ffe23 100644
                          m.depth.hash(&mut h);
                      }
 diff --git a/packages/desktop/crates/opencode-ui/src/style.rs b/packages/desktop/crates/opencode-ui/src/style.rs
-index f60fd05..8eb7bee 100644
+index f60fd053..8eb7beeb 100644
 --- a/packages/desktop/crates/opencode-ui/src/style.rs
 +++ b/packages/desktop/crates/opencode-ui/src/style.rs
 @@ -736,7 +736,9 @@ pub fn status_dot(p: &Pal, dot: Dot, size: f32) -> El {

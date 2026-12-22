@@ -1,5 +1,5 @@
 diff --git a/packages/desktop/apps/desktop/src/session/timeline/fork.rs b/packages/desktop/apps/desktop/src/session/timeline/fork.rs
-index 8725b2e..494f1b1 100644
+index 8725b2ee..494f1b11 100644
 --- a/packages/desktop/apps/desktop/src/session/timeline/fork.rs
 +++ b/packages/desktop/apps/desktop/src/session/timeline/fork.rs
 @@ -49,6 +49,50 @@ pub fn settled(s: &mut App, attempt: u32, result: Result<Option<SessionInfo>, Wi
@@ -54,7 +54,7 @@ index 8725b2e..494f1b1 100644
      fn fork(&self) -> &ForkState {
          self.kernel.slots.get(&FORK)
 diff --git a/packages/desktop/apps/desktop/src/shell/view/session/host.rs b/packages/desktop/apps/desktop/src/shell/view/session/host.rs
-index 00b6fc6..b37f4b9 100644
+index 00b6fc69..b37f4b92 100644
 --- a/packages/desktop/apps/desktop/src/shell/view/session/host.rs
 +++ b/packages/desktop/apps/desktop/src/shell/view/session/host.rs
 @@ -316,6 +316,16 @@ impl session_view::TimelineHost for App {
@@ -75,7 +75,7 @@ index 00b6fc6..b37f4b9 100644
          let info = self.session_untracked(session).filter(|i| i.parent.is_none())?;
          let source_id = info.fork_source()?;
 diff --git a/packages/desktop/crates/session-view/src/host.rs b/packages/desktop/crates/session-view/src/host.rs
-index 4a2d677..621f14b 100644
+index 4a2d677a..621f14b2 100644
 --- a/packages/desktop/crates/session-view/src/host.rs
 +++ b/packages/desktop/crates/session-view/src/host.rs
 @@ -172,6 +172,10 @@ pub trait TimelineHost: Sized + 'static {
@@ -90,7 +90,7 @@ index 4a2d677..621f14b 100644
      fn fork_source(&self, _session: &str) -> Option<timeline::ForkSource> { None }
      fn for_each_tracked_session(&self, mut f: impl FnMut(&str)) {
 diff --git a/packages/desktop/crates/session-view/src/timeline/parts.rs b/packages/desktop/crates/session-view/src/timeline/parts.rs
-index 4fc558c..fe576fa 100644
+index 4fc558c7..fe576fac 100644
 --- a/packages/desktop/crates/session-view/src/timeline/parts.rs
 +++ b/packages/desktop/crates/session-view/src/timeline/parts.rs
 @@ -690,11 +690,11 @@ pub(super) fn cache_bytes() -> usize {
@@ -117,7 +117,7 @@ index 4fc558c..fe576fa 100644
          .duration
          .filter(|&(done, _)| done > 0)
 diff --git a/packages/desktop/crates/session-view/src/timeline/parts_ui.rs b/packages/desktop/crates/session-view/src/timeline/parts_ui.rs
-index cf3911b..7d3263c 100644
+index cf3911ba..7d3263c4 100644
 --- a/packages/desktop/crates/session-view/src/timeline/parts_ui.rs
 +++ b/packages/desktop/crates/session-view/src/timeline/parts_ui.rs
 @@ -415,7 +415,6 @@ pub(super) struct TurnFooterFacts<'a> {
@@ -231,7 +231,7 @@ index cf3911b..7d3263c 100644
      items
  }
 diff --git a/packages/desktop/crates/session-view/src/timeline/tail/settled.rs b/packages/desktop/crates/session-view/src/timeline/tail/settled.rs
-index 551d6d0..1531d00 100644
+index 551d6d00..1531d005 100644
 --- a/packages/desktop/crates/session-view/src/timeline/tail/settled.rs
 +++ b/packages/desktop/crates/session-view/src/timeline/tail/settled.rs
 @@ -33,6 +33,9 @@ pub(super) fn footer<S: TimelineHost>(
@@ -270,7 +270,7 @@ index 551d6d0..1531d00 100644
      crate::style::hover_reveal(r)
  }
 diff --git a/packages/desktop/features/history/src/fork/mod.rs b/packages/desktop/features/history/src/fork/mod.rs
-index 2df62fe..b2f1ba6 100644
+index 2df62fe5..b2f1ba62 100644
 --- a/packages/desktop/features/history/src/fork/mod.rs
 +++ b/packages/desktop/features/history/src/fork/mod.rs
 @@ -275,6 +275,21 @@ pub fn fork_from(host: &mut dyn ForkHost, session: &str, message_id: &str, tx: &

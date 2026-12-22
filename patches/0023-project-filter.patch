@@ -1,5 +1,5 @@
 diff --git a/packages/desktop/apps/desktop/src/shell/navigation/drafts.rs b/packages/desktop/apps/desktop/src/shell/navigation/drafts.rs
-index 91f29cf..37975a1 100644
+index 91f29cff..37975a18 100644
 --- a/packages/desktop/apps/desktop/src/shell/navigation/drafts.rs
 +++ b/packages/desktop/apps/desktop/src/shell/navigation/drafts.rs
 @@ -310,7 +310,8 @@ pub(super) fn collect_drafts_with(
@@ -22,7 +22,7 @@ index 91f29cf..37975a1 100644
          }),
      );
 diff --git a/packages/desktop/apps/desktop/src/shell/navigation/model.rs b/packages/desktop/apps/desktop/src/shell/navigation/model.rs
-index 64d19e7..8d46ab4 100644
+index 64d19e7c..8d46ab45 100644
 --- a/packages/desktop/apps/desktop/src/shell/navigation/model.rs
 +++ b/packages/desktop/apps/desktop/src/shell/navigation/model.rs
 @@ -217,6 +217,7 @@ pub struct ViewInput {
@@ -49,7 +49,7 @@ index 64d19e7..8d46ab4 100644
 \ No newline at end of file
 +}
 diff --git a/packages/desktop/apps/desktop/src/shell/navigation/own_projects.rs b/packages/desktop/apps/desktop/src/shell/navigation/own_projects.rs
-index a4d04d7..722b582 100644
+index a4d04d7d..722b582a 100644
 --- a/packages/desktop/apps/desktop/src/shell/navigation/own_projects.rs
 +++ b/packages/desktop/apps/desktop/src/shell/navigation/own_projects.rs
 @@ -110,16 +110,16 @@ pub fn of_tab<'a>(s: &'a App, t: &Tab) -> Option<&'a str> {
@@ -73,7 +73,7 @@ index a4d04d7..722b582 100644
      for name in &doc.names {
          sub = sub.item(Item::new(format!("{IN}{name}"), name.clone()).checked(current == Some(name.as_str())));
 diff --git a/packages/desktop/apps/desktop/src/shell/navigation/row_actions.rs b/packages/desktop/apps/desktop/src/shell/navigation/row_actions.rs
-index eefd03e..02c538a 100644
+index eefd03e6..02c538ab 100644
 --- a/packages/desktop/apps/desktop/src/shell/navigation/row_actions.rs
 +++ b/packages/desktop/apps/desktop/src/shell/navigation/row_actions.rs
 @@ -304,7 +304,7 @@ pub(super) fn open_session_menu(
@@ -86,7 +86,7 @@ index eefd03e..02c538a 100644
      menu = menu
          .items(read)
 diff --git a/packages/desktop/apps/desktop/src/shell/navigation/source.rs b/packages/desktop/apps/desktop/src/shell/navigation/source.rs
-index 09d672d..a729b89 100644
+index 09d672d7..a729b895 100644
 --- a/packages/desktop/apps/desktop/src/shell/navigation/source.rs
 +++ b/packages/desktop/apps/desktop/src/shell/navigation/source.rs
 @@ -487,8 +487,9 @@ fn collect_server<'a>(
@@ -117,7 +117,7 @@ index 09d672d..a729b89 100644
          forks: Rc::new(forks),
          sessions: SharedSlice::from(sessions),
 diff --git a/packages/desktop/apps/desktop/src/shell/navigation/tab_filter.rs b/packages/desktop/apps/desktop/src/shell/navigation/tab_filter.rs
-index 88c57f2..6c8c3f9 100644
+index 88c57f26..6c8c3f9e 100644
 --- a/packages/desktop/apps/desktop/src/shell/navigation/tab_filter.rs
 +++ b/packages/desktop/apps/desktop/src/shell/navigation/tab_filter.rs
 @@ -1,9 +1,14 @@
@@ -395,7 +395,7 @@ index 88c57f2..6c8c3f9 100644
          return;
      };
 diff --git a/packages/desktop/apps/desktop/src/shell/navigation/view_model.rs b/packages/desktop/apps/desktop/src/shell/navigation/view_model.rs
-index ae26a46..0e4095a 100644
+index ae26a468..0e4095ad 100644
 --- a/packages/desktop/apps/desktop/src/shell/navigation/view_model.rs
 +++ b/packages/desktop/apps/desktop/src/shell/navigation/view_model.rs
 @@ -131,49 +131,33 @@ impl FlattenCtx<'_> {

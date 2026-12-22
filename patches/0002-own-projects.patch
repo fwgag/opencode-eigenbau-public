@@ -1,5 +1,5 @@
 diff --git a/packages/desktop/apps/desktop/src/dialogs/model_prefs.rs b/packages/desktop/apps/desktop/src/dialogs/model_prefs.rs
-index 2a66bfe..2c1d254 100644
+index 2a66bfeb..2c1d254e 100644
 --- a/packages/desktop/apps/desktop/src/dialogs/model_prefs.rs
 +++ b/packages/desktop/apps/desktop/src/dialogs/model_prefs.rs
 @@ -184,7 +184,11 @@ fn hydrate_store(s: &mut App, store: Store) {
@@ -16,7 +16,7 @@ index 2a66bfe..2c1d254 100644
          Store::OpenIn => s.load_open_in(),
          Store::WrapPrefs => {
 diff --git a/packages/desktop/apps/desktop/src/session/menu.rs b/packages/desktop/apps/desktop/src/session/menu.rs
-index 9b15eff..8b5b456 100644
+index 9b15effb..8b5b4568 100644
 --- a/packages/desktop/apps/desktop/src/session/menu.rs
 +++ b/packages/desktop/apps/desktop/src/session/menu.rs
 @@ -142,6 +142,9 @@ pub(super) fn tab_menu_extra(s: &App, uid: &str) -> Vec<Line> {
@@ -46,7 +46,7 @@ index 9b15eff..8b5b456 100644
      }
  
 diff --git a/packages/desktop/apps/desktop/src/shell/navigation/mod.rs b/packages/desktop/apps/desktop/src/shell/navigation/mod.rs
-index 0c540fc..ef9a404 100644
+index 0c540fc2..ef9a4048 100644
 --- a/packages/desktop/apps/desktop/src/shell/navigation/mod.rs
 +++ b/packages/desktop/apps/desktop/src/shell/navigation/mod.rs
 @@ -9,6 +9,7 @@ pub mod hide;
@@ -67,7 +67,7 @@ index 0c540fc..ef9a404 100644
      pub(crate) reply_prune_stamp: std::cell::Cell<Option<ReplyPruneStamp>>,
 diff --git a/packages/desktop/apps/desktop/src/shell/navigation/own_projects.rs b/packages/desktop/apps/desktop/src/shell/navigation/own_projects.rs
 new file mode 100644
-index 0000000..a4d04d7
+index 00000000..a4d04d7d
 --- /dev/null
 +++ b/packages/desktop/apps/desktop/src/shell/navigation/own_projects.rs
 @@ -0,0 +1,143 @@
@@ -215,7 +215,7 @@ index 0000000..a4d04d7
 +    true
 +}
 diff --git a/packages/desktop/apps/desktop/src/shell/navigation/row_actions.rs b/packages/desktop/apps/desktop/src/shell/navigation/row_actions.rs
-index 67ed157..a828668 100644
+index 67ed1571..a8286688 100644
 --- a/packages/desktop/apps/desktop/src/shell/navigation/row_actions.rs
 +++ b/packages/desktop/apps/desktop/src/shell/navigation/row_actions.rs
 @@ -300,6 +300,11 @@ pub(super) fn open_session_menu(
@@ -242,7 +242,7 @@ index 67ed157..a828668 100644
              "delete" => s.ask_delete_on(&srv, &sid),
              other => crate::session_menu::run(s, &target, other, tx),
 diff --git a/packages/desktop/apps/desktop/src/shell/navigation/tab_filter.rs b/packages/desktop/apps/desktop/src/shell/navigation/tab_filter.rs
-index a374887..8ecc88e 100644
+index a3748876..8ecc88e1 100644
 --- a/packages/desktop/apps/desktop/src/shell/navigation/tab_filter.rs
 +++ b/packages/desktop/apps/desktop/src/shell/navigation/tab_filter.rs
 @@ -3,6 +3,7 @@

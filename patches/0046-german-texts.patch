@@ -1,5 +1,5 @@
 diff --git a/packages/desktop/apps/desktop/src/shell/navigation/list/section.rs b/packages/desktop/apps/desktop/src/shell/navigation/list/section.rs
-index 80da8e1..cec035a 100644
+index 80da8e1a..cec035ae 100644
 --- a/packages/desktop/apps/desktop/src/shell/navigation/list/section.rs
 +++ b/packages/desktop/apps/desktop/src/shell/navigation/list/section.rs
 @@ -132,7 +132,7 @@ pub(super) fn render_section_header(s: &App, p: &Pal, sec: &Section, options: bo
@@ -12,7 +12,7 @@ index 80da8e1..cec035a 100644
          let proj = parked.as_ref().or(active_proj);
          let place = match (heading, proj, menu_server) {
 diff --git a/packages/desktop/crates/opencode-i18n/locales/fill/de.json b/packages/desktop/crates/opencode-i18n/locales/fill/de.json
-index 854c074..6b3fca4 100644
+index 854c0742..6b3fca4e 100644
 --- a/packages/desktop/crates/opencode-i18n/locales/fill/de.json
 +++ b/packages/desktop/crates/opencode-i18n/locales/fill/de.json
 @@ -1963,5 +1963,25 @@
@@ -43,7 +43,7 @@ index 854c074..6b3fca4 100644
 +  "session.running.stop.video": "Videoerzeugung abbrechen"
  }
 diff --git a/packages/desktop/crates/opencode-i18n/locales/rune/de.json b/packages/desktop/crates/opencode-i18n/locales/rune/de.json
-index 4de52fd..6f10972 100644
+index 4de52fdc..6f109722 100644
 --- a/packages/desktop/crates/opencode-i18n/locales/rune/de.json
 +++ b/packages/desktop/crates/opencode-i18n/locales/rune/de.json
 @@ -356,13 +356,13 @@
@@ -284,7 +284,7 @@ index 4de52fd..6f10972 100644
 +  "rune.plugins.trust.descriptionRemoteReadOnly": "{{name}} {{version}} stammt von {{server}} und läuft auf diesem Computer. Es verlangt nur Zugriff auf die Oberfläche und Lesezugriff auf diesen Server. Aktiviere nur Plugins von Servern, denen du vertraust."
  }
 diff --git a/packages/desktop/crates/opencode-i18n/locales/rune/en.json b/packages/desktop/crates/opencode-i18n/locales/rune/en.json
-index 2da0f4a..a5090df 100644
+index 2da0f4a7..a5090dfe 100644
 --- a/packages/desktop/crates/opencode-i18n/locales/rune/en.json
 +++ b/packages/desktop/crates/opencode-i18n/locales/rune/en.json
 @@ -885,5 +885,6 @@

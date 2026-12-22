@@ -1,5 +1,5 @@
 diff --git a/packages/desktop/apps/desktop/src/shell/view/sidebar.rs b/packages/desktop/apps/desktop/src/shell/view/sidebar.rs
-index f965fe0..4cea38f 100644
+index f965fe0e..4cea38f7 100644
 --- a/packages/desktop/apps/desktop/src/shell/view/sidebar.rs
 +++ b/packages/desktop/apps/desktop/src/shell/view/sidebar.rs
 @@ -462,7 +462,7 @@ fn own_footer(p: &Pal) -> El {
@@ -12,7 +12,7 @@ index f965fe0..4cea38f 100644
  }
  
 diff --git a/packages/desktop/apps/desktop/src/shell/view/titlebar.rs b/packages/desktop/apps/desktop/src/shell/view/titlebar.rs
-index f67b1ab..f20ce2f 100644
+index f67b1abe..f20ce2f0 100644
 --- a/packages/desktop/apps/desktop/src/shell/view/titlebar.rs
 +++ b/packages/desktop/apps/desktop/src/shell/view/titlebar.rs
 @@ -259,9 +259,25 @@ pub(crate) static OWN_USAGE: Icon = Icon {

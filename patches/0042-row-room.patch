@@ -1,5 +1,5 @@
 diff --git a/packages/desktop/apps/desktop/src/shell/navigation/folds.rs b/packages/desktop/apps/desktop/src/shell/navigation/folds.rs
-index 90b5168..b084b56 100644
+index 90b51686..b084b561 100644
 --- a/packages/desktop/apps/desktop/src/shell/navigation/folds.rs
 +++ b/packages/desktop/apps/desktop/src/shell/navigation/folds.rs
 @@ -21,8 +21,9 @@ pub fn restore(s: &mut App) {
@@ -25,7 +25,7 @@ index 90b5168..b084b56 100644
  }
  
 diff --git a/packages/desktop/apps/desktop/src/shell/navigation/row.rs b/packages/desktop/apps/desktop/src/shell/navigation/row.rs
-index 93ef6d8..8d3c66f 100644
+index 93ef6d8b..8d3c66f8 100644
 --- a/packages/desktop/apps/desktop/src/shell/navigation/row.rs
 +++ b/packages/desktop/apps/desktop/src/shell/navigation/row.rs
 @@ -493,7 +493,8 @@ fn render_session_row(

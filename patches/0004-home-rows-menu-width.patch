@@ -1,5 +1,5 @@
 diff --git a/packages/desktop/apps/desktop/src/shell/navigation/tab_filter.rs b/packages/desktop/apps/desktop/src/shell/navigation/tab_filter.rs
-index 8ecc88e..0dfdb65 100644
+index 8ecc88e1..0dfdb65a 100644
 --- a/packages/desktop/apps/desktop/src/shell/navigation/tab_filter.rs
 +++ b/packages/desktop/apps/desktop/src/shell/navigation/tab_filter.rs
 @@ -105,6 +105,7 @@ fn head(s: &App, label: &str) -> Menu {
@@ -11,7 +11,7 @@ index 8ecc88e..0dfdb65 100644
          .item(Item::new(WAITING, "Wartet auf dich").note(count(pending)).checked(now == Some(&TabFilter::Waiting)))
          .separator()
 diff --git a/packages/desktop/apps/desktop/src/shell/view/home/row.rs b/packages/desktop/apps/desktop/src/shell/view/home/row.rs
-index 5b46c7b..0c14996 100644
+index 5b46c7b1..0c149969 100644
 --- a/packages/desktop/apps/desktop/src/shell/view/home/row.rs
 +++ b/packages/desktop/apps/desktop/src/shell/view/home/row.rs
 @@ -147,6 +147,10 @@ pub(super) struct RowMeta<'a> {

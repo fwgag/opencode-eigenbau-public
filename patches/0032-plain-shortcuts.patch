@@ -1,5 +1,5 @@
 diff --git a/packages/desktop/apps/desktop/src/shell/menus/popup/context.rs b/packages/desktop/apps/desktop/src/shell/menus/popup/context.rs
-index f3a001d..e22e2f4 100644
+index f3a001d2..e22e2f4c 100644
 --- a/packages/desktop/apps/desktop/src/shell/menus/popup/context.rs
 +++ b/packages/desktop/apps/desktop/src/shell/menus/popup/context.rs
 @@ -220,7 +220,7 @@ pub fn menu(s: &App, at: &MenuAt) -> Option<Menu> {
@@ -12,7 +12,7 @@ index f3a001d..e22e2f4 100644
          any = true;
      }
 diff --git a/packages/desktop/apps/desktop/src/shell/navigation/row_actions.rs b/packages/desktop/apps/desktop/src/shell/navigation/row_actions.rs
-index 02c538a..037a15b 100644
+index 02c538ab..037a15b9 100644
 --- a/packages/desktop/apps/desktop/src/shell/navigation/row_actions.rs
 +++ b/packages/desktop/apps/desktop/src/shell/navigation/row_actions.rs
 @@ -145,7 +145,8 @@ pub(crate) fn hide_menu(title: &str, verb: bool) -> Menu {
@@ -35,7 +35,7 @@ index 02c538a..037a15b 100644
          menu = menu.submenu_enabled(sid, title, enabled, sub);
      }
 diff --git a/packages/desktop/apps/desktop/src/shell/view/mod.rs b/packages/desktop/apps/desktop/src/shell/view/mod.rs
-index 576ba8e..83a607e 100644
+index 576ba8eb..83a607e3 100644
 --- a/packages/desktop/apps/desktop/src/shell/view/mod.rs
 +++ b/packages/desktop/apps/desktop/src/shell/view/mod.rs
 @@ -229,7 +229,8 @@ pub fn app(s: &App, cx: &mut Cx<App>) -> El {
@@ -49,7 +49,7 @@ index 576ba8e..83a607e 100644
      // A quote's source stays lit in the timeline while its comment is written.
      cx.mark_texts(crate::quote::marks(s));
 diff --git a/packages/desktop/apps/desktop/src/shell/view/sidebar/pinned_area/split.rs b/packages/desktop/apps/desktop/src/shell/view/sidebar/pinned_area/split.rs
-index c7e9f92..01f84b6 100644
+index c7e9f924..01f84b6f 100644
 --- a/packages/desktop/apps/desktop/src/shell/view/sidebar/pinned_area/split.rs
 +++ b/packages/desktop/apps/desktop/src/shell/view/sidebar/pinned_area/split.rs
 @@ -646,7 +646,7 @@ fn open_pin_menu(s: &mut App, r: &PinRef, vertical: bool, press: rune::PointerPr
@@ -71,7 +71,7 @@ index c7e9f92..01f84b6 100644
      s.kernel.slots.get_mut(&crate::session_menu::MENUS).on = Some(target.clone());
      tx.instant();
 diff --git a/packages/desktop/apps/desktop/src/surfaces/terminal/mod.rs b/packages/desktop/apps/desktop/src/surfaces/terminal/mod.rs
-index 9eb1f6b..9d3543e 100644
+index 9eb1f6bb..9d3543e4 100644
 --- a/packages/desktop/apps/desktop/src/surfaces/terminal/mod.rs
 +++ b/packages/desktop/apps/desktop/src/surfaces/terminal/mod.rs
 @@ -302,7 +302,18 @@ impl TerminalSurfaceHost for App {
@@ -95,7 +95,7 @@ index 9eb1f6b..9d3543e 100644
                  ContextMenuEntry::Separator => menu.separator(),
              };
 diff --git a/packages/desktop/crates/opencode-ui/src/keycap.rs b/packages/desktop/crates/opencode-ui/src/keycap.rs
-index dfe44a0..fcb6032 100644
+index dfe44a08..fcb60325 100644
 --- a/packages/desktop/crates/opencode-ui/src/keycap.rs
 +++ b/packages/desktop/crates/opencode-ui/src/keycap.rs
 @@ -15,15 +15,15 @@ use crate::metrics_cache::StampCache;
@@ -276,7 +276,7 @@ index dfe44a0..fcb6032 100644
  
  /// Exact laid-out width in points of [`chord`], used by palette and composer truncation math.
 diff --git a/packages/desktop/crates/opencode-ui/src/popup/menu.rs b/packages/desktop/crates/opencode-ui/src/popup/menu.rs
-index 8b79603..f884a5b 100644
+index 8b79603a..f884a5bb 100644
 --- a/packages/desktop/crates/opencode-ui/src/popup/menu.rs
 +++ b/packages/desktop/crates/opencode-ui/src/popup/menu.rs
 @@ -235,6 +235,13 @@ impl Item {
@@ -294,7 +294,7 @@ index 8b79603..f884a5b 100644
      #[inline] pub fn shortcut(self, keys: impl Into<String>) -> Item { self.shortcut_in(keys.into()) }
      #[inline(never)]
 diff --git a/packages/desktop/crates/project-icon/src/keycap.rs b/packages/desktop/crates/project-icon/src/keycap.rs
-index 5df46ab..e38fbfa 100644
+index 5df46ab5..e38fbfae 100644
 --- a/packages/desktop/crates/project-icon/src/keycap.rs
 +++ b/packages/desktop/crates/project-icon/src/keycap.rs
 @@ -132,39 +132,13 @@ pub(crate) fn tile(pal: &Palette, body: Body<'_>, size: f32) -> El {
@@ -344,7 +344,7 @@ index 5df46ab..e38fbfa 100644
  
  /// `a` at `aa` over `b` at `ba` in straight-alpha sRGB.
 diff --git a/packages/desktop/crates/session-view/src/dock/question/shared.rs b/packages/desktop/crates/session-view/src/dock/question/shared.rs
-index 8531649..68ae8af 100644
+index 8531649d..68ae8af8 100644
 --- a/packages/desktop/crates/session-view/src/dock/question/shared.rs
 +++ b/packages/desktop/crates/session-view/src/dock/question/shared.rs
 @@ -505,10 +505,12 @@ pub(super) fn shortcut(p: &Pal, n: usize, picked: bool, keyboard: bool) -> El {
@@ -363,7 +363,7 @@ index 8531649..68ae8af 100644
      row().key("shortcut").h(20.0).self_center().center_y().child(row().key("cap").w(side).h(side).center().radius(radius).child(fill).child(ring).child(glyph))
  }
 diff --git a/packages/desktop/features/browser/src/context_menu.rs b/packages/desktop/features/browser/src/context_menu.rs
-index 83ab37a..904ee0a 100644
+index 83ab37a7..904ee0a9 100644
 --- a/packages/desktop/features/browser/src/context_menu.rs
 +++ b/packages/desktop/features/browser/src/context_menu.rs
 @@ -134,7 +134,10 @@ fn open_page_menu(
@@ -379,7 +379,7 @@ index 83ab37a..904ee0a 100644
      ]);
  
 diff --git a/packages/desktop/features/session-menu/src/lib.rs b/packages/desktop/features/session-menu/src/lib.rs
-index fc5089f..725f152 100644
+index fc5089fd..725f1521 100644
 --- a/packages/desktop/features/session-menu/src/lib.rs
 +++ b/packages/desktop/features/session-menu/src/lib.rs
 @@ -423,10 +423,19 @@ fn lines_inner(host: &dyn SessionMenuHost, t: &Target, plugins: Option<Vec<Line>

@@ -1,5 +1,5 @@
 diff --git a/packages/desktop/apps/desktop/src/plugin_host/native/embeds/view.rs b/packages/desktop/apps/desktop/src/plugin_host/native/embeds/view.rs
-index acb9afb..749af23 100644
+index acb9afbc..749af237 100644
 --- a/packages/desktop/apps/desktop/src/plugin_host/native/embeds/view.rs
 +++ b/packages/desktop/apps/desktop/src/plugin_host/native/embeds/view.rs
 @@ -83,9 +83,11 @@ pub fn view(a: &mut NodeArgs) -> Result<El, String> {

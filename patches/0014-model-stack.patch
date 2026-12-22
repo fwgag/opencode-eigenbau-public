@@ -1,5 +1,5 @@
 diff --git a/packages/desktop/apps/desktop/src/shell/navigation/mod.rs b/packages/desktop/apps/desktop/src/shell/navigation/mod.rs
-index 110bfa5..277447c 100644
+index 110bfa50..277447c6 100644
 --- a/packages/desktop/apps/desktop/src/shell/navigation/mod.rs
 +++ b/packages/desktop/apps/desktop/src/shell/navigation/mod.rs
 @@ -14,6 +14,7 @@ pub mod own_pending;
@@ -19,7 +19,7 @@ index 110bfa5..277447c 100644
 +}
 diff --git a/packages/desktop/apps/desktop/src/shell/navigation/row/marks.rs b/packages/desktop/apps/desktop/src/shell/navigation/row/marks.rs
 new file mode 100644
-index 0000000..d886964
+index 00000000..d8869641
 --- /dev/null
 +++ b/packages/desktop/apps/desktop/src/shell/navigation/row/marks.rs
 @@ -0,0 +1,13 @@

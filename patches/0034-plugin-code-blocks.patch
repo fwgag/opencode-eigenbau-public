@@ -1,5 +1,5 @@
 diff --git a/packages/desktop/apps/desktop/src/plugin_host/native/embeds/machine.rs b/packages/desktop/apps/desktop/src/plugin_host/native/embeds/machine.rs
-index 3e72a6d..7d1a30e 100644
+index 3e72a6de..7d1a30ea 100644
 --- a/packages/desktop/apps/desktop/src/plugin_host/native/embeds/machine.rs
 +++ b/packages/desktop/apps/desktop/src/plugin_host/native/embeds/machine.rs
 @@ -21,7 +21,8 @@ pub use validation::{validate_embed_url, validate_inline_html};

@@ -1,5 +1,5 @@
 diff --git a/packages/desktop/apps/desktop/src/shell/navigation/row.rs b/packages/desktop/apps/desktop/src/shell/navigation/row.rs
-index 494f3cd..30c235b 100644
+index 494f3cdd..30c235b1 100644
 --- a/packages/desktop/apps/desktop/src/shell/navigation/row.rs
 +++ b/packages/desktop/apps/desktop/src/shell/navigation/row.rs
 @@ -551,9 +551,10 @@ fn render_session_row(
@@ -16,7 +16,7 @@ index 494f3cd..30c235b 100644
              if muted || has_draft {
                  let tab_status = match sr.status {
 diff --git a/packages/desktop/apps/desktop/src/shell/navigation/tab_filter.rs b/packages/desktop/apps/desktop/src/shell/navigation/tab_filter.rs
-index 6c8c3f9..0902713 100644
+index 6c8c3f9e..0902713e 100644
 --- a/packages/desktop/apps/desktop/src/shell/navigation/tab_filter.rs
 +++ b/packages/desktop/apps/desktop/src/shell/navigation/tab_filter.rs
 @@ -169,8 +169,24 @@ fn sections(s: &App) -> &crate::tabs::sections::Doc {
@@ -62,7 +62,7 @@ index 6c8c3f9..0902713 100644
  
  fn matches(s: &App, filter: &TabFilter, t: &Tab) -> bool {
 diff --git a/packages/desktop/apps/desktop/src/shell/view/tab_strip/cache.rs b/packages/desktop/apps/desktop/src/shell/view/tab_strip/cache.rs
-index c22f98b..9f855e9 100644
+index c22f98b3..9f855e9c 100644
 --- a/packages/desktop/apps/desktop/src/shell/view/tab_strip/cache.rs
 +++ b/packages/desktop/apps/desktop/src/shell/view/tab_strip/cache.rs
 @@ -601,7 +601,7 @@ pub(super) fn build_cached_strip_data(
@@ -75,7 +75,7 @@ index c22f98b..9f855e9 100644
          let hide_av = hide_avatars || bare.get(idx).copied().unwrap_or(false);
          let lbl = vertical
 diff --git a/packages/desktop/apps/desktop/src/shell/view/tab_strip/slot.rs b/packages/desktop/apps/desktop/src/shell/view/tab_strip/slot.rs
-index c3acc43..3f3b3f7 100644
+index c3acc430..3f3b3f77 100644
 --- a/packages/desktop/apps/desktop/src/shell/view/tab_strip/slot.rs
 +++ b/packages/desktop/apps/desktop/src/shell/view/tab_strip/slot.rs
 @@ -524,10 +524,9 @@ pub(super) fn item<'a>(

@@ -1,5 +1,5 @@
 diff --git a/packages/desktop/apps/desktop/src/plugin_host/runtime/sources.rs b/packages/desktop/apps/desktop/src/plugin_host/runtime/sources.rs
-index e889422..3f33ffc 100644
+index e8894223..3f33ffc8 100644
 --- a/packages/desktop/apps/desktop/src/plugin_host/runtime/sources.rs
 +++ b/packages/desktop/apps/desktop/src/plugin_host/runtime/sources.rs
 @@ -467,6 +467,13 @@ pub fn builtin_by_id(id: &str) -> Option<Found> {

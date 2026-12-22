@@ -1,5 +1,5 @@
 diff --git a/packages/desktop/apps/desktop/src/shell/navigation/list.rs b/packages/desktop/apps/desktop/src/shell/navigation/list.rs
-index 0f883fb..c52e020 100644
+index 0f883fbc..c52e0209 100644
 --- a/packages/desktop/apps/desktop/src/shell/navigation/list.rs
 +++ b/packages/desktop/apps/desktop/src/shell/navigation/list.rs
 @@ -523,6 +523,16 @@ pub fn view(s: &App, p: &Pal) -> El {
@@ -20,7 +20,7 @@ index 0f883fb..c52e020 100644
                          y += header_h;
                      }
 diff --git a/packages/desktop/apps/desktop/src/shell/navigation/mod.rs b/packages/desktop/apps/desktop/src/shell/navigation/mod.rs
-index ba8612b..56b8b6c 100644
+index ba8612b9..56b8b6cf 100644
 --- a/packages/desktop/apps/desktop/src/shell/navigation/mod.rs
 +++ b/packages/desktop/apps/desktop/src/shell/navigation/mod.rs
 @@ -17,6 +17,7 @@ pub(crate) mod pin_drag;
@@ -50,7 +50,7 @@ index ba8612b..56b8b6c 100644
          });
      }
 diff --git a/packages/desktop/apps/desktop/src/shell/navigation/row.rs b/packages/desktop/apps/desktop/src/shell/navigation/row.rs
-index 2ad83e6..93ef6d8 100644
+index 2ad83e6d..93ef6d8b 100644
 --- a/packages/desktop/apps/desktop/src/shell/navigation/row.rs
 +++ b/packages/desktop/apps/desktop/src/shell/navigation/row.rs
 @@ -153,7 +153,7 @@ pub(super) fn render_row(
@@ -115,7 +115,7 @@ index 2ad83e6..93ef6d8 100644
                      Status::Working => Some(rune_kit::shell::TabItemStatus::Busy),
 diff --git a/packages/desktop/apps/desktop/src/shell/navigation/section_drag.rs b/packages/desktop/apps/desktop/src/shell/navigation/section_drag.rs
 new file mode 100644
-index 0000000..267a0ce
+index 00000000..267a0ce9
 --- /dev/null
 +++ b/packages/desktop/apps/desktop/src/shell/navigation/section_drag.rs
 @@ -0,0 +1,317 @@
@@ -437,7 +437,7 @@ index 0000000..267a0ce
 +    });
 +}
 diff --git a/packages/desktop/apps/desktop/src/shell/navigation/view_model.rs b/packages/desktop/apps/desktop/src/shell/navigation/view_model.rs
-index b3cb72c..7e44fa8 100644
+index b3cb72cb..7e44fa80 100644
 --- a/packages/desktop/apps/desktop/src/shell/navigation/view_model.rs
 +++ b/packages/desktop/apps/desktop/src/shell/navigation/view_model.rs
 @@ -351,7 +351,13 @@ pub fn project(input: &ViewInput, settings: &NavigationSettings, prev: Option<&L

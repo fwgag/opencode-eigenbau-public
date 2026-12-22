@@ -1,5 +1,5 @@
 diff --git a/packages/desktop/apps/desktop/src/shell/commands/mod.rs b/packages/desktop/apps/desktop/src/shell/commands/mod.rs
-index 625edc0..c9742f2 100644
+index 625edc01..c9742f28 100644
 --- a/packages/desktop/apps/desktop/src/shell/commands/mod.rs
 +++ b/packages/desktop/apps/desktop/src/shell/commands/mod.rs
 @@ -273,12 +273,16 @@ fn own_session_key(s: &mut App, ev: &KeyEvent, tx: &mut Tx) -> bool {
@@ -69,7 +69,7 @@ index 625edc0..c9742f2 100644
              if let Some(entry) = s.kernel.commands.get("session.fork").copied().filter(|e| e.is_enabled(s)) {
                  (entry.run)(s, tx);
 diff --git a/packages/desktop/apps/desktop/src/shell/navigation/mod.rs b/packages/desktop/apps/desktop/src/shell/navigation/mod.rs
-index 083318c..db17d23 100644
+index 083318c0..db17d237 100644
 --- a/packages/desktop/apps/desktop/src/shell/navigation/mod.rs
 +++ b/packages/desktop/apps/desktop/src/shell/navigation/mod.rs
 @@ -430,6 +430,44 @@ pub(crate) fn row_session(s: &App, uid: &str) -> Option<(opencode_kit::servers::
@@ -118,7 +118,7 @@ index 083318c..db17d23 100644
      tx.focused().is_none_or(|f| {
          f == "nav-sessions-panes"
 diff --git a/packages/desktop/crates/opencode-i18n/locales/rune/de.json b/packages/desktop/crates/opencode-i18n/locales/rune/de.json
-index 6f10972..e5a94cb 100644
+index 6f109722..e5a94cbf 100644
 --- a/packages/desktop/crates/opencode-i18n/locales/rune/de.json
 +++ b/packages/desktop/crates/opencode-i18n/locales/rune/de.json
 @@ -610,5 +610,7 @@
@@ -131,7 +131,7 @@ index 6f10972..e5a94cb 100644
 +  "rune.command.rows.fold": "Unterzeilen einklappen"
  }
 diff --git a/packages/desktop/crates/opencode-i18n/locales/rune/en.json b/packages/desktop/crates/opencode-i18n/locales/rune/en.json
-index a5090df..4b9cc90 100644
+index a5090dfe..4b9cc904 100644
 --- a/packages/desktop/crates/opencode-i18n/locales/rune/en.json
 +++ b/packages/desktop/crates/opencode-i18n/locales/rune/en.json
 @@ -886,5 +886,7 @@
@@ -144,7 +144,7 @@ index a5090df..4b9cc90 100644
 +  "rune.command.rows.fold": "Fold rows below"
  }
 diff --git a/packages/desktop/crates/opencode-ui/src/keymap/mod.rs b/packages/desktop/crates/opencode-ui/src/keymap/mod.rs
-index 40b2d94..36782a8 100644
+index 40b2d948..36782a81 100644
 --- a/packages/desktop/crates/opencode-ui/src/keymap/mod.rs
 +++ b/packages/desktop/crates/opencode-ui/src/keymap/mod.rs
 @@ -139,6 +139,8 @@ pub enum Bind {

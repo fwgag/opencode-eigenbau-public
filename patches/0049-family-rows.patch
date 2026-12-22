@@ -1,5 +1,5 @@
 diff --git a/packages/desktop/apps/desktop/src/shell/navigation/folds.rs b/packages/desktop/apps/desktop/src/shell/navigation/folds.rs
-index b084b56..6f62d71 100644
+index b084b561..6f62d716 100644
 --- a/packages/desktop/apps/desktop/src/shell/navigation/folds.rs
 +++ b/packages/desktop/apps/desktop/src/shell/navigation/folds.rs
 @@ -9,8 +9,25 @@ const KEY: &str = "navigation.sectionFolds";
@@ -56,7 +56,7 @@ index b084b56..6f62d71 100644
  }
  
 diff --git a/packages/desktop/apps/desktop/src/shell/navigation/model.rs b/packages/desktop/apps/desktop/src/shell/navigation/model.rs
-index d2968a3..f389342 100644
+index d2968a37..f3893427 100644
 --- a/packages/desktop/apps/desktop/src/shell/navigation/model.rs
 +++ b/packages/desktop/apps/desktop/src/shell/navigation/model.rs
 @@ -385,10 +385,10 @@ pub struct SubagentMore {
@@ -84,7 +84,7 @@ index d2968a3..f389342 100644
  }
  
 diff --git a/packages/desktop/apps/desktop/src/shell/navigation/row.rs b/packages/desktop/apps/desktop/src/shell/navigation/row.rs
-index 170b6ff..d236d8c 100644
+index 170b6fff..d236d8c8 100644
 --- a/packages/desktop/apps/desktop/src/shell/navigation/row.rs
 +++ b/packages/desktop/apps/desktop/src/shell/navigation/row.rs
 @@ -10,7 +10,7 @@ use rune::{Color, El, GrowthSpec, Tx, col, el, icon, row, text};
@@ -182,7 +182,7 @@ index 170b6ff..d236d8c 100644
                  .children(tree_guides(p, more.depth, more.rails, 14.0))
          })
 diff --git a/packages/desktop/apps/desktop/src/shell/navigation/subagents.rs b/packages/desktop/apps/desktop/src/shell/navigation/subagents.rs
-index cffb8aa..1437af1 100644
+index cffb8aab..1437af16 100644
 --- a/packages/desktop/apps/desktop/src/shell/navigation/subagents.rs
 +++ b/packages/desktop/apps/desktop/src/shell/navigation/subagents.rs
 @@ -75,6 +75,42 @@ pub(super) fn set(s: &mut App, key: &str, view: SubagentView) {
@@ -229,7 +229,7 @@ index cffb8aa..1437af1 100644
      let nav = s.kernel.slots.try_untracked(&super::NEW_NAV).filter(|_| enabled(s));
      nav.into_iter().flat_map(|n| &n.subagents).filter_map(move |(key, view)| {
 diff --git a/packages/desktop/apps/desktop/src/shell/navigation/view_model.rs b/packages/desktop/apps/desktop/src/shell/navigation/view_model.rs
-index 7e44fa8..041b035 100644
+index 7e44fa80..041b0358 100644
 --- a/packages/desktop/apps/desktop/src/shell/navigation/view_model.rs
 +++ b/packages/desktop/apps/desktop/src/shell/navigation/view_model.rs
 @@ -65,82 +65,75 @@ struct FlattenCtx<'a> {

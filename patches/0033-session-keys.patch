@@ -1,5 +1,5 @@
 diff --git a/packages/desktop/apps/desktop/src/shell/commands/mod.rs b/packages/desktop/apps/desktop/src/shell/commands/mod.rs
-index c8550f6..cc95eed 100644
+index c8550f60..cc95eed0 100644
 --- a/packages/desktop/apps/desktop/src/shell/commands/mod.rs
 +++ b/packages/desktop/apps/desktop/src/shell/commands/mod.rs
 @@ -378,13 +378,13 @@ pub fn register_shell_commands(b: &mut KernelBuilder<App>) {
@@ -19,7 +19,7 @@ index c8550f6..cc95eed 100644
          .bind_id(Bind::SessionPrev.id()),
      );
 diff --git a/packages/desktop/apps/desktop/src/shell/menus/app_menu.rs b/packages/desktop/apps/desktop/src/shell/menus/app_menu.rs
-index 5a68db8..a8490de 100644
+index 5a68db81..a8490de3 100644
 --- a/packages/desktop/apps/desktop/src/shell/menus/app_menu.rs
 +++ b/packages/desktop/apps/desktop/src/shell/menus/app_menu.rs
 @@ -426,8 +426,8 @@ pub(crate) fn run(s: &mut App, act: Act, tx: &mut Tx) {
@@ -34,7 +34,7 @@ index 5a68db8..a8490de 100644
          Act::Maximize => tx.toggle_maximized(),
          Act::ExportLogs => s.export_logs(),
 diff --git a/packages/desktop/apps/desktop/src/shell/tabs/navigation.rs b/packages/desktop/apps/desktop/src/shell/tabs/navigation.rs
-index 7103c55..c425867 100644
+index 7103c55b..6b290ebb 100644
 --- a/packages/desktop/apps/desktop/src/shell/tabs/navigation.rs
 +++ b/packages/desktop/apps/desktop/src/shell/tabs/navigation.rs
 @@ -364,6 +364,42 @@ impl App {
@@ -52,9 +52,9 @@ index 7103c55..c425867 100644
 +        }
 +        let input = crate::shell::navigation::cached_or_collect_input(self);
 +        let shown = self.nav_order();
-+        let no_prompt: FxHashSet<&str> = input.sessions.iter().filter(|s| s.parent_id.is_some()).map(|s| &*s.uid).collect();
++        let no_prompt: HashSet<&str> = input.sessions.iter().filter(|s| s.parent_id.is_some()).map(|s| &*s.uid).collect();
 +        let order: Vec<&str> = shown.iter().map(String::as_str).filter(|uid| !no_prompt.contains(uid)).collect();
-+        let mut current = self.navigation_current();
++        let mut current = self.navigation_current().map(Cow::into_owned);
 +        for _ in 0..32 {
 +            let Some(cur) = current.as_deref() else { break };
 +            if order.contains(&cur) {
@@ -81,7 +81,7 @@ index 7103c55..c425867 100644
      /// with a question, permission or unread result, wrapping at the ends. From Home or a
      /// hidden tab, start at the first or last visible match.
 diff --git a/packages/desktop/crates/browser-pane/src/keys.rs b/packages/desktop/crates/browser-pane/src/keys.rs
-index 13f996c..374a699 100644
+index 13f996ce..374a6999 100644
 --- a/packages/desktop/crates/browser-pane/src/keys.rs
 +++ b/packages/desktop/crates/browser-pane/src/keys.rs
 @@ -6,7 +6,7 @@ use rune::{Key, KeyEvent, Keybind, Tx};
@@ -94,7 +94,7 @@ index 13f996c..374a699 100644
  static ZOOM_IN_KEYS: LazyLock<Keybind> = LazyLock::new(|| Keybind::new("mod+=, mod+plus, mod+shift+=, mod+shift+plus"));
  static ZOOM_OUT_KEYS: LazyLock<Keybind> = LazyLock::new(|| Keybind::new("mod+-, mod+shift+-, mod+_"));
 diff --git a/packages/desktop/crates/opencode-ui/src/keymap/mod.rs b/packages/desktop/crates/opencode-ui/src/keymap/mod.rs
-index bb3a64d..0b91d03 100644
+index bb3a64d5..0b91d031 100644
 --- a/packages/desktop/crates/opencode-ui/src/keymap/mod.rs
 +++ b/packages/desktop/crates/opencode-ui/src/keymap/mod.rs
 @@ -313,8 +313,9 @@ fn table() -> Vec<Binding> {

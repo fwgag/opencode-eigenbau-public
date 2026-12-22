@@ -1,5 +1,5 @@
 diff --git a/packages/desktop/apps/desktop/src/shell/navigation/row.rs b/packages/desktop/apps/desktop/src/shell/navigation/row.rs
-index 30c235b..2ad83e6 100644
+index 30c235b1..2ad83e6d 100644
 --- a/packages/desktop/apps/desktop/src/shell/navigation/row.rs
 +++ b/packages/desktop/apps/desktop/src/shell/navigation/row.rs
 @@ -35,9 +35,8 @@ use nesting::{tree_guides, tree_start};
@@ -143,7 +143,7 @@ index 30c235b..2ad83e6 100644
              if muted || has_draft {
                  let tab_status = match sr.status {
 diff --git a/packages/desktop/apps/desktop/src/shell/navigation/tab_filter.rs b/packages/desktop/apps/desktop/src/shell/navigation/tab_filter.rs
-index 0902713..94fbbe5 100644
+index 0902713e..94fbbe57 100644
 --- a/packages/desktop/apps/desktop/src/shell/navigation/tab_filter.rs
 +++ b/packages/desktop/apps/desktop/src/shell/navigation/tab_filter.rs
 @@ -169,8 +169,8 @@ fn sections(s: &App) -> &crate::tabs::sections::Doc {

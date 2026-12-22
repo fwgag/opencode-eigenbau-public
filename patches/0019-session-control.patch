@@ -1,5 +1,5 @@
 diff --git a/packages/desktop/apps/desktop/src/shell/commands/mod.rs b/packages/desktop/apps/desktop/src/shell/commands/mod.rs
-index d076759..c8550f6 100644
+index d0767598..c8550f60 100644
 --- a/packages/desktop/apps/desktop/src/shell/commands/mod.rs
 +++ b/packages/desktop/apps/desktop/src/shell/commands/mod.rs
 @@ -238,6 +238,10 @@ pub fn run_bind(s: &mut App, bind: Bind, tx: &mut Tx) -> bool {

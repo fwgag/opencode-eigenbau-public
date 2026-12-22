@@ -1,5 +1,5 @@
 diff --git a/packages/desktop/apps/desktop/src/shell/navigation/list.rs b/packages/desktop/apps/desktop/src/shell/navigation/list.rs
-index 7abf342..828163b 100644
+index 7abf342e..828163b0 100644
 --- a/packages/desktop/apps/desktop/src/shell/navigation/list.rs
 +++ b/packages/desktop/apps/desktop/src/shell/navigation/list.rs
 @@ -293,6 +293,9 @@ pub fn view(s: &App, p: &Pal) -> El {
@@ -13,7 +13,7 @@ index 7abf342..828163b 100644
  
      let shelf_idx = settings.running_tray().then_some(list_view.shelf_idx).flatten();
 diff --git a/packages/desktop/apps/desktop/src/shell/view/sidebar.rs b/packages/desktop/apps/desktop/src/shell/view/sidebar.rs
-index b4e85bf..70e8703 100644
+index b4e85bfa..70e87032 100644
 --- a/packages/desktop/apps/desktop/src/shell/view/sidebar.rs
 +++ b/packages/desktop/apps/desktop/src/shell/view/sidebar.rs
 @@ -449,6 +449,9 @@ fn native_header(s: &App, p: &Pal, lights_end: f32, header_slots: Vec<El>) -> El
@@ -41,7 +41,7 @@ index b4e85bf..70e8703 100644
  
  /// The sidebar's list: shares `App::nav_surface` with `App::nav_order` so rendered order and
 diff --git a/packages/desktop/apps/desktop/src/shell/view/titlebar.rs b/packages/desktop/apps/desktop/src/shell/view/titlebar.rs
-index 41cafc2..ed9a57b 100644
+index 41cafc20..ed9a57bd 100644
 --- a/packages/desktop/apps/desktop/src/shell/view/titlebar.rs
 +++ b/packages/desktop/apps/desktop/src/shell/view/titlebar.rs
 @@ -244,7 +244,7 @@ fn automations_button(p: &Pal, open: bool) -> El {

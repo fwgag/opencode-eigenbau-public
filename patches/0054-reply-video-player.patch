@@ -1,5 +1,5 @@
 diff --git a/packages/desktop/crates/opencode-i18n/locales/rune/de.json b/packages/desktop/crates/opencode-i18n/locales/rune/de.json
-index f8bc5aa..97c64a5 100644
+index f8bc5aa9..97c64a57 100644
 --- a/packages/desktop/crates/opencode-i18n/locales/rune/de.json
 +++ b/packages/desktop/crates/opencode-i18n/locales/rune/de.json
 @@ -615,5 +615,7 @@
@@ -12,7 +12,7 @@ index f8bc5aa..97c64a5 100644
 +  "rune.video.unmute": "Ton an"
  }
 diff --git a/packages/desktop/crates/opencode-i18n/locales/rune/en.json b/packages/desktop/crates/opencode-i18n/locales/rune/en.json
-index 3c3e465..4af7656 100644
+index 3c3e465e..4af7656e 100644
 --- a/packages/desktop/crates/opencode-i18n/locales/rune/en.json
 +++ b/packages/desktop/crates/opencode-i18n/locales/rune/en.json
 @@ -891,5 +891,7 @@
@@ -25,7 +25,7 @@ index 3c3e465..4af7656 100644
 +  "rune.video.unmute": "Unmute"
  }
 diff --git a/packages/desktop/crates/session-view/src/video.rs b/packages/desktop/crates/session-view/src/video.rs
-index 022465a..fbbd058 100644
+index 022465a0..fbbd0586 100644
 --- a/packages/desktop/crates/session-view/src/video.rs
 +++ b/packages/desktop/crates/session-view/src/video.rs
 @@ -65,10 +65,13 @@ struct Presentation {
@@ -78,7 +78,7 @@ index 022465a..fbbd058 100644
              text(name.to_owned())
                  .font(crate::style::UI)
 diff --git a/packages/desktop/crates/session-view/src/video/seek.rs b/packages/desktop/crates/session-view/src/video/seek.rs
-index 1c5c2e8..fbea1e6 100644
+index 1c5c2e8d..fbea1e66 100644
 --- a/packages/desktop/crates/session-view/src/video/seek.rs
 +++ b/packages/desktop/crates/session-view/src/video/seek.rs
 @@ -9,8 +9,10 @@ use crate::media::{format_clock, toggle_player};
@@ -174,7 +174,7 @@ index 1c5c2e8..fbea1e6 100644
          .child(line("thumb", Color::WHITE, &t.grip, GRIP / 2.0));
      if !t.dragging() {
 diff --git a/packages/desktop/crates/session-view/src/video/transport.rs b/packages/desktop/crates/session-view/src/video/transport.rs
-index 60ceada..fffdc50 100644
+index 60ceada5..fffdc500 100644
 --- a/packages/desktop/crates/session-view/src/video/transport.rs
 +++ b/packages/desktop/crates/session-view/src/video/transport.rs
 @@ -4,99 +4,115 @@

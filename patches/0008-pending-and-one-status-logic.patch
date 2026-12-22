@@ -1,5 +1,5 @@
 diff --git a/packages/desktop/apps/desktop/src/dialogs/model_prefs.rs b/packages/desktop/apps/desktop/src/dialogs/model_prefs.rs
-index 2c1d254..c608733 100644
+index 2c1d254e..c6087337 100644
 --- a/packages/desktop/apps/desktop/src/dialogs/model_prefs.rs
 +++ b/packages/desktop/apps/desktop/src/dialogs/model_prefs.rs
 @@ -186,8 +186,9 @@ fn hydrate_store(s: &mut App, store: Store) {
@@ -14,7 +14,7 @@ index 2c1d254..c608733 100644
          Store::NavSubagents => crate::shell::navigation::subagents::restore(s),
          Store::OpenIn => s.load_open_in(),
 diff --git a/packages/desktop/apps/desktop/src/session/menu.rs b/packages/desktop/apps/desktop/src/session/menu.rs
-index 8b5b456..77b13cf 100644
+index 8b5b4568..77b13cfa 100644
 --- a/packages/desktop/apps/desktop/src/session/menu.rs
 +++ b/packages/desktop/apps/desktop/src/session/menu.rs
 @@ -170,6 +170,15 @@ impl SessionMenuHost for App {
@@ -34,7 +34,7 @@ index 8b5b456..77b13cf 100644
          self.session_browser_audio(server, id)
      }
 diff --git a/packages/desktop/apps/desktop/src/shell/navigation/mod.rs b/packages/desktop/apps/desktop/src/shell/navigation/mod.rs
-index abf2664..110bfa5 100644
+index abf2664a..110bfa50 100644
 --- a/packages/desktop/apps/desktop/src/shell/navigation/mod.rs
 +++ b/packages/desktop/apps/desktop/src/shell/navigation/mod.rs
 @@ -10,6 +10,7 @@ pub mod hide;
@@ -55,7 +55,7 @@ index abf2664..110bfa5 100644
      pub(crate) reply_prune_stamp: std::cell::Cell<Option<ReplyPruneStamp>>,
 diff --git a/packages/desktop/apps/desktop/src/shell/navigation/own_pending.rs b/packages/desktop/apps/desktop/src/shell/navigation/own_pending.rs
 new file mode 100644
-index 0000000..5204e58
+index 00000000..5204e586
 --- /dev/null
 +++ b/packages/desktop/apps/desktop/src/shell/navigation/own_pending.rs
 @@ -0,0 +1,79 @@
@@ -139,7 +139,7 @@ index 0000000..5204e58
 +    save(s);
 +}
 diff --git a/packages/desktop/apps/desktop/src/shell/navigation/tab_filter.rs b/packages/desktop/apps/desktop/src/shell/navigation/tab_filter.rs
-index e40bdb2..88c57f2 100644
+index e40bdb2a..88c57f26 100644
 --- a/packages/desktop/apps/desktop/src/shell/navigation/tab_filter.rs
 +++ b/packages/desktop/apps/desktop/src/shell/navigation/tab_filter.rs
 @@ -87,8 +87,7 @@ pub fn dim_level(s: &App, t: &Tab) -> u8 {
@@ -163,7 +163,7 @@ index e40bdb2..88c57f2 100644
  
  fn group_of<'a>(s: &'a App, t: &Tab) -> Option<&'a str> {
 diff --git a/packages/desktop/features/session-menu/src/host.rs b/packages/desktop/features/session-menu/src/host.rs
-index 3f65759..bb3d622 100644
+index 3f657595..bb3d622a 100644
 --- a/packages/desktop/features/session-menu/src/host.rs
 +++ b/packages/desktop/features/session-menu/src/host.rs
 @@ -247,6 +247,17 @@ pub trait SessionMenuHost: opencode_kernel::AppEnv + opencode_kernel::AppOverlay
@@ -185,7 +185,7 @@ index 3f65759..bb3d622 100644
      fn on_rename_focus_taken(&mut self) {}
      /// Persists updated tab metadata (titles, removed tabs).
 diff --git a/packages/desktop/features/session-menu/src/unread.rs b/packages/desktop/features/session-menu/src/unread.rs
-index a5064a5..fdedae4 100644
+index a5064a54..fdedae49 100644
 --- a/packages/desktop/features/session-menu/src/unread.rs
 +++ b/packages/desktop/features/session-menu/src/unread.rs
 @@ -254,7 +254,9 @@ pub fn has_manual(server: &ServerKey, id: &str) -> bool {

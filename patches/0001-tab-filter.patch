@@ -1,5 +1,5 @@
 diff --git a/packages/desktop/apps/desktop/src/shell/navigation/mod.rs b/packages/desktop/apps/desktop/src/shell/navigation/mod.rs
-index 3d78556..0c540fc 100644
+index 3d785561..0c540fc2 100644
 --- a/packages/desktop/apps/desktop/src/shell/navigation/mod.rs
 +++ b/packages/desktop/apps/desktop/src/shell/navigation/mod.rs
 @@ -13,6 +13,7 @@ pub(crate) mod pin_drag;
@@ -20,7 +20,7 @@ index 3d78556..0c540fc 100644
      pub(crate) reply_prune_stamp: std::cell::Cell<Option<ReplyPruneStamp>>,
 diff --git a/packages/desktop/apps/desktop/src/shell/navigation/tab_filter.rs b/packages/desktop/apps/desktop/src/shell/navigation/tab_filter.rs
 new file mode 100644
-index 0000000..a374887
+index 00000000..a3748876
 --- /dev/null
 +++ b/packages/desktop/apps/desktop/src/shell/navigation/tab_filter.rs
 @@ -0,0 +1,188 @@
@@ -213,7 +213,7 @@ index 0000000..a374887
 +    open(s, menu, GROUPS_KEY, tx);
 +}
 diff --git a/packages/desktop/apps/desktop/src/shell/view/tab_strip.rs b/packages/desktop/apps/desktop/src/shell/view/tab_strip.rs
-index e11a907..41674b6 100644
+index e11a907d..41674b60 100644
 --- a/packages/desktop/apps/desktop/src/shell/view/tab_strip.rs
 +++ b/packages/desktop/apps/desktop/src/shell/view/tab_strip.rs
 @@ -132,6 +132,8 @@ pub(super) struct TabMeta<'a> {
@@ -247,7 +247,7 @@ index e11a907..41674b6 100644
      let icons_ver = cache::cell_ver(&s.appearance_state.icons);
      let scale_bits = session_view::scroller::device_scale().to_bits();
 diff --git a/packages/desktop/apps/desktop/src/shell/view/tab_strip/cache.rs b/packages/desktop/apps/desktop/src/shell/view/tab_strip/cache.rs
-index c9328ae..ff47465 100644
+index c9328ae8..ff47465d 100644
 --- a/packages/desktop/apps/desktop/src/shell/view/tab_strip/cache.rs
 +++ b/packages/desktop/apps/desktop/src/shell/view/tab_strip/cache.rs
 @@ -96,6 +96,8 @@ pub(super) struct StripDataGateKey {
@@ -319,7 +319,7 @@ index c9328ae..ff47465 100644
          }
      }
 diff --git a/packages/desktop/apps/desktop/src/shell/view/tab_strip/slot.rs b/packages/desktop/apps/desktop/src/shell/view/tab_strip/slot.rs
-index 357ac9b..73ee866 100644
+index 357ac9b6..73ee8661 100644
 --- a/packages/desktop/apps/desktop/src/shell/view/tab_strip/slot.rs
 +++ b/packages/desktop/apps/desktop/src/shell/view/tab_strip/slot.rs
 @@ -361,6 +361,7 @@ pub(super) fn item<'a>(
@@ -348,7 +348,7 @@ index 357ac9b..73ee866 100644
              // `tab::build` applies `aria_tab` to the sibling `pill`, leaves `slot` as
              // `role("none").focusable(false)` before `decorate`, and skips
 diff --git a/packages/desktop/apps/desktop/src/shell/view/titlebar.rs b/packages/desktop/apps/desktop/src/shell/view/titlebar.rs
-index eeab106..41cafc2 100644
+index eeab106e..41cafc20 100644
 --- a/packages/desktop/apps/desktop/src/shell/view/titlebar.rs
 +++ b/packages/desktop/apps/desktop/src/shell/view/titlebar.rs
 @@ -152,6 +152,7 @@ pub(super) fn titlebar(s: &App, p: &Pal, cx: &mut Cx<App>) -> Option<El> {

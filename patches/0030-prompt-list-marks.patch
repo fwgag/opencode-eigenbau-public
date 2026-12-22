@@ -1,6 +1,6 @@
 diff --git a/packages/desktop/crates/session-view/src/composer/list_marks.rs b/packages/desktop/crates/session-view/src/composer/list_marks.rs
 new file mode 100644
-index 0000000..772376b
+index 00000000..772376b2
 --- /dev/null
 +++ b/packages/desktop/crates/session-view/src/composer/list_marks.rs
 @@ -0,0 +1,74 @@
@@ -79,7 +79,7 @@ index 0000000..772376b
 +    }
 +}
 diff --git a/packages/desktop/crates/session-view/src/composer/mod.rs b/packages/desktop/crates/session-view/src/composer/mod.rs
-index b9137b7..4fee73f 100644
+index b9137b73..4fee73fc 100644
 --- a/packages/desktop/crates/session-view/src/composer/mod.rs
 +++ b/packages/desktop/crates/session-view/src/composer/mod.rs
 @@ -4,6 +4,7 @@
@@ -91,7 +91,7 @@ index b9137b7..4fee73f 100644
  pub use opencode_runtime::composer_mode as mode;
  pub use opencode_ui::prompt_history as history;
 diff --git a/packages/desktop/crates/session-view/src/composer/view.rs b/packages/desktop/crates/session-view/src/composer/view.rs
-index 85e9467..2121ccb 100644
+index 85e9467b..2121ccb7 100644
 --- a/packages/desktop/crates/session-view/src/composer/view.rs
 +++ b/packages/desktop/crates/session-view/src/composer/view.rs
 @@ -190,6 +190,13 @@ fn prompt_field_face(p: &Pal, spec: PromptFieldSpec<'_>) -> El {
