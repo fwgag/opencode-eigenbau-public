@@ -99,7 +99,7 @@ CASES = {
         "tab-filter-groups", "Gruppen: Toolchain") + s.shows("Fork in another group") + s.lacks("Reconnect", "Empty group", "Ohne Gruppe", "Angeheftet")),
     "filter-aufheben": ("closed", LIST, [*GROUPS, write("toolch"), key("Enter"), tap("clear")], lambda s: s.shows(
         "Gruppen", "Reconnect", "Empty group", "Ohne Gruppe")),
-    "wartet-filter": ("closed", LIST, [*GROUPS, key("Down"), key("Enter")], lambda s: s.label(
+    "wartet-filter": ("closed", LIST, [*GROUPS, key("Down"), key("Down"), key("Enter")], lambda s: s.label(
         "tab-filter-groups", "Gruppen: Wartet auf dich") + s.has(MAIN) + s.lacks("Fork in another group", "Empty group")),
     "gruppe-anlegen": ("closed", LIST, [*GROUPS, write("Angebote"), key("Enter")], lambda s: s.order(
         "Empty group", "Angebote", "Ohne Gruppe")),
