@@ -6,10 +6,10 @@ index ca1b1e2..38f2e6c 100644
      }
  }
  
-+/// Personal patch: the folder of own plugins, `~/AI/Claude/opencode-modellwahl/plugin`, when it is there.
++/// Personal patch: the folder of own plugins, `~/AI/System/opencode/modellwahl/plugin`, when it is there.
 +#[cfg(not(target_arch = "wasm32"))]
 +fn personal_plugin_dir() -> Option<PathBuf> {
-+    let dir = PathBuf::from(std::env::var_os("HOME")?).join("AI/Claude/opencode-modellwahl/plugin");
++    let dir = PathBuf::from(std::env::var_os("HOME")?).join("AI/System/opencode/modellwahl/plugin");
 +    dir.is_dir().then_some(dir)
 +}
 +
