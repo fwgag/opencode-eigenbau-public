@@ -1,0 +1,154 @@
+"""Prüft eine gebaute App gegen die Funktionsliste in der README.
+   python3 -I tests/run.py "/pfad/OpenCode Eigenbau.app" <zielordner> [name ...]
+
+Startet die App je Prüfung unsichtbar mit erfundenen Sitzungen, spielt Tasten und Klicks ein und liest danach,
+was auf dem Bildschirm steht. Im Zielordner bleibt je Prüfung ein Bild zum Ansehen. Echte Daten berührt sie nicht.
+Rechtsklick-Menüs, Dateilinks, Videos und Webansichten lassen sich so nicht prüfen."""
+import json
+import os
+import pathlib
+import re
+import subprocess
+import sys
+from concurrent.futures import ThreadPoolExecutor
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(pathlib.Path(__file__).parent))
+import fixture  # noqa: E402
+
+LIST = "new-navigation-busy"
+MAIN = "nav-row-" + fixture.MAIN
+
+
+class Screen:
+    """Was die App am Ende zeigt."""
+
+    def __init__(self, path):
+        self.elements = json.loads(path.read_text())["elements"]
+        self.texts = [re.sub(r"[\u2066-\u2069]", "", e["text"]) for e in self.elements if e.get("text")]
+        self.keys = {e["key"]: e for e in self.elements if e.get("key")}
+
+    def shows(self, *texts):
+        return [f"„{t}“ fehlt" for t in texts if t not in self.texts]
+
+    def lacks(self, *texts):
+        return [f"„{t}“ steht da" for t in texts if t in self.texts]
+
+    def has(self, *keys):
+        return [f"Element {k} fehlt" for k in keys if k not in self.keys]
+
+    def order(self, *texts):
+        at = [self.texts.index(t) if t in self.texts else -1 for t in texts]
+        return [] if -1 not in at and at == sorted(at) else [f"Reihenfolge {texts} stimmt nicht: {at}"]
+
+    def label(self, key, part):
+        label = (self.keys.get(key) or {}).get("label") or ""
+        return [] if part in label else [f"{key} heißt „{label}“ statt „{part}“"]
+
+    def prompt(self, *lines):
+        text = (self.keys.get("prompt") or {}).get("text") or ""
+        found = [" ".join(line.split()) for line in text.split("\n")]
+        # Der Einzug steht als Abstand vor dem Listenpunkt: gezählt wird, wie tief er ist.
+        found = [("> " if re.match(r"\s{2,}", line) else "") + f for line, f in zip(text.split("\n"), found)]
+        return [] if found == list(lines) else [f"Eingabefeld: {found}"]
+
+    def title(self, text):
+        at = self.texts.index("/") if "/" in self.texts else -2
+        return [] if self.texts[at + 1] == text else [f"Offen ist „{self.texts[at + 1]}“ statt „{text}“"]
+
+
+def key(name, **mods):
+    return dict(type="key", name=name, **mods)
+
+
+def write(text):
+    return dict(type="type", text=text, every=0.01)
+
+
+def tap(target):
+    return dict(type="tap", key=target)
+
+
+CMD, SHIFT, CTRL = dict(cmd=True), dict(shift=True), dict(ctrl=True)
+BREAK = key("Enter", **SHIFT)
+FOUR = [tap("prompt"), write("1. eins"), BREAK, write("zwei"), BREAK, write("drei"), BREAK, write("vier"), key("Up"), key("Tab")]
+FORKS = ("Idle fork", "Waiting fork", "Profile scroll jank in long transcripts")
+
+# Name: (Sections-Datei oder None, Szene, Eingaben, Prüfung)
+CASES = {
+    "liste-eingeklappt": ("closed", LIST, [], lambda s: s.has(
+        MAIN, "tab-filter-projects", "tab-filter-groups",
+        "own-settings-foot", "own-walk-foot", "own-sleep-foot", "own-usage-foot",
+    ) + s.order("Angeheftet", "Reconnect", "Toolchain", "Folded away", "Ohne Abschnitt") + s.lacks(
+        *FORKS, "11 Unteragenten", "Write a benchmark for the merge step") + s.shows("6 T.")),
+    "liste-aufgeklappt": ("subagents", LIST, [], lambda s: s.order(
+        *FORKS, "Fix footnote numbering in exported PDFs", "1 Unteragent", "11 Unteragenten",
+        "Waiting subagent", "Working subagent 1", "Failed subagent") + s.shows("9 Min.")),
+    "farben": ("subagents", LIST, [], lambda s: levels(s)),
+    "aufklappen": ("closed", LIST, [key("ArrowRight", **CMD)], lambda s: s.shows(*FORKS, "11 Unteragenten")),
+    "einklappen": ("open", LIST, [key("ArrowLeft", **CMD)], lambda s: s.lacks(*FORKS, "11 Unteragenten")),
+    "naechste-sitzung": ("closed", LIST, [key("ArrowDown", **CMD)], lambda s: s.title("Upgrade the build to the 2026 toolchain")),
+    "naechster-fork": ("open", LIST, [key("ArrowDown", **CMD)], lambda s: s.title("Idle fork")),
+    "archiv-kuerzel": ("closed", LIST, [key("A", **CTRL)], lambda s: s.shows("Es wurde nichts gesendet.")),
+    "projektfilter": ("closed", LIST, [tap("tab-filter-projects")], lambda s: s.shows(
+        "Alle Sitzungen", "Wartet auf dich", "Eigene Projekte", "Namen für ein eigenes Projekt eingeben")),
+    "tabs": ("closed", LIST, [tap("sidebar-toggle")], lambda s: s.shows("↳ Profile scroll jank in long transcripts") + s.lacks("Angeheftet")),
+    "antwort-knoepfe": ("closed", LIST, [], lambda s: s.has("fork", "sidechat") + s.shows("Opus 5.5 High", "vor 15 Minuten")),
+    "modellwahl": ("closed", LIST, [], lambda s: s.has("model", "model-name", "preset-variant") + s.label("model", "Claude Opus 5.5 High")),
+    "palette": ("closed", LIST, [key("k", **CMD)], lambda s: s.shows("Vorherige Sitzung", "↑", "Nächste Sitzung", "↓")),
+    "liste-einruecken": (None, "draft", FOUR, lambda s: s.prompt("1. eins", "2. zwei", "> 1. drei", "3. vier")),
+    "liste-ausruecken": (None, "draft", [*FOUR, key("Tab", **SHIFT)], lambda s: s.prompt("1. eins", "2. zwei", "3. drei", "4. vier")),
+    "liste-widerrufen": (None, "draft", [*FOUR, key("z", **CMD), write("X")], lambda s: s.prompt("1. eins", "2. zwei", "3. dreiX", "4. vier")),
+}
+
+
+def levels(s):
+    """Wartende Zeilen sind am hellsten, arbeitende gedämpft, ruhende am dunkelsten."""
+    def light(title):
+        color = next((e["color"] for e in s.elements if e.get("text") == title and e.get("color")), "#000000ff")
+        return int(color[1:3], 16)
+    waiting, working, idle = light("Waiting fork"), light("Working subagent 1"), light("Idle fork")
+    return [] if waiting > working > idle > 0 else [f"Helligkeit wartend {waiting}, arbeitend {working}, ruhend {idle}"]
+
+
+def run(app, out, name):
+    sections, scene, events, check = CASES[name]
+    at, script = 1.0, []
+    for event in events:
+        script.append(dict(event, t=round(at, 2)))
+        at += 0.4 + 0.01 * len(event.get("text", ""))
+    script.append({"t": at + 1.5, "type": "mark", "name": "end"})
+    (out / f"{name}.script.json").write_text(json.dumps({"events": script}))
+    tree, root = out / f"{name}.json", out / "root" / name
+    root.mkdir(parents=True, exist_ok=True)
+    tree.unlink(missing_ok=True)
+    args = ["--language", "de", "--size", "1260x900", "--theme", "dark", "--scale", "2", "--scene", scene,
+            "--fixture", out / "fixture.json", "--script", out / f"{name}.script.json",
+            "--snap", out / f"{name}.png", "--tree", tree]
+    if sections:
+        args += ["--sections", out / f"sections-{sections}.json"]
+    env = dict(os.environ, HOME=str(root), RUNE_DIRS_ROOT=str(root))
+    try:
+        done = subprocess.run([app / "Contents/MacOS/OpenCode", *args], cwd=out, env=env, capture_output=True, text=True, timeout=120)
+    except subprocess.TimeoutExpired:
+        return ["App antwortet nicht"]
+    if not tree.exists():
+        return [f"App endet mit {done.returncode}: {done.stderr.strip()[-300:]}"]
+    return check(Screen(tree))
+
+
+def main():
+    app, out = pathlib.Path(sys.argv[1]).resolve(), pathlib.Path(sys.argv[2]).resolve()
+    names = sys.argv[3:] or list(CASES)
+    out.mkdir(parents=True, exist_ok=True)
+    fixture.build(out)
+    with ThreadPoolExecutor(4) as pool:
+        results = dict(zip(names, pool.map(lambda n: run(app, out, n), names)))
+    for name, problems in results.items():
+        print("ok    " if not problems else "FEHLER", name, *problems, sep="  ")
+    bad = sum(bool(p) for p in results.values())
+    print(f"{len(results) - bad} von {len(results)} Prüfungen bestanden. Bilder: {out}")
+    sys.exit(bool(bad))
+
+
+main()

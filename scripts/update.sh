@@ -15,7 +15,7 @@ tag=${1:-$(gh api "repos/$source/releases/latest" --jq .tag_name)}
 git rev-parse -q --verify refs/heads/upstream > /dev/null || git branch -q upstream origin/upstream 2> /dev/null || true
 parent=$(git rev-parse -q --verify refs/heads/upstream || true)
 have=""
-[ -z "$parent" ] || have=$(git show "$parent:UPSTREAM" | cut -d' ' -f1)
+[ -z "$parent" ] || have=$(git show "$parent:OPENCODE-VERSION" | cut -d' ' -f1)
 
 if [ "$have" != "$tag" ]; then
   tmp=$(mktemp -d)
@@ -33,15 +33,19 @@ if [ "$have" != "$tag" ]; then
   for file in .gitignore LICENSE; do
     git update-index --add --cacheinfo "100644,$(git -C "$tmp/src" rev-parse "HEAD:$file"),$file"
   done
-  git update-index --add --cacheinfo "100644,$(echo "$tag $commit" | git hash-object -w --stdin),UPSTREAM"
+  git update-index --add --cacheinfo "100644,$(echo "$tag $commit" | git hash-object -w --stdin),OPENCODE-VERSION"
   snapshot=$(git commit-tree "$(git write-tree)" ${parent:+-p "$parent"} -m "OpenCode $tag")
   unset GIT_INDEX_FILE
   git update-ref refs/heads/upstream "$snapshot" ${parent:+"$parent"}
 fi
 
+if git merge-base --is-ancestor refs/heads/upstream HEAD; then
+  echo "OpenCode $tag ist schon eingearbeitet."
+  exit 0
+fi
 branch="opencode-$tag"
 [ "$(git branch --show-current)" = "$branch" ] || git switch --quiet --create "$branch"
-if git -c merge.conflictStyle=zdiff3 -c merge.renameLimit=20000 merge --no-ff --quiet -m "OpenCode $tag" upstream; then
+if git -c merge.conflictStyle=zdiff3 -c merge.renameLimit=20000 merge --no-ff -m "OpenCode $tag" upstream > /dev/null; then
   echo "OpenCode $tag ist ohne Konflikte auf dem Zweig $branch zusammengeführt."
 else
   files=$(git diff --name-only --diff-filter=U)

@@ -10,12 +10,9 @@ repo=$GITHUB_REPOSITORY
 exists() { gh release view "$release" --repo "$repo" > /dev/null 2>&1; }
 
 if ! exists; then
-  # Ausgaben von anderen Zweigen sind Vorabversionen: die Installationsskripte holen sie nicht von selbst.
-  pre=""
-  [ "$GITHUB_REF_NAME" = main ] || pre="--prerelease"
+  # Jede Ausgabe beginnt als Vorabversion. Nach der Prüfung in der Test-App wird sie freigegeben (README).
   # Baut eine zweite Plattform gleichzeitig, kann sie die Ausgabe im selben Augenblick angelegt haben.
-  gh release create "$release" --repo "$repo" --target "$GITHUB_SHA" $pre \
-    --title "OpenCode Eigenbau $release" --notes "OpenCode $tag mit den Patches aus patches/." || exists
+  gh release create "$release" --repo "$repo" --target "$GITHUB_SHA" --prerelease \
+    --title "OpenCode Eigenbau $release" --notes "OpenCode $tag mit eigenen Änderungen. Unterschied: git diff upstream..main -- packages/desktop" || exists
 fi
 gh release upload "$release" --repo "$repo" --clobber "$@"
-[ "$GITHUB_REF_NAME" != main ] || gh release edit "$release" --repo "$repo" --prerelease=false > /dev/null
