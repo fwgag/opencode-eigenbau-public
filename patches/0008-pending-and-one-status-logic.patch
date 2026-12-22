@@ -14,10 +14,10 @@ index 2c1d254..c608733 100644
          Store::NavSubagents => crate::shell::navigation::subagents::restore(s),
          Store::OpenIn => s.load_open_in(),
 diff --git a/packages/desktop/apps/desktop/src/session/menu.rs b/packages/desktop/apps/desktop/src/session/menu.rs
-index cc29905..c023dbd 100644
+index 8b5b456..77b13cf 100644
 --- a/packages/desktop/apps/desktop/src/session/menu.rs
 +++ b/packages/desktop/apps/desktop/src/session/menu.rs
-@@ -53,6 +53,15 @@ impl SessionMenuHost for App {
+@@ -170,6 +170,15 @@ impl SessionMenuHost for App {
          App::root_of(self, id)
      }
  
@@ -185,27 +185,27 @@ index 3f65759..bb3d622 100644
      fn on_rename_focus_taken(&mut self) {}
      /// Persists updated tab metadata (titles, removed tabs).
 diff --git a/packages/desktop/features/session-menu/src/unread.rs b/packages/desktop/features/session-menu/src/unread.rs
-index d7fc3bd..404f956 100644
+index a5064a5..fdedae4 100644
 --- a/packages/desktop/features/session-menu/src/unread.rs
 +++ b/packages/desktop/features/session-menu/src/unread.rs
-@@ -198,7 +198,9 @@ pub fn ready(host: &dyn SessionMenuHost) -> bool {
+@@ -254,7 +254,9 @@ pub fn has_manual(server: &ServerKey, id: &str) -> bool {
  
  /// Whether `(server, id)` is manually marked unread.
  pub fn manual(host: &dyn SessionMenuHost, server: &ServerKey, id: &str) -> bool {
--    host.menus().unread_generation != 0 && MANUAL.with_borrow(|state| state.has(server.as_str(), id))
-+    (host.menus().unread_generation != 0 && MANUAL.with_borrow(|state| state.has(server.as_str(), id)))
+-    host.menus().unread_generation != 0 && has_manual(server, id)
++    (host.menus().unread_generation != 0 && has_manual(server, id))
 +        // Personal patch: an unanswered finished run counts as marked unread.
 +        || host.own_pending(server, id)
  }
  
- /// Sets or clears the local manual-unread mark for `(server, root)`.
-@@ -216,6 +218,9 @@ pub fn set(host: &mut dyn SessionMenuHost, server: &ServerKey, root: &str, on: b
+ /// Host side effects requested by [`set_with`] outside the `MANUAL` `RefCell` borrow.
+@@ -309,6 +311,9 @@ pub fn read_with(server: &ServerKey, root: &str, on_op: &mut dyn FnMut(ReadOp<'_
  pub fn read(host: &mut dyn SessionMenuHost, id: &str) {
      let root = host.root_of(id).to_owned();
      let server = host.active_server();
 +    // Personal patch: the run counts as answered; the mark's change wakes the views that cache it.
 +    host.own_done(&server, &root);
 +    set(host, &server, &root, true);
-     set(host, &server, &root, false);
-     host.mark_viewed(&root);
- }
+     read_with(&server, &root, &mut |op| match op {
+         ReadOp::Store(store) => dispatch_host(host, store),
+         ReadOp::MarkViewed(root_id) => host.mark_viewed(root_id),

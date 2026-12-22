@@ -299,7 +299,7 @@ index 92c4ef0..3bd796c 100644
      (shown, tab_strip::Sections::default())
  }
 diff --git a/packages/desktop/apps/desktop/src/shell/navigation/view_model.rs b/packages/desktop/apps/desktop/src/shell/navigation/view_model.rs
-index a6b9612..df59328 100644
+index 7c064a3..66a4739 100644
 --- a/packages/desktop/apps/desktop/src/shell/navigation/view_model.rs
 +++ b/packages/desktop/apps/desktop/src/shell/navigation/view_model.rs
 @@ -248,7 +248,7 @@ pub fn project(input: &ViewInput, settings: &NavigationSettings, prev: Option<&L
@@ -331,10 +331,10 @@ index a6b9612..df59328 100644
          GroupBy::None => specs.push(Spec::sessions(
              "main",
 diff --git a/packages/desktop/apps/desktop/src/shell/view/home/list.rs b/packages/desktop/apps/desktop/src/shell/view/home/list.rs
-index 6b348e0..2c81923 100644
+index 9dfa52b..6ff793c 100644
 --- a/packages/desktop/apps/desktop/src/shell/view/home/list.rs
 +++ b/packages/desktop/apps/desktop/src/shell/view/home/list.rs
-@@ -140,6 +140,17 @@ impl App {
+@@ -156,6 +156,17 @@ impl App {
                  }
              }
          }
@@ -353,7 +353,7 @@ index 6b348e0..2c81923 100644
              let place = |ses: &&SessionInfo| h.get(ses.id.as_str()).map_or(usize::MAX, |&(at, _)| at);
              for list in rows.iter_mut().chain(folds.iter_mut().flat_map(|f| f.iter_mut().map(|f| &mut f.sessions))) {
 diff --git a/packages/desktop/apps/desktop/src/shell/view/tab_strip.rs b/packages/desktop/apps/desktop/src/shell/view/tab_strip.rs
-index 6276e9c..c75267e 100644
+index 41674b6..5089236 100644
 --- a/packages/desktop/apps/desktop/src/shell/view/tab_strip.rs
 +++ b/packages/desktop/apps/desktop/src/shell/view/tab_strip.rs
 @@ -150,7 +150,11 @@ fn compute_tab_meta<'a>(

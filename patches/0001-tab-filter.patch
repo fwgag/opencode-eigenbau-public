@@ -213,7 +213,7 @@ index 0000000..a374887
 +    open(s, menu, GROUPS_KEY, tx);
 +}
 diff --git a/packages/desktop/apps/desktop/src/shell/view/tab_strip.rs b/packages/desktop/apps/desktop/src/shell/view/tab_strip.rs
-index 1bbdf59..6276e9c 100644
+index e11a907..41674b6 100644
 --- a/packages/desktop/apps/desktop/src/shell/view/tab_strip.rs
 +++ b/packages/desktop/apps/desktop/src/shell/view/tab_strip.rs
 @@ -132,6 +132,8 @@ pub(super) struct TabMeta<'a> {
@@ -319,10 +319,10 @@ index c9328ae..ff47465 100644
          }
      }
 diff --git a/packages/desktop/apps/desktop/src/shell/view/tab_strip/slot.rs b/packages/desktop/apps/desktop/src/shell/view/tab_strip/slot.rs
-index 1b68915..5dd9f9f 100644
+index 357ac9b..73ee866 100644
 --- a/packages/desktop/apps/desktop/src/shell/view/tab_strip/slot.rs
 +++ b/packages/desktop/apps/desktop/src/shell/view/tab_strip/slot.rs
-@@ -374,6 +374,7 @@ pub(super) fn item<'a>(
+@@ -361,6 +361,7 @@ pub(super) fn item<'a>(
      let mark = meta.mark;
      let unread = mark == Some(TabItemStatus::Unread);
      let muted = meta.muted;
@@ -330,7 +330,7 @@ index 1b68915..5dd9f9f 100644
      let display_mark = if muted { None } else { mark };
      let is_active = ctx.active_index == Some(index);
      let panel_controls = is_active && !ctx.vertical && !s.settings_open() && !s.narrow();
-@@ -429,6 +430,7 @@ pub(super) fn item<'a>(
+@@ -416,6 +417,7 @@ pub(super) fn item<'a>(
                  muted,
                  has_draft,
                  unread,
@@ -338,20 +338,20 @@ index 1b68915..5dd9f9f 100644
              ),
              (
                  face.title.as_ref(),
-@@ -509,6 +511,8 @@ pub(super) fn item<'a>(
-     }
-     let (count, vertical, hover_none) = (ctx.count, ctx.vertical, ctx.hover_none);
+@@ -521,6 +523,8 @@ pub(super) fn item<'a>(
+     });
+     let (vertical, hover_none) = (ctx.vertical, ctx.hover_none);
      item.decorate(move |slot, density| {
 +        // Personal patch: a tab outside the active filter is drawn faint.
 +        let slot = if dimmed { slot.opacity(0.4) } else { slot };
          if let Some(ver) = slot_ver {
-             let slot_nav_ids = Rc::clone(&nav_ids);
-             // Pre-apply `aria_tab` attributes inside the memo so `built.root` matches the
+             // `tab::build` applies `aria_tab` to the sibling `pill`, leaves `slot` as
+             // `role("none").focusable(false)` before `decorate`, and skips
 diff --git a/packages/desktop/apps/desktop/src/shell/view/titlebar.rs b/packages/desktop/apps/desktop/src/shell/view/titlebar.rs
-index 03f651c..005d63f 100644
+index eeab106..41cafc2 100644
 --- a/packages/desktop/apps/desktop/src/shell/view/titlebar.rs
 +++ b/packages/desktop/apps/desktop/src/shell/view/titlebar.rs
-@@ -152,12 +152,15 @@ pub(super) fn titlebar(s: &App, p: &Pal, cx: &mut Cx<App>) -> Option<El> {
+@@ -152,6 +152,7 @@ pub(super) fn titlebar(s: &App, p: &Pal, cx: &mut Cx<App>) -> Option<El> {
      let route = rune::Tracked::untracked(&s.route);
      let home_open = *route == Route::Home && *s.gestures.home_open && !settings_open;
      let auto_open = *route == Route::Automations && !settings_open;
@@ -359,24 +359,25 @@ index 03f651c..005d63f 100644
      let nav_ver = (
          (p.theme, p.generation, p.dark, p.forced, p.readable, opencode_ui::readability::stamp()),
          opencode_i18n::locale().id(),
-         crate::keymap::overrides::version(),
+@@ -159,6 +160,8 @@ pub(super) fn titlebar(s: &App, p: &Pal, cx: &mut Cx<App>) -> Option<El> {
          home_open,
          auto_open,
+         s.search_label(),
 +        // Personal patch: the tab filter's two buttons.
 +        (projects_on, groups_on),
      );
      let nav = rune::memo("titlebar-nav", nav_ver, || {
          row()
-@@ -168,6 +171,8 @@ pub(super) fn titlebar(s: &App, p: &Pal, cx: &mut Cx<App>) -> Option<El> {
+@@ -169,6 +172,8 @@ pub(super) fn titlebar(s: &App, p: &Pal, cx: &mut Cx<App>) -> Option<El> {
              .child(home_button(p, home_open))
-             .child(search_button(p))
+             .child(search_button(p, s.search_label()))
              .child(automations_button(p, auto_open))
 +            .child(projects_button(p, projects_on))
 +            .child(groups_button(p, groups_on))
      });
      let pinned_bar = super::sidebar::pinned_area::horizontal(s, p);
      let (visible_indices, sections) = crate::shell::navigation::tabs::horizontal_strip_indices(s);
-@@ -237,6 +242,29 @@ fn automations_button(p: &Pal, open: bool) -> El {
+@@ -238,6 +243,29 @@ fn automations_button(p: &Pal, open: bool) -> El {
          .on_press(|s: &mut App, tx: &mut Tx| crate::automations::toggle(s, tx))
  }
  

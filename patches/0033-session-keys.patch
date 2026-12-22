@@ -1,8 +1,8 @@
 diff --git a/packages/desktop/apps/desktop/src/shell/commands/mod.rs b/packages/desktop/apps/desktop/src/shell/commands/mod.rs
-index 8a225ed..80d590e 100644
+index c8550f6..cc95eed 100644
 --- a/packages/desktop/apps/desktop/src/shell/commands/mod.rs
 +++ b/packages/desktop/apps/desktop/src/shell/commands/mod.rs
-@@ -370,13 +370,13 @@ pub fn register_shell_commands(b: &mut KernelBuilder<App>) {
+@@ -378,13 +378,13 @@ pub fn register_shell_commands(b: &mut KernelBuilder<App>) {
      );
      b.add_command(
          CommandEntry::<App>::from_key("next-tab", opencode_i18n::key!("command.session.next"), order::NEXT_TAB, |s, tx| {
@@ -34,10 +34,10 @@ index 5a68db8..a8490de 100644
          Act::Maximize => tx.toggle_maximized(),
          Act::ExportLogs => s.export_logs(),
 diff --git a/packages/desktop/apps/desktop/src/shell/tabs/navigation.rs b/packages/desktop/apps/desktop/src/shell/tabs/navigation.rs
-index e35f7d3..6398b37 100644
+index 7103c55..c425867 100644
 --- a/packages/desktop/apps/desktop/src/shell/tabs/navigation.rs
 +++ b/packages/desktop/apps/desktop/src/shell/tabs/navigation.rs
-@@ -225,6 +225,42 @@ impl App {
+@@ -364,6 +364,42 @@ impl App {
          }
      }
  
@@ -94,7 +94,7 @@ index 13f996c..374a699 100644
  static ZOOM_IN_KEYS: LazyLock<Keybind> = LazyLock::new(|| Keybind::new("mod+=, mod+plus, mod+shift+=, mod+shift+plus"));
  static ZOOM_OUT_KEYS: LazyLock<Keybind> = LazyLock::new(|| Keybind::new("mod+-, mod+shift+-, mod+_"));
 diff --git a/packages/desktop/crates/opencode-ui/src/keymap/mod.rs b/packages/desktop/crates/opencode-ui/src/keymap/mod.rs
-index 0fed658..3c8727c 100644
+index bb3a64d..0b91d03 100644
 --- a/packages/desktop/crates/opencode-ui/src/keymap/mod.rs
 +++ b/packages/desktop/crates/opencode-ui/src/keymap/mod.rs
 @@ -313,8 +313,9 @@ fn table() -> Vec<Binding> {

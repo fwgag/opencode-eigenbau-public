@@ -83,7 +83,7 @@ Die App ist nicht signiert. Nach dem Laden über den Browser zeigt Windows beim 
 | `0031-row-age.patch` | Jede Zeile der Sitzungsliste zeigt als Alter ihre eigene letzte Aktivität. Die Reihenfolge der Liste bleibt unverändert. |
 | `0032-plain-shortcuts.patch` | Tastenkürzel erscheinen überall als gedämpfte graue Schrift ohne Kästchen. Rechtsklick-Menüs zeigen die Kürzel ihrer Einträge aus der aktuellen Tastenzuordnung. |
 | `0033-session-keys.patch` | ⌘↑ und ⌘↓ wechseln in der Reihenfolge der Sitzungsliste zwischen Sessions mit Eingabefeld. Unteragenten werden übersprungen, Forks zählen nur bei ausgeklappter Gruppe. |
-| `0034-plugin-code-blocks.patch` | Codeblöcke der Sprachen `plotly` und `inline-image` gehen wie `ui-html` an Plugins. Ein Plugin darf 32 statt 16 Webansichten gleichzeitig halten. |
+| `0034-plugin-code-blocks.patch` | Ein Plugin darf 32 statt 16 Webansichten gleichzeitig halten. |
 | `0035-done-green.patch` | Der Status „Fertig“ erscheint grün wie abgeschlossene Schritte im Chat. Eingerückte Zeilen zeigen ihren Status nur als Symbol. |
 | `0036-active-child-rows.patch` | Unteragenten und Forks, die arbeiten oder warten, stehen immer unter ihrer Hauptsession, höchstens drei einzeln, wartende zuerst. Der Rest steckt in der Sammelzeile. |
 | `0037-title-levels.patch` | Arbeitende Sessions erscheinen in Sitzungsliste und Tabs heller als ruhende und dunkler als wartende. |
@@ -95,7 +95,7 @@ Die App ist nicht signiert. Nach dem Laden über den Browser zeigt Windows beim 
 | `0043-status-mark-only.patch` | Auch Hauptzeilen zeigen den Status nur als Symbol, das Wort steht im Hilfetext. Symbol und Alter enden an derselben Kante, auch bei angepinnten Zeilen. |
 | `0044-archive-and-keys.patch` | „Archivieren“ steht im Menü der Session neben „Löschen“ und zeigt den Hinweis mit „Rückgängig“. Archivieren, Löschen, Stummschalten und Anheften haben auf dem Mac eigene, änderbare Kürzel (⌃A, ⌃D, ⌃M, ⌃P), die im Menü stehen und das Tippen nicht stören. |
 | `0045-list-tab.patch` | Im Eingabefeld rückt ⇥ den Listenpunkt am Cursor eine Ebene ein und ⇧⇥ wieder aus. Andere Zeilen, Codeblöcke und der Shell-Modus behalten ⇥ für den Fokus. |
-| `0046-german-texts.patch` | Deutsche Fassung für alle Texte, die bisher nur englisch vorlagen, darunter die Ausblenden-Menüs. „Ohne Section“ läuft über die Sprachdatei. |
+| `0046-german-texts.patch` | Deutsche Fassung für alle Texte, die OpenCode nur englisch mitbringt. Bringt OpenCode einen Text selbst auf Deutsch mit, gilt dessen Fassung. Eigen bleiben die Altersangaben („3 Std.“). |
 | `0047-logo-once.patch` | Der Logo-Stapel neben dem Titel zeigt jedes Anbieterlogo höchstens einmal. |
 | `0048-list-wrap-indent.patch` | Bricht ein Listenpunkt im Eingabefeld um, beginnen die Folgezeilen unter seinem Text. |
 | `0049-family-rows.patch` | Forks und Unteragenten einer Session stehen je hinter einer eigenen Sammelzeile mit Anzahl und Status. Beide sind anfangs eingeklappt, nur die offene Session bleibt einzeln sichtbar. |
@@ -107,6 +107,6 @@ Die App ist nicht signiert. Nach dem Laden über den Browser zeigt Windows beim 
 | `0055-embed-scroll.patch` | Verallgemeinert `0041`: Über jedem Embed, das ein Codeblock im Chat zeichnet (Diagramm, Bild, HTML-Vorschau), scrollt das Mausrad den Chat. Seitwärts oder mit ⇧, ⌘ oder ⌃ geht die Geste an das Embed. |
 | `0056-reply-video-poster.patch` | Videos im Chat zeigen vor dem Abspielen ihr erstes Bild, den runden Abspielknopf und die Länge, auch der Videolink im Fließtext wird zur Kachel. Die Upstream-Regel bleibt: Der App-Prozess dekodiert vor dem Klick kein Video. Das Bild entsteht in der abgeschotteten Browser-Engine, in einem unsichtbaren privaten Tab. Ihm gibt ein lokaler Mini-Server (nur `127.0.0.1`, Zufalls-Token je Datei, nur lesend, endet mit dem Tab) genau diese eine Datei, geprüft wie beim Klick. Zurück kommt ein kleines JPEG mit Format und Länge. Höchstens zwei Tabs gleichzeitig, Zeitlimit 20 s, Ergebnisse bleiben je Datei im Speicher. |
 
-Die früheren Patches 0010, 0017, 0018, 0020 und 0025 änderten nur die Sitzungszeile. Seit der Umstellung auf OpenCode v2.6.6 steckt ihr Endstand in `0007-sidebar-row-head.patch`.
+Die früheren Patches 0010, 0017, 0018, 0020 und 0025 änderten nur die Sitzungszeile. Seit der Umstellung auf OpenCode v2.6.6 steckt ihr Endstand in `0007-sidebar-row-head.patch`. Patch 0029 (Codeblöcke jeder Sprache an Plugins geben) entfällt seit v2.6.7, weil OpenCode das selbst kann.
 
 Einen Patch ändern: OpenCode-Quellcode der Zielversion auschecken, Patches einspielen, Code anpassen, `git diff` zurück nach `patches/` schreiben.

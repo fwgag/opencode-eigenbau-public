@@ -1,8 +1,8 @@
 diff --git a/packages/desktop/apps/desktop/src/surfaces/files/mod.rs b/packages/desktop/apps/desktop/src/surfaces/files/mod.rs
-index d6df8d8..97a2a23 100644
+index e13a197..103d213 100644
 --- a/packages/desktop/apps/desktop/src/surfaces/files/mod.rs
 +++ b/packages/desktop/apps/desktop/src/surfaces/files/mod.rs
-@@ -5,6 +5,7 @@ pub use opencode_feature_files::*;
+@@ -6,6 +6,7 @@ pub(crate) mod html_preview;
  pub(crate) mod pdf;
  pub(crate) mod pose;
  pub(crate) mod reply;
@@ -10,7 +10,7 @@ index d6df8d8..97a2a23 100644
  pub(crate) mod split;
  
  pub(crate) use self::pose::{
-@@ -136,6 +137,10 @@ impl FilesHost for App {
+@@ -140,6 +141,10 @@ impl FilesHost for App {
          Some((base, dir))
      }
  
@@ -188,12 +188,12 @@ index 0000000..d06d36b
 +    text.char_indices().rev().find(|&(_, c)| ends(c)).map_or(0, |(i, c)| i + c.len_utf8())
 +}
 diff --git a/packages/desktop/crates/opencode-i18n/locales/rune/de.json b/packages/desktop/crates/opencode-i18n/locales/rune/de.json
-index e801eb9..e6f7046 100644
+index e5a94cb..f8bc5aa 100644
 --- a/packages/desktop/crates/opencode-i18n/locales/rune/de.json
 +++ b/packages/desktop/crates/opencode-i18n/locales/rune/de.json
-@@ -586,5 +586,8 @@
-   "rune.settings.shortcuts.promptNeedsModifier": "Verwende für Prompt-Kurzbefehle eine Zusatztaste, die Eingabetaste oder eine Funktionstaste.",
-   "rune.sections.none": "Ohne Abschnitt",
+@@ -612,5 +612,8 @@
+   "rune.plugins.trust.descriptionRemoteScoped": "{{name}} {{version}} stammt von {{server}} und läuft auf diesem Computer mit den unten genannten Berechtigungen. Aktiviere nur Plugins von Servern, denen du vertraust.",
+   "rune.plugins.trust.descriptionRemoteReadOnly": "{{name}} {{version}} stammt von {{server}} und läuft auf diesem Computer. Es verlangt nur Zugriff auf die Oberfläche und Lesezugriff auf diesen Server. Aktiviere nur Plugins von Servern, denen du vertraust.",
    "rune.command.rows.unfold": "Unterzeilen ausklappen",
 -  "rune.command.rows.fold": "Unterzeilen einklappen"
 +  "rune.command.rows.fold": "Unterzeilen einklappen",
@@ -202,11 +202,11 @@ index e801eb9..e6f7046 100644
 +  "rune.link.menu.copyPath": "Pfad kopieren"
  }
 diff --git a/packages/desktop/crates/opencode-i18n/locales/rune/en.json b/packages/desktop/crates/opencode-i18n/locales/rune/en.json
-index 2881725..eb797f5 100644
+index 4b9cc90..3c3e465 100644
 --- a/packages/desktop/crates/opencode-i18n/locales/rune/en.json
 +++ b/packages/desktop/crates/opencode-i18n/locales/rune/en.json
-@@ -870,5 +870,8 @@
-   "rune.settings.shortcuts.promptNeedsModifier": "Use a modifier key, Enter, or a function key for prompt shortcuts.",
+@@ -888,5 +888,8 @@
+   "rune.settings.appearance.row.screenReader.description": "Announce chat status and enable screen reader support, or detect automatically",
    "rune.sections.none": "No section",
    "rune.command.rows.unfold": "Unfold rows below",
 -  "rune.command.rows.fold": "Fold rows below"
@@ -216,7 +216,7 @@ index 2881725..eb797f5 100644
 +  "rune.link.menu.copyPath": "Copy path"
  }
 diff --git a/packages/desktop/features/files/src/code_paths.rs b/packages/desktop/features/files/src/code_paths.rs
-index 62dcdc7..0c7343d 100644
+index 9cf9a03..92df63c 100644
 --- a/packages/desktop/features/files/src/code_paths.rs
 +++ b/packages/desktop/features/files/src/code_paths.rs
 @@ -83,7 +83,7 @@ mod shadow;
@@ -228,7 +228,7 @@ index 62dcdc7..0c7343d 100644
  use shadow::{outside_paths_in, shadowed_by_outside};
  pub use syntax::{path_line_suffix, reads_as_path};
  use syntax::{file_link, is_absolute_link, strip_parent_prefix};
-@@ -231,8 +231,11 @@ pub fn reply_code_links(host: &dyn FilesHost, session: &str, body: &str, live: b
+@@ -252,8 +252,11 @@ pub fn reply_code_links(host: &dyn FilesHost, session: &str, body: &str, live: b
      let dir = link_directory(host, sid);
      let home = host.home_directory().into_owned();
      let waker = host.waker();
@@ -241,7 +241,7 @@ index 62dcdc7..0c7343d 100644
      })?;
      let need_shadow_check = raw.iter().any(|(code, hit)| match hit {
          ReplyMatch::Substituted(_) | ReplyMatch::Picker => true,
-@@ -315,7 +318,9 @@ pub fn open_code_path(host: &mut dyn FilesHost, code: &str, tx: &mut Tx) {
+@@ -336,7 +339,9 @@ pub fn open_code_path(host: &mut dyn FilesHost, code: &str, tx: &mut Tx) {
          return;
      };
      let dir = link_directory(host, &sid);
@@ -252,10 +252,10 @@ index 62dcdc7..0c7343d 100644
          server_base,
          directory: dir,
 diff --git a/packages/desktop/features/files/src/code_paths/replies.rs b/packages/desktop/features/files/src/code_paths/replies.rs
-index 03b54ea..32da815 100644
+index 4ebceea..2444969 100644
 --- a/packages/desktop/features/files/src/code_paths/replies.rs
 +++ b/packages/desktop/features/files/src/code_paths/replies.rs
-@@ -21,15 +21,15 @@ use super::syntax::{file_link, is_absolute_link, strip_parent_prefix};
+@@ -22,15 +22,15 @@ use super::syntax::{file_link, is_absolute_link, strip_parent_prefix};
  use super::{FAILED_FOR, FOUND_FOR, MISSING_FOR, MISSING_LOCATION_FOR, MediaProbe, ReplyMatch};
  
  pub(super) enum Resolver {
@@ -275,10 +275,10 @@ index 03b54ea..32da815 100644
              Self::Media { server, dir, probes } => {
                  let Some((_, probe)) = probes.iter().find(|(k, _)| k == code) else {
 diff --git a/packages/desktop/features/files/src/code_paths/resolve.rs b/packages/desktop/features/files/src/code_paths/resolve.rs
-index 62b4f94..7933054 100644
+index f89f8f5..008005b 100644
 --- a/packages/desktop/features/files/src/code_paths/resolve.rs
 +++ b/packages/desktop/features/files/src/code_paths/resolve.rs
-@@ -313,11 +313,37 @@ async fn machine_file_exists(srv: &Server, path: &str) -> bool {
+@@ -343,11 +343,37 @@ fn machine_file_exists<'a>(srv: &'a Server, path: &'a str) -> BoxFuture<'a, bool
  /// opencode#65689) and network shares are no; an absolute path is listed in its folder (never
  /// falling back to a workspace basename search); any other is searched for and tagged when the
  /// match came from a suffix/basename substitution rather than an exact path.
@@ -316,7 +316,7 @@ index 62b4f94..7933054 100644
      missing: &mut MissingParents,
  ) -> ResolveOutcome {
      if browser_policy::is_raw_unc_href(code) {
-@@ -351,7 +377,12 @@ pub(super) async fn resolve_reply_path(
+@@ -381,7 +407,12 @@ pub(super) async fn resolve_reply_path(
          if opencode_kit::path::is_absolute(&path) {
              return ResolveOutcome::Missing;
          }
@@ -331,7 +331,7 @@ index 62b4f94..7933054 100644
                  if is_absolute_link(&entry) =>
              {
 diff --git a/packages/desktop/features/files/src/host.rs b/packages/desktop/features/files/src/host.rs
-index 21a1f45..237b3a2 100644
+index 9635a70..12d9c56 100644
 --- a/packages/desktop/features/files/src/host.rs
 +++ b/packages/desktop/features/files/src/host.rs
 @@ -82,6 +82,8 @@ pub enum FilesJob {
@@ -356,7 +356,7 @@ index 21a1f45..237b3a2 100644
      /// Working directory of session `sid`, if loaded.
      fn session_directory(&self, sid: &str) -> Option<&str>;
 diff --git a/packages/desktop/features/files/src/ops.rs b/packages/desktop/features/files/src/ops.rs
-index b667664..1a0eb33 100644
+index 834c1c2..185b80c 100644
 --- a/packages/desktop/features/files/src/ops.rs
 +++ b/packages/desktop/features/files/src/ops.rs
 @@ -19,8 +19,11 @@ pub async fn execute_job(server: &Server, job: FilesJob) -> FilesReply {

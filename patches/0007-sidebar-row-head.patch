@@ -1,5 +1,5 @@
 diff --git a/packages/desktop/apps/desktop/src/shell/navigation/list.rs b/packages/desktop/apps/desktop/src/shell/navigation/list.rs
-index a1532e8..5ca793c 100644
+index 828163b..9357f2f 100644
 --- a/packages/desktop/apps/desktop/src/shell/navigation/list.rs
 +++ b/packages/desktop/apps/desktop/src/shell/navigation/list.rs
 @@ -15,7 +15,7 @@ use opencode_ui::palette::Pal;
@@ -11,7 +11,7 @@ index a1532e8..5ca793c 100644
  use super::view_model::{HiddenMark, ListView, NavLine, Row, Section, SectionHeading, SectionKind};
  use super::DeferredFocus;
  use crate::view::{UI, UI_MED, UI_SMALL};
-@@ -656,11 +656,10 @@ fn row_height(r: &Row, design: Design) -> f32 {
+@@ -659,11 +659,10 @@ fn row_height(r: &Row, design: Design) -> f32 {
      match r {
          Row::Draft(_) => 28.0,
          Row::Session(sr) => {
@@ -28,7 +28,7 @@ index a1532e8..5ca793c 100644
          }
      }
 diff --git a/packages/desktop/apps/desktop/src/shell/navigation/row.rs b/packages/desktop/apps/desktop/src/shell/navigation/row.rs
-index 9364993..1864f9d 100644
+index 9cabbb9..5e2db1f 100644
 --- a/packages/desktop/apps/desktop/src/shell/navigation/row.rs
 +++ b/packages/desktop/apps/desktop/src/shell/navigation/row.rs
 @@ -6,29 +6,133 @@ use opencode_i18n::t;
@@ -52,7 +52,7 @@ index 9364993..1864f9d 100644
 +// Personal patch: Recent's rows draw their own design below, so the upstream row designs,
 +// their nesting rails and stems stay for the side tabs only.
 +#[allow(dead_code)]
- mod design;
+ pub(crate) mod design;
 +#[allow(dead_code)]
  mod items;
 +mod marks;
@@ -170,7 +170,7 @@ index 9364993..1864f9d 100644
  
  #[allow(clippy::too_many_arguments)]
  pub(super) fn render_row(
-@@ -52,12 +156,10 @@ pub(super) fn render_row(
+@@ -53,12 +157,10 @@ pub(super) fn render_row(
              if sr.more.is_empty() {
                  row_el
              } else {
@@ -185,7 +185,7 @@ index 9364993..1864f9d 100644
                  }
                  stack
              }
-@@ -166,23 +268,19 @@ fn render_draft_row_inner(p: &Pal, uid: &str, id: &str, title: String, selected:
+@@ -167,23 +269,19 @@ fn render_draft_row_inner(p: &Pal, uid: &str, id: &str, title: String, selected:
      })
  }
  
@@ -214,7 +214,7 @@ index 9364993..1864f9d 100644
          .hover(p.layer2)
          .on_press(move |s: &mut App, tx: &mut Tx| {
              tx.instant();
-@@ -193,7 +291,8 @@ fn subagent_toggle(p: &Pal, sr: &SessionRow, view: SubagentView) -> El {
+@@ -194,7 +292,8 @@ fn subagent_toggle(p: &Pal, sr: &SessionRow, view: SubagentView) -> El {
              .mirror_in_rtl())
  }
  
@@ -224,7 +224,7 @@ index 9364993..1864f9d 100644
      let mut depth_buf = [0u8; 20];
      let depth = format_u64(more.depth as u64, &mut depth_buf);
      let ver = {
-@@ -203,15 +302,18 @@ fn render_subagent_more(p: &Pal, nesting: Nesting, more: &SubagentMore, next_dep
+@@ -204,15 +303,18 @@ fn render_subagent_more(p: &Pal, nesting: Nesting, more: &SubagentMore, next_dep
              (p.theme, p.generation, p.dark, p.forced, p.readable, opencode_ui::readability::stamp()),
              opencode_i18n::locale().id(),
              session_view::scroller::device_scale().to_bits(),
@@ -246,7 +246,7 @@ index 9364993..1864f9d 100644
              let btn_key = more.element_key();
              let parent_key = more.parent_key.clone();
              let view = if more.expanded { SubagentView::All } else { SubagentView::Preview };
-@@ -223,34 +325,37 @@ fn render_subagent_more(p: &Pal, nesting: Nesting, more: &SubagentMore, next_dep
+@@ -224,34 +326,37 @@ fn render_subagent_more(p: &Pal, nesting: Nesting, more: &SubagentMore, next_dep
                              tx.instant();
                              super::subagents::set(s, &parent_key, view.step(SubagentAction::ToggleLimit));
                          })
@@ -294,7 +294,7 @@ index 9364993..1864f9d 100644
      let target_mark = Target::on(&info.server, &info.id, Spot::Row);
      let marked = s.kernel.slots.get(&crate::session_menu::MENUS).on.as_ref() == Some(&target_mark);
      let muted = crate::session_menu::preferences::muted(&info.server, &info.id);
-@@ -259,12 +364,18 @@ fn render_session_row(
+@@ -260,12 +365,18 @@ fn render_session_row(
          crate::view::sidebar::selection::is_selected(s, sel_key)
      });
      let hover_none = session_view::style::hover_none();
@@ -319,7 +319,7 @@ index 9364993..1864f9d 100644
      // Read `PIN_DRAG` outside the row's `rune::memo` so the sidebar region subscribes to it; the
      // row's drag offset and lifted flag join `row_ver` so only rows whose place changes rebuild.
      let draggable = sr.pinned && sr.depth == 0 && !sr.archived;
-@@ -283,26 +394,22 @@ fn render_session_row(
+@@ -284,26 +395,22 @@ fn render_session_row(
              opencode_i18n::locale().id(),
              session_view::scroller::device_scale().to_bits(),
              hover_none,
@@ -349,7 +349,7 @@ index 9364993..1864f9d 100644
              let (srv_open, id_open) = (info.server.clone(), info.id.clone());
              let (srv_hover, id_hover) = (info.server.clone(), info.id.clone());
              let (srv_menu, id_menu, archived, pinned, archive_action) = (
-@@ -314,104 +421,75 @@ fn render_session_row(
+@@ -315,104 +422,75 @@ fn render_session_row(
              );
              let uid_menu = sr.uid().to_owned();
              let act_menu = info.activity;
@@ -516,7 +516,7 @@ index 9364993..1864f9d 100644
  
              let sel_press = format!("nav:{}", sr.session.key);
              let sel_ctx = sel_press.clone();
-@@ -419,19 +497,15 @@ fn render_session_row(
+@@ -420,19 +498,15 @@ fn render_session_row(
              let row_el = row()
                  .key(row_key.to_owned())
                  .role("button")
@@ -541,7 +541,7 @@ index 9364993..1864f9d 100644
                  .radius(6.0)
                  .focus_inset(p)
                  .hover_group_focus()
-@@ -464,10 +538,11 @@ fn render_session_row(
+@@ -465,10 +539,11 @@ fn render_session_row(
                      }
                      open_session_menu(s, &srv_menu, &id_menu, &uid_menu, act_menu, pinned, archived, archive_action, press, tx);
                  })
@@ -557,7 +557,7 @@ index 9364993..1864f9d 100644
              let row_el = if draggable { pinned_drag(row_el, sr.uid(), drag_offset, drag_lifted) } else { row_el };
              if muted || has_draft {
                  let tab_status = match sr.status {
-@@ -484,28 +559,13 @@ fn render_session_row(
+@@ -485,28 +560,13 @@ fn render_session_row(
          })
      });
  
@@ -615,7 +615,7 @@ index 0dfdb65..e40bdb2 100644
      match filter {
          TabFilter::Waiting => waiting(s, t),
 diff --git a/packages/desktop/apps/desktop/src/shell/view/tab_strip.rs b/packages/desktop/apps/desktop/src/shell/view/tab_strip.rs
-index c75267e..9d16a50 100644
+index 5089236..a9fbc02 100644
 --- a/packages/desktop/apps/desktop/src/shell/view/tab_strip.rs
 +++ b/packages/desktop/apps/desktop/src/shell/view/tab_strip.rs
 @@ -133,7 +133,7 @@ pub(super) struct TabMeta<'a> {
@@ -688,11 +688,11 @@ index e0cc912..c22f98b 100644
          }
      }
 diff --git a/packages/desktop/apps/desktop/src/shell/view/tab_strip/slot.rs b/packages/desktop/apps/desktop/src/shell/view/tab_strip/slot.rs
-index 5dd9f9f..a98f9d1 100644
+index 73ee866..c3acc43 100644
 --- a/packages/desktop/apps/desktop/src/shell/view/tab_strip/slot.rs
 +++ b/packages/desktop/apps/desktop/src/shell/view/tab_strip/slot.rs
-@@ -512,7 +512,11 @@ pub(super) fn item<'a>(
-     let (count, vertical, hover_none) = (ctx.count, ctx.vertical, ctx.hover_none);
+@@ -524,7 +524,11 @@ pub(super) fn item<'a>(
+     let (vertical, hover_none) = (ctx.vertical, ctx.hover_none);
      item.decorate(move |slot, density| {
          // Personal patch: a tab outside the active filter is drawn faint.
 -        let slot = if dimmed { slot.opacity(0.4) } else { slot };
@@ -702,5 +702,5 @@ index 5dd9f9f..a98f9d1 100644
 +            _ => slot,
 +        };
          if let Some(ver) = slot_ver {
-             let slot_nav_ids = Rc::clone(&nav_ids);
-             // Pre-apply `aria_tab` attributes inside the memo so `built.root` matches the
+             // `tab::build` applies `aria_tab` to the sibling `pill`, leaves `slot` as
+             // `role("none").focusable(false)` before `decorate`, and skips

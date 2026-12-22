@@ -1,8 +1,8 @@
 diff --git a/packages/desktop/apps/desktop/src/shell/commands/mod.rs b/packages/desktop/apps/desktop/src/shell/commands/mod.rs
-index 5b75c0c..8a225ed 100644
+index d076759..c8550f6 100644
 --- a/packages/desktop/apps/desktop/src/shell/commands/mod.rs
 +++ b/packages/desktop/apps/desktop/src/shell/commands/mod.rs
-@@ -218,6 +218,10 @@ pub fn run_bind(s: &mut App, bind: Bind, tx: &mut Tx) -> bool {
+@@ -238,6 +238,10 @@ pub fn run_bind(s: &mut App, bind: Bind, tx: &mut Tx) -> bool {
  /// - Among un-overridden default `.keybind(...)` commands, the first matching command decides; if
  ///   it is disabled, no second default command fires for the same key.
  pub fn key(s: &mut App, ev: &KeyEvent, tx: &mut Tx) -> bool {
@@ -13,7 +13,7 @@ index 5b75c0c..8a225ed 100644
      if let Some(handled) = crate::shortcuts::match_before_plugins(s, ev, tx) {
          return handled;
      }
-@@ -235,6 +239,45 @@ pub fn key(s: &mut App, ev: &KeyEvent, tx: &mut Tx) -> bool {
+@@ -255,6 +259,45 @@ pub fn key(s: &mut App, ev: &KeyEvent, tx: &mut Tx) -> bool {
      false
  }
  

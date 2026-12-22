@@ -1,8 +1,8 @@
 diff --git a/packages/desktop/apps/desktop/src/shell/navigation/row.rs b/packages/desktop/apps/desktop/src/shell/navigation/row.rs
-index ace082e..adb06a7 100644
+index 494f3cd..30c235b 100644
 --- a/packages/desktop/apps/desktop/src/shell/navigation/row.rs
 +++ b/packages/desktop/apps/desktop/src/shell/navigation/row.rs
-@@ -550,9 +550,10 @@ fn render_session_row(
+@@ -551,9 +551,10 @@ fn render_session_row(
                  })
                  .child(body)
                  .children(heard.map(|tab| crate::view::sidebar::pins::speaker_mark(p, tab)));
@@ -75,11 +75,11 @@ index c22f98b..9f855e9 100644
          let hide_av = hide_avatars || bare.get(idx).copied().unwrap_or(false);
          let lbl = vertical
 diff --git a/packages/desktop/apps/desktop/src/shell/view/tab_strip/slot.rs b/packages/desktop/apps/desktop/src/shell/view/tab_strip/slot.rs
-index a98f9d1..5e73b9c 100644
+index c3acc43..3f3b3f7 100644
 --- a/packages/desktop/apps/desktop/src/shell/view/tab_strip/slot.rs
 +++ b/packages/desktop/apps/desktop/src/shell/view/tab_strip/slot.rs
-@@ -512,10 +512,9 @@ pub(super) fn item<'a>(
-     let (count, vertical, hover_none) = (ctx.count, ctx.vertical, ctx.hover_none);
+@@ -524,10 +524,9 @@ pub(super) fn item<'a>(
+     let (vertical, hover_none) = (ctx.vertical, ctx.hover_none);
      item.decorate(move |slot, density| {
          // Personal patch: a tab outside the active filter is drawn faint.
 -        let slot = match dimmed {
@@ -91,4 +91,4 @@ index a98f9d1..5e73b9c 100644
 +            None => slot,
          };
          if let Some(ver) = slot_ver {
-             let slot_nav_ids = Rc::clone(&nav_ids);
+             // `tab::build` applies `aria_tab` to the sibling `pill`, leaves `slot` as

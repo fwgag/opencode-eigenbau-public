@@ -1,8 +1,8 @@
 diff --git a/packages/desktop/apps/desktop/src/shell/view/sidebar.rs b/packages/desktop/apps/desktop/src/shell/view/sidebar.rs
-index 9e4f899..68fd1cd 100644
+index f965fe0..4cea38f 100644
 --- a/packages/desktop/apps/desktop/src/shell/view/sidebar.rs
 +++ b/packages/desktop/apps/desktop/src/shell/view/sidebar.rs
-@@ -461,7 +461,7 @@ fn own_footer(p: &Pal) -> El {
+@@ -462,7 +462,7 @@ fn own_footer(p: &Pal) -> El {
              .child(icon(glyph, 16.0).color(p.faint).group_color(p.text))
      };
      row().key("own-footer").w_full().h(28.0).mt(8.0).gap(2.0).center_y()
@@ -12,10 +12,10 @@ index 9e4f899..68fd1cd 100644
  }
  
 diff --git a/packages/desktop/apps/desktop/src/shell/view/titlebar.rs b/packages/desktop/apps/desktop/src/shell/view/titlebar.rs
-index 4051661..ac9ad2f 100644
+index f67b1ab..f20ce2f 100644
 --- a/packages/desktop/apps/desktop/src/shell/view/titlebar.rs
 +++ b/packages/desktop/apps/desktop/src/shell/view/titlebar.rs
-@@ -258,9 +258,25 @@ pub(crate) static OWN_USAGE: Icon = Icon {
+@@ -259,9 +259,25 @@ pub(crate) static OWN_USAGE: Icon = Icon {
      body: r#"<path d="M4 13V9.5M8 13V3M12 13V6.5" stroke-linecap="round" stroke-linejoin="round" stroke="currentColor"/>"#,
  };
  

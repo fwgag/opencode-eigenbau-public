@@ -35,10 +35,10 @@ index 0d770f0..439ff00 100644
      /// It ends a tab drag, a rename and the peek first, so nothing is mid-gesture while the tabs fly.
      pub fn sync_tab_layout(&mut self, tx: &mut Tx) {
 diff --git a/packages/desktop/apps/desktop/src/shell/view/sidebar.rs b/packages/desktop/apps/desktop/src/shell/view/sidebar.rs
-index 68fd1cd..b42ddc6 100644
+index 4cea38f..f101a2e 100644
 --- a/packages/desktop/apps/desktop/src/shell/view/sidebar.rs
 +++ b/packages/desktop/apps/desktop/src/shell/view/sidebar.rs
-@@ -462,6 +462,8 @@ fn own_footer(p: &Pal) -> El {
+@@ -463,6 +463,8 @@ fn own_footer(p: &Pal) -> El {
      };
      row().key("own-footer").w_full().h(28.0).mt(8.0).gap(2.0).center_y()
          .child(button("own-settings-foot", "Einstellungen", &super::titlebar::OWN_GEAR).on_press(|s: &mut App, tx: &mut Tx| s.run_command("settings", tx)))
@@ -85,18 +85,18 @@ index 16bdf96..a4b28e4 100644
 \ No newline at end of file
 +}
 diff --git a/packages/desktop/apps/desktop/src/shell/view/titlebar.rs b/packages/desktop/apps/desktop/src/shell/view/titlebar.rs
-index ac9ad2f..e1b496c 100644
+index f20ce2f..b071fab 100644
 --- a/packages/desktop/apps/desktop/src/shell/view/titlebar.rs
 +++ b/packages/desktop/apps/desktop/src/shell/view/titlebar.rs
 @@ -147,6 +147,7 @@ pub(super) fn titlebar(s: &App, p: &Pal, cx: &mut Cx<App>) -> Option<El> {
          }
-         return Some(built.build(&crate::palette::kit(p)).window_drag_thresholded());
+         return Some(built.build(&crate::palette::kit(p)).role("group").window_drag_thresholded());
      }
 +    let bar = bar.leading(toggle_button(s, p, false, false));
      // `-me-0.5`: the first tab's avatar 10 from Search, past the row's gap and the tab's own inset (#63108).
      let settings_open = s.settings_open();
      let route = rune::Tracked::untracked(&s.route);
-@@ -174,6 +175,10 @@ pub(super) fn titlebar(s: &App, p: &Pal, cx: &mut Cx<App>) -> Option<El> {
+@@ -175,6 +176,10 @@ pub(super) fn titlebar(s: &App, p: &Pal, cx: &mut Cx<App>) -> Option<El> {
              .child(projects_button(p, projects_on))
              .child(groups_button(p, groups_on))
              .child(own_settings_button(p, settings_open))
@@ -107,7 +107,7 @@ index ac9ad2f..e1b496c 100644
              .child(own_usage_button(p))
      });
      let pinned_bar = super::sidebar::pinned_area::horizontal(s, p);
-@@ -251,6 +256,18 @@ pub(crate) static TAB_GROUPS: Icon = Icon {
+@@ -252,6 +257,18 @@ pub(crate) static TAB_GROUPS: Icon = Icon {
      body: r#"<path d="M8 2.5L14 5.5L8 8.5L2 5.5L8 2.5ZM2.5 8.5L8 11.25L13.5 8.5M2.5 11L8 13.75L13.5 11" stroke-linecap="round" stroke-linejoin="round" stroke="currentColor"/>"#,
  };
  

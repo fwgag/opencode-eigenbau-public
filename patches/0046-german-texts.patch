@@ -12,10 +12,10 @@ index 80da8e1..cec035a 100644
          let proj = parked.as_ref().or(active_proj);
          let place = match (heading, proj, menu_server) {
 diff --git a/packages/desktop/crates/opencode-i18n/locales/fill/de.json b/packages/desktop/crates/opencode-i18n/locales/fill/de.json
-index c533f84..90c0757 100644
+index 854c074..6b3fca4 100644
 --- a/packages/desktop/crates/opencode-i18n/locales/fill/de.json
 +++ b/packages/desktop/crates/opencode-i18n/locales/fill/de.json
-@@ -2015,5 +2015,25 @@
+@@ -1963,5 +1963,25 @@
    "voice.rejoin": "Wieder beitreten",
    "voice.unmute": "Stummschaltung aufheben",
    "voice.you": "Sie:",
@@ -43,19 +43,36 @@ index c533f84..90c0757 100644
 +  "session.running.stop.video": "Videoerzeugung abbrechen"
  }
 diff --git a/packages/desktop/crates/opencode-i18n/locales/rune/de.json b/packages/desktop/crates/opencode-i18n/locales/rune/de.json
-index bb10b5c..5d1bbef 100644
+index 4de52fd..6f10972 100644
 --- a/packages/desktop/crates/opencode-i18n/locales/rune/de.json
 +++ b/packages/desktop/crates/opencode-i18n/locales/rune/de.json
-@@ -349,5 +349,240 @@
-   "rune.automations.edit.title": "Automatisierung bearbeiten",
-   "rune.automations.edit.tooOften": "Höchstens einmal pro Minute ausführen",
-   "rune.automations.edit.tooOftenCode": "Höchstens alle 15 Sekunden ausführen",
--  "rune.automations.edit.yourZone": "lokale Zeitzone ({{zone}})"
-+  "rune.automations.edit.yourZone": "lokale Zeitzone ({{zone}})",
+@@ -356,13 +356,13 @@
+   "rune.browser.audio.muteSession": "Sitzungsaudio stummschalten",
+   "rune.browser.audio.playing": "Audio wird abgespielt: Tab anzeigen",
+   "rune.browser.audio.unmuteSession": "Stummschaltung des Sitzungsaudios aufheben",
+-  "rune.navigation.age.days": "{{count}}Tg",
+-  "rune.navigation.age.hours": "{{count}}Std",
+-  "rune.navigation.age.minutes": "{{count}}Min",
+-  "rune.navigation.age.months": "{{count}}Mon",
++  "rune.navigation.age.days": "{{count}} T.",
++  "rune.navigation.age.hours": "{{count}} Std.",
++  "rune.navigation.age.minutes": "{{count}} Min.",
++  "rune.navigation.age.months": "{{count}} Mon.",
+   "rune.navigation.age.now": "jetzt",
+-  "rune.navigation.age.weeks": "{{count}}Wo",
+-  "rune.navigation.age.years": "{{count}}J",
++  "rune.navigation.age.weeks": "{{count}} Wo.",
++  "rune.navigation.age.years": "{{count}} J.",
+   "rune.navigation.groupByStatus": "Nach Status gruppieren",
+   "rune.navigation.hide.1d": "Für 1 Tag",
+   "rune.navigation.hide.1h": "Für 1 Stunde",
+@@ -400,5 +400,215 @@
+   "rune.sections.addTo": "Zu Abschnitt hinzufügen",
+   "rune.sidebar.unsentDraft": "Nicht gesendeter Entwurf",
+   "rune.settings.appearance.row.screenReader.title": "Screenreader",
+-  "rune.settings.appearance.row.screenReader.description": "Chat-Status ansagen und Screenreader-Unterstützung aktivieren oder automatisch erkennen"
++  "rune.settings.appearance.row.screenReader.description": "Chat-Status ansagen und Screenreader-Unterstützung aktivieren oder automatisch erkennen",
 +  "rune.a11y.browser.leave": "F6 wechselt zum nächsten Bereich. Strg+F6 sendet F6 an die Seite.",
-+  "rune.browser.audio.muteSession": "Ton der Sitzung stummschalten",
-+  "rune.browser.audio.playing": "Ton läuft: Tab anzeigen",
-+  "rune.browser.audio.unmuteSession": "Ton der Sitzung einschalten",
 +  "rune.execute.calls": "Aufrufe",
 +  "rune.file.image": "Bilddatei",
 +  "rune.file.load": "Datei laden",
@@ -92,50 +109,8 @@ index bb10b5c..5d1bbef 100644
 +  "rune.mediaTool.saved": "Gespeichert",
 +  "rune.mediaTool.speech": "Sprache erzeugen",
 +  "rune.mediaTool.video": "Video erzeugen",
-+  "rune.navigation.age.days": "{{count}} T.",
-+  "rune.navigation.age.hours": "{{count}} Std.",
-+  "rune.navigation.age.minutes": "{{count}} Min.",
-+  "rune.navigation.age.months": "{{count}} Mon.",
-+  "rune.navigation.age.now": "jetzt",
-+  "rune.navigation.age.weeks": "{{count}} Wo.",
-+  "rune.navigation.age.years": "{{count}} J.",
-+  "rune.navigation.groupByStatus": "Nach Status gruppieren",
-+  "rune.navigation.hide.1d": "Für 1 Tag",
-+  "rune.navigation.hide.1h": "Für 1 Stunde",
-+  "rune.navigation.hide.ask": "Jedes Mal fragen",
-+  "rune.navigation.hide.1w": "Für 1 Woche",
-+  "rune.navigation.hide.4h": "Für 4 Stunden",
-+  "rune.navigation.hide.forever": "Für immer",
-+  "rune.navigation.hide.off": "Aus",
-+  "rune.navigation.hide.reply": "Bis zur Antwort",
-+  "rune.navigation.hide.verb.1d": "Für 1 Tag ausblenden",
-+  "rune.navigation.hide.verb.1h": "Für 1 Stunde ausblenden",
-+  "rune.navigation.hide.verb.1w": "Für 1 Woche ausblenden",
-+  "rune.navigation.hide.verb.4h": "Für 4 Stunden ausblenden",
-+  "rune.navigation.hide.verb.forever": "Für immer ausblenden",
-+  "rune.navigation.hide.verb.reply": "Bis zur Antwort ausblenden",
-+  "rune.navigation.manualGroupBy.none": "Nicht gruppieren",
-+  "rune.navigation.mode.sidebar": "Seitenleiste",
-+  "rune.navigation.row.count": "Anzahl der Sitzungen",
-+  "rune.navigation.row.project": "Projekt",
-+  "rune.navigation.rowAction.hide": "Ausblenden",
-+  "rune.navigation.row.server": "Server",
-+  "rune.navigation.section.collapse": "Einklappen",
-+  "rune.navigation.section.expand": "Ausklappen",
-+  "rune.navigation.section.hidden": "Ausgeblendet",
-+  "rune.navigation.section.hideAll": "Alle ausblenden",
-+  "rune.navigation.section.idle": "Ruhend",
-+  "rune.navigation.section.needsYou": "Benötigt deine Aufmerksamkeit",
-+  "rune.navigation.sort.description": "„Kürzlich“ listet jede Sitzung auf, „Manuell“ deine offenen Tabs in deiner eigenen Reihenfolge",
-+  "rune.navigation.sort.manual": "Manuell",
-+  "rune.navigation.sort.recent": "Kürzlich",
-+  "rune.navigation.sort.title": "Sortierung",
-+  "rune.navigation.view.actions": "Aktionen",
-+  "rune.navigation.view.row": "Anzeigen",
 +  "rune.question.next": "Nächste Frage",
 +  "rune.question.previous": "Vorherige Frage",
-+  "rune.rename.auto": "Automatisch",
-+  "rune.sections.addTo": "Zu Abschnitt hinzufügen",
 +  "rune.send.choicesFailed": "Die Modelle oder Agenten dieses Projekts konnten nicht geladen werden. Sende erneut, um es noch einmal zu versuchen.",
 +  "rune.send.loadingAttachments.description": "Warte einen Moment, bis deine Anhänge geladen sind, und sende dann erneut.",
 +  "rune.send.loadingAttachments.title": "Anhänge werden geladen …",
@@ -178,8 +153,6 @@ index bb10b5c..5d1bbef 100644
 +  "rune.session.forkedFromDeleted": "Abgezweigt von einer gelöschten Sitzung",
 +  "rune.session.forkedFromSource": "ursprüngliche Sitzung",
 +  "rune.session.loadingEarlier": "Frühere Nachrichten werden geladen",
-+  "rune.session.jobResult": "Ergebnis aus dem Hintergrund",
-+  "rune.session.status.waitingBackground": "Wartet auf Arbeit im Hintergrund",
 +  "rune.settings.experimental.row.mcpApps.description": "Zeigt die interaktiven Ansichten, die MCP-Server an ihre Tools anhängen. Eine Änderung lädt den Server dieses Computers neu.",
 +  "rune.settings.experimental.row.mcpApps.overridden": "OPENCODE_FLAGS oder die Konfiguration eines Projekts legt MCP-Apps fest, daher hat diese Einstellung keine Wirkung.",
 +  "rune.settings.experimental.row.mcpApps.title": "MCP-Apps",
@@ -208,7 +181,6 @@ index bb10b5c..5d1bbef 100644
 +  "rune.permission.read": "Diese Datei lesen?",
 +  "rune.permission.reads": "Diese Dateien lesen?",
 +  "rune.permission.search": "Im Web suchen?",
-+  "rune.permission.secret": "Dieses Secret anfordern?",
 +  "rune.permission.skill": "Diesen Skill laden?",
 +  "rune.permission.task": "Diesen Unteragenten starten?",
 +  "rune.permission.todos": "Die Aufgabenliste aktualisieren?",
@@ -276,7 +248,6 @@ index bb10b5c..5d1bbef 100644
 +  "rune.settings.server.stopped.description": "Starte {{server}}, um die Einstellungen anzusehen und zu ändern.",
 +  "rune.settings.server.starting.title": "Verbindung zu {{server}} wird hergestellt …",
 +  "rune.settings.server.starting.description": "{{server}} startet. Die Einstellungen erscheinen hier, sobald der Server bereit ist.",
-+  "rune.sidebar.unsentDraft": "Nicht gesendeter Entwurf",
 +  "rune.settings.shortcuts.addKeyFor": "Taste für {{title}} hinzufügen",
 +  "rune.settings.shortcuts.replace": "Ersetzen",
 +  "rune.settings.shortcuts.replaceFor": "Kurzbefehl für {{title}} ersetzen",
@@ -286,17 +257,41 @@ index bb10b5c..5d1bbef 100644
 +  "rune.command.prompt.submit": "Prompt senden",
 +  "rune.settings.followUp.unbound": "Lege fest, ob Folgenachrichten eingereiht werden oder den laufenden Durchgang lenken.",
 +  "rune.settings.shortcuts.promptNeedsModifier": "Verwende für Prompt-Kurzbefehle eine Zusatztaste, die Eingabetaste oder eine Funktionstaste.",
-+  "rune.sections.none": "Ohne Abschnitt"
++  "rune.sections.none": "Ohne Abschnitt",
++  "rune.command.session.exportMarkdown": "Sitzung als Markdown exportieren",
++  "rune.command.session.exportMarkdown.description": "Den vollständigen Sitzungsverlauf als Markdown exportieren",
++  "rune.model.details.unsupported": "Nicht unterstützt",
++  "rune.session.exportJson": "JSON",
++  "rune.session.exportMarkdown": "Markdown",
++  "session.activity.images.one": "{{count}} Bild",
++  "session.activity.images.other": "{{count}} Bilder",
++  "session.activity.jobs.one": "{{count}} Auftrag",
++  "session.activity.jobs.other": "{{count}} Aufträge",
++  "session.activity.videos.one": "{{count}} Video",
++  "session.activity.videos.other": "{{count}} Videos",
++  "session.running.stop.image": "Bilderzeugung abbrechen",
++  "session.running.stop.video": "Videoerzeugung abbrechen",
++  "rune.permission.allFiles": "Alle Dateien (*)",
++  "rune.permission.allResources": "Alle Ressourcen (*)",
++  "rune.permission.details": "Details",
++  "rune.permission.detailsFor": "Details zur Anfrage: {{action}}",
++  "rune.permission.private": "{{destination}} · Privat",
++  "rune.permission.public": "{{destination}} · Öffentlich",
++  "rune.permission.publish": "„{{title}}“ veröffentlichen?",
++  "rune.permission.script": "Skript",
++  "rune.permission.stillAsk": "Weiterhin zustimmungspflichtig: {{patterns}}",
++  "rune.plugins.trust.descriptionRemoteScoped": "{{name}} {{version}} stammt von {{server}} und läuft auf diesem Computer mit den unten genannten Berechtigungen. Aktiviere nur Plugins von Servern, denen du vertraust.",
++  "rune.plugins.trust.descriptionRemoteReadOnly": "{{name}} {{version}} stammt von {{server}} und läuft auf diesem Computer. Es verlangt nur Zugriff auf die Oberfläche und Lesezugriff auf diesen Server. Aktiviere nur Plugins von Servern, denen du vertraust."
  }
 diff --git a/packages/desktop/crates/opencode-i18n/locales/rune/en.json b/packages/desktop/crates/opencode-i18n/locales/rune/en.json
-index 27163b5..d767f9b 100644
+index 2da0f4a..a5090df 100644
 --- a/packages/desktop/crates/opencode-i18n/locales/rune/en.json
 +++ b/packages/desktop/crates/opencode-i18n/locales/rune/en.json
-@@ -867,5 +867,6 @@
-   "rune.command.prompt.newline": "Insert newline",
-   "rune.command.prompt.submit": "Send prompt",
+@@ -885,5 +885,6 @@
    "rune.settings.followUp.unbound": "Choose whether to queue follow-ups or steer the current turn.",
--  "rune.settings.shortcuts.promptNeedsModifier": "Use a modifier key, Enter, or a function key for prompt shortcuts."
-+  "rune.settings.shortcuts.promptNeedsModifier": "Use a modifier key, Enter, or a function key for prompt shortcuts.",
+   "rune.settings.shortcuts.promptNeedsModifier": "Use a modifier key, Enter, or a function key for prompt shortcuts.",
+   "rune.settings.appearance.row.screenReader.title": "Screen reader",
+-  "rune.settings.appearance.row.screenReader.description": "Announce chat status and enable screen reader support, or detect automatically"
++  "rune.settings.appearance.row.screenReader.description": "Announce chat status and enable screen reader support, or detect automatically",
 +  "rune.sections.none": "No section"
  }

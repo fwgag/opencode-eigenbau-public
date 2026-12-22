@@ -12,7 +12,7 @@ index 8d46ab4..bda7dac 100644
      pub expanded: bool,
  }
 diff --git a/packages/desktop/apps/desktop/src/shell/navigation/view_model.rs b/packages/desktop/apps/desktop/src/shell/navigation/view_model.rs
-index 09dbc3b..f7e0778 100644
+index 0e4095a..d9f1b0b 100644
 --- a/packages/desktop/apps/desktop/src/shell/navigation/view_model.rs
 +++ b/packages/desktop/apps/desktop/src/shell/navigation/view_model.rs
 @@ -80,10 +80,9 @@ impl FlattenCtx<'_> {
@@ -80,7 +80,7 @@ index 09dbc3b..f7e0778 100644
          }
      }
  
-@@ -581,6 +588,7 @@ fn compute_lines_version(sections: &[Rc<Section>], lines: &[NavLine]) -> u64 {
+@@ -586,6 +593,7 @@ fn compute_lines_version(sections: &[Rc<Section>], lines: &[NavLine]) -> u64 {
                      for m in &sr.more {
                          m.expanded.hash(&mut h);
                          m.count.hash(&mut h);
@@ -88,7 +88,7 @@ index 09dbc3b..f7e0778 100644
                          m.depth.hash(&mut h);
                      }
                  }
-@@ -733,6 +741,7 @@ pub(super) fn try_patch_drafts(prev_list: &ListView, next_input: &ViewInput) ->
+@@ -738,6 +746,7 @@ pub(super) fn try_patch_drafts(prev_list: &ListView, next_input: &ViewInput) ->
  
  /// The newest `SUBAGENT_LIMIT` children, plus any that must show, preserving order
  /// (`capChildren`, `packages/app/src/shell/navigation/view.ts`, `opencode#68891`).

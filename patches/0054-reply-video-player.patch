@@ -1,8 +1,8 @@
 diff --git a/packages/desktop/crates/opencode-i18n/locales/rune/de.json b/packages/desktop/crates/opencode-i18n/locales/rune/de.json
-index e6f7046..3eeb660 100644
+index f8bc5aa..97c64a5 100644
 --- a/packages/desktop/crates/opencode-i18n/locales/rune/de.json
 +++ b/packages/desktop/crates/opencode-i18n/locales/rune/de.json
-@@ -589,5 +589,7 @@
+@@ -615,5 +615,7 @@
    "rune.command.rows.fold": "Unterzeilen einklappen",
    "rune.link.menu.openFile": "Öffnen",
    "rune.link.menu.reveal": "Im {{app}} zeigen",
@@ -12,10 +12,10 @@ index e6f7046..3eeb660 100644
 +  "rune.video.unmute": "Ton an"
  }
 diff --git a/packages/desktop/crates/opencode-i18n/locales/rune/en.json b/packages/desktop/crates/opencode-i18n/locales/rune/en.json
-index eb797f5..9a840dc 100644
+index 3c3e465..4af7656 100644
 --- a/packages/desktop/crates/opencode-i18n/locales/rune/en.json
 +++ b/packages/desktop/crates/opencode-i18n/locales/rune/en.json
-@@ -873,5 +873,7 @@
+@@ -891,5 +891,7 @@
    "rune.command.rows.fold": "Fold rows below",
    "rune.link.menu.openFile": "Open",
    "rune.link.menu.reveal": "Show in {{app}}",
@@ -25,10 +25,10 @@ index eb797f5..9a840dc 100644
 +  "rune.video.unmute": "Unmute"
  }
 diff --git a/packages/desktop/crates/session-view/src/video.rs b/packages/desktop/crates/session-view/src/video.rs
-index da718fb..f295d84 100644
+index 022465a..fbbd058 100644
 --- a/packages/desktop/crates/session-view/src/video.rs
 +++ b/packages/desktop/crates/session-view/src/video.rs
-@@ -48,10 +48,13 @@ struct Presentation {
+@@ -65,10 +65,13 @@ struct Presentation {
      length: Option<f64>,
      shown: bool,
      inspecting: bool,
@@ -43,7 +43,7 @@ index da718fb..f295d84 100644
  }
  
  struct Clip {
-@@ -93,7 +96,8 @@ impl Clip {
+@@ -125,7 +128,8 @@ impl Clip {
          let next = Presentation {
              face: ClipFace::of(&self.player), size: self.player.natural_size(), length: self.player.duration(),
              speed: self.speed.get(), rate: self.player.rate(),
@@ -53,7 +53,7 @@ index da718fb..f295d84 100644
              accessible_second: tx.assistive_technology().then(|| self.track.position(&self.player) as u64),
          };
          let last = self.reported.replace(Some(next));
-@@ -252,10 +256,11 @@ impl Clips {
+@@ -413,10 +417,11 @@ fn on_inline_load(s: &mut dyn ops::VideoOps, key: &ClipKey, href: &str, tx: &mut
  fn gallery_play_tile(p: &Pal, index: usize, display_path: &str, name: &str, loading: bool, size: (f32, f32)) -> El {
      let play = opencode_i18n::t!("rune.video.playInline");
      let shown_path = middle_truncate(display_path, 48);
@@ -67,7 +67,7 @@ index da718fb..f295d84 100644
      };
      let mut key_buf = [0u8; 32];
      col()
-@@ -272,7 +277,8 @@ fn gallery_play_tile(p: &Pal, index: usize, display_path: &str, name: &str, load
+@@ -433,7 +438,8 @@ fn gallery_play_tile(p: &Pal, index: usize, display_path: &str, name: &str, load
          .focusable(true)
          .label(format!("{play}: {display_path}"))
          .help(display_path.to_owned())
@@ -78,10 +78,10 @@ index da718fb..f295d84 100644
              text(name.to_owned())
                  .font(crate::style::UI)
 diff --git a/packages/desktop/crates/session-view/src/video/seek.rs b/packages/desktop/crates/session-view/src/video/seek.rs
-index 2bbdb1f..b950faf 100644
+index 1c5c2e8..fbea1e6 100644
 --- a/packages/desktop/crates/session-view/src/video/seek.rs
 +++ b/packages/desktop/crates/session-view/src/video/seek.rs
-@@ -8,8 +8,10 @@ use crate::media::{format_clock, toggle_player};
+@@ -9,8 +9,10 @@ use crate::media::{format_clock, toggle_player};
  use crate::{TimelineHost, style::UI_SMALL};
  
  const INSET: f32 = 14.0;
@@ -94,8 +94,8 @@ index 2bbdb1f..b950faf 100644
  const STAMP_W: f32 = 64.0;
  const FRAME_W: f32 = 124.0;
  const FRAME_H: f32 = 78.0;
-@@ -95,7 +97,7 @@ impl Default for Track {
-             state: Cell::default(), width: Cell::default(), rail: Live::new([0.0; 4]), fill: Live::new([0.0; 4]),
+@@ -102,7 +104,7 @@ impl Default for Track {
+             width: Cell::default(), rail: Live::new([0.0; 4]), fill: Live::new([0.0; 4]),
              grip: Live::new([0.0; 4]), marker: Live::new([0.0; 2]), peek_offset: Live::new([0.0; 2]),
              peek_alpha: Live::new(0.0), seconds: Cell::default(), pointed_second: Cell::default(),
 -            time: LiveText::new("0:00 / –:––"), stamp: LiveText::new("0:00"),
@@ -103,7 +103,7 @@ index 2bbdb1f..b950faf 100644
          }
      }
  }
-@@ -107,9 +109,16 @@ impl Track {
+@@ -114,9 +116,16 @@ impl Track {
          match self.state.get() { Scrub::Dragging { resume, .. } => resume, _ => player.is_playing() }
      }
  
@@ -122,7 +122,7 @@ index 2bbdb1f..b950faf 100644
      }
  
      pub(super) fn position(&self, player: &Player) -> f64 {
-@@ -124,12 +133,9 @@ impl Track {
+@@ -131,12 +140,9 @@ impl Track {
      pub(super) fn sync(&self, player: &Player) {
          let at = self.position(player);
          let duration = player.duration();
@@ -137,7 +137,7 @@ index 2bbdb1f..b950faf 100644
          }
  
          let width = self.width.get();
-@@ -140,7 +146,7 @@ impl Track {
+@@ -147,7 +153,7 @@ impl Track {
              Scrub::Pointing(target) => Some((target, STAMP_W)),
              Scrub::Dragging { preview, .. } => Some((preview.at(), frame_box(player)[0])),
          };
@@ -146,7 +146,20 @@ index 2bbdb1f..b950faf 100644
          self.rail.set([INSET, MID - thick / 2.0, span, thick]);
          self.fill.set([INSET, MID - thick / 2.0, x(at), thick]);
          self.grip.set([INSET + x(at) - grip / 2.0, MID - grip / 2.0, grip, grip]);
-@@ -211,11 +217,11 @@ pub(super) fn view<S: TimelineHost>(c: &Rc<Clip>, name: &str) -> El {
+@@ -213,10 +219,10 @@ fn peek(c: &Clip) -> El {
+ 
+ #[inline(never)]
+ fn handle_layout(c: &Clip, w: f32) -> bool {
+-    let compact = c.track.compact(&c.player);
++    let fit = c.track.fit(&c.player);
+     c.track.width.set(w);
+     c.track.sync(&c.player);
+-    compact != c.track.compact(&c.player)
++    fit != c.track.fit(&c.player)
+ }
+ 
+ #[inline(never)]
+@@ -311,11 +317,11 @@ fn view_inner(c: &Rc<Clip>, name: &str, wire: &dyn ops::SeekOps) -> El {
      };
      // A message row may spring its children into place; the rail belongs to the
      // pointer, so never add that row motion to its live rects.
@@ -160,18 +173,6 @@ index 2bbdb1f..b950faf 100644
          .child(line("elapsed", Color::WHITE, &t.fill, 2.0))
          .child(line("thumb", Color::WHITE, &t.grip, GRIP / 2.0));
      if !t.dragging() {
-@@ -231,9 +237,9 @@ pub(super) fn view<S: TimelineHost>(c: &Rc<Clip>, name: &str) -> El {
-     let keyboard = c.clone();
-     slider.child(peek(c))
-         .on_layout_tx(move |s: &mut S, [_, _, w, _], tx| {
--            let compact = layout.track.compact(&layout.player);
-+            let fit = layout.track.fit(&layout.player);
-             layout.track.width.set(w); layout.track.sync(&layout.player);
--            if compact != layout.track.compact(&layout.player) { layout.refresh(s, tx); } else { tx.live_only(); }
-+            if fit != layout.track.fit(&layout.player) { layout.refresh(s, tx); } else { tx.live_only(); }
-         })
-         .on_pointer_move_any(move |p, tx| {
-             if !crate::style::hover_none() && !hover.track.dragging() && let Some(at) = hover.track.time_at(p.x, &hover.player) {
 diff --git a/packages/desktop/crates/session-view/src/video/transport.rs b/packages/desktop/crates/session-view/src/video/transport.rs
 index 60ceada..fffdc50 100644
 --- a/packages/desktop/crates/session-view/src/video/transport.rs

@@ -25,10 +25,10 @@ index 90b5168..b084b56 100644
  }
  
 diff --git a/packages/desktop/apps/desktop/src/shell/navigation/row.rs b/packages/desktop/apps/desktop/src/shell/navigation/row.rs
-index 30708ee..84848ea 100644
+index 93ef6d8..8d3c66f 100644
 --- a/packages/desktop/apps/desktop/src/shell/navigation/row.rs
 +++ b/packages/desktop/apps/desktop/src/shell/navigation/row.rs
-@@ -492,7 +492,8 @@ fn render_session_row(
+@@ -493,7 +493,8 @@ fn render_session_row(
                      Status::Idle => (age_label.as_deref().unwrap_or(""), p.faint),
                  };
                  let state = row().key("own-status").h(16.0).gap(4.0).center_y()
@@ -38,7 +38,7 @@ index 30708ee..84848ea 100644
                      .child(text(word.to_owned()).font(SUB_META).color(ink));
                  // Personal patch: one line. A nested row shows its state as the mark alone; at
                  // rest, its age. The folder's letters lead a row only in a list without groups.
-@@ -501,12 +502,16 @@ fn render_session_row(
+@@ -502,12 +503,16 @@ fn render_session_row(
                      _ => state,
                  };
                  let lead = (head && !grouped).then(|| head_tag(p, "own-folder", &folder_initials(&info.project_name), p.muted).help(head_help.clone()));

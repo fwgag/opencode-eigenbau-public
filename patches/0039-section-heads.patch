@@ -150,10 +150,10 @@ index 277447c..ba8612b 100644
              changed | archive::poll(s, now, tx)
          });
 diff --git a/packages/desktop/apps/desktop/src/shell/tabs/actions.rs b/packages/desktop/apps/desktop/src/shell/tabs/actions.rs
-index 4bd3d98..1b2582c 100644
+index bc0446c..9c010ed 100644
 --- a/packages/desktop/apps/desktop/src/shell/tabs/actions.rs
 +++ b/packages/desktop/apps/desktop/src/shell/tabs/actions.rs
-@@ -554,6 +554,9 @@ impl App {
+@@ -550,6 +550,9 @@ impl App {
          let Route::Draft(draft) = (*self.route).clone() else { return None };
          let idx = self.tabs.iter().position(|t| t.id == draft)?;
          self.tabs[idx] = Tab::session(id, "", directory);

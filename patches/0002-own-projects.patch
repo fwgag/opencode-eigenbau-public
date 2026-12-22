@@ -16,20 +16,20 @@ index 2a66bfe..2c1d254 100644
          Store::OpenIn => s.load_open_in(),
          Store::WrapPrefs => {
 diff --git a/packages/desktop/apps/desktop/src/session/menu.rs b/packages/desktop/apps/desktop/src/session/menu.rs
-index 854b7e0..cc29905 100644
+index 9b15eff..8b5b456 100644
 --- a/packages/desktop/apps/desktop/src/session/menu.rs
 +++ b/packages/desktop/apps/desktop/src/session/menu.rs
-@@ -217,6 +217,9 @@ impl SessionMenuHost for App {
-             let mut lead = crate::tabs::pins::menu_lines(self, &t.server, &t.id);
-             lead.extend(out);
-             out = lead;
-+            // Personal patch: the own projects' submenu follows the sections'.
-+            let key = crate::shell::navigation::nav_key(&t.server, &t.id);
-+            out.extend(crate::shell::navigation::own_projects::menu_lines(self, &key));
-         }
-         out.extend(snooze);
-         out
-@@ -232,6 +235,15 @@ impl SessionMenuHost for App {
+@@ -142,6 +142,9 @@ pub(super) fn tab_menu_extra(s: &App, uid: &str) -> Vec<Line> {
+         let mut lead = crate::tabs::pins::menu_lines(s, &t.server, &t.id);
+         lead.extend(out);
+         out = lead;
++        // Personal patch: the own projects' submenu follows the sections'.
++        let key = crate::shell::navigation::nav_key(&t.server, &t.id);
++        out.extend(crate::shell::navigation::own_projects::menu_lines(s, &key));
+     }
+     out.extend(snooze);
+     out
+@@ -319,6 +322,15 @@ impl SessionMenuHost for App {
          {
              return true;
          }
@@ -67,7 +67,7 @@ index 0c540fc..ef9a404 100644
      pub(crate) reply_prune_stamp: std::cell::Cell<Option<ReplyPruneStamp>>,
 diff --git a/packages/desktop/apps/desktop/src/shell/navigation/own_projects.rs b/packages/desktop/apps/desktop/src/shell/navigation/own_projects.rs
 new file mode 100644
-index 0000000..1eb982b
+index 0000000..a4d04d7
 --- /dev/null
 +++ b/packages/desktop/apps/desktop/src/shell/navigation/own_projects.rs
 @@ -0,0 +1,143 @@
@@ -183,7 +183,7 @@ index 0000000..1eb982b
 +
 +/// The "Projekt" submenu of a tab's or a session row's menu.
 +pub fn menu_lines(s: &App, key: &str) -> Vec<Line> {
-+    vec![Line::Sub { id: SUB.into(), title: "Projekt".into(), menu: submenu(s, key) }]
++    vec![Line::Sub { id: SUB.into(), title: "Projekt".into(), enabled: true, menu: submenu(s, key) }]
 +}
 +
 +/// The "Projekt" submenu itself, for the session with `key`.
@@ -215,10 +215,10 @@ index 0000000..1eb982b
 +    true
 +}
 diff --git a/packages/desktop/apps/desktop/src/shell/navigation/row_actions.rs b/packages/desktop/apps/desktop/src/shell/navigation/row_actions.rs
-index 3199093..69ab407 100644
+index 67ed157..a828668 100644
 --- a/packages/desktop/apps/desktop/src/shell/navigation/row_actions.rs
 +++ b/packages/desktop/apps/desktop/src/shell/navigation/row_actions.rs
-@@ -290,6 +290,11 @@ pub(super) fn open_session_menu(
+@@ -300,6 +300,11 @@ pub(super) fn open_session_menu(
      if !pinned && !archived && !id.is_empty() {
          menu = menu.submenu("sec:add", t!("rune.sections.addTo"), crate::view::sidebar::sections::session_add_to(s, uid));
      }
@@ -230,7 +230,7 @@ index 3199093..69ab407 100644
      menu = menu
          .items(read)
          .items((!id.is_empty()).then(|| Item::new("mute", if muted { t!("sidebar.recent.unmute") } else { t!("sidebar.recent.mute") })));
-@@ -325,6 +330,10 @@ pub(super) fn open_session_menu(
+@@ -335,6 +340,10 @@ pub(super) fn open_session_menu(
              ),
              "unhide" => super::hide::unhide(s, &srv, &sid),
              hide if apply_hide(s, &srv, &sid, activity, hide, tx) => {}

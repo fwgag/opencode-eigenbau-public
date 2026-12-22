@@ -1,8 +1,8 @@
 diff --git a/packages/desktop/apps/desktop/src/session/menu.rs b/packages/desktop/apps/desktop/src/session/menu.rs
-index c023dbd..f7768d1 100644
+index 77b13cf..2e98478 100644
 --- a/packages/desktop/apps/desktop/src/session/menu.rs
 +++ b/packages/desktop/apps/desktop/src/session/menu.rs
-@@ -167,6 +167,10 @@ impl SessionMenuHost for App {
+@@ -268,6 +268,10 @@ impl SessionMenuHost for App {
          crate::undo::offer(self, title, crate::undo::Undoable::Deleted { server, session, hidden, tabs });
      }
  
@@ -76,7 +76,7 @@ index 6609e07..500a8af 100644
 +    out
 +}
 diff --git a/packages/desktop/apps/desktop/src/shell/navigation/view_model.rs b/packages/desktop/apps/desktop/src/shell/navigation/view_model.rs
-index f7e0778..4de6715 100644
+index d9f1b0b..9b5e521 100644
 --- a/packages/desktop/apps/desktop/src/shell/navigation/view_model.rs
 +++ b/packages/desktop/apps/desktop/src/shell/navigation/view_model.rs
 @@ -34,6 +34,7 @@ struct SessionEntry {
@@ -140,10 +140,10 @@ index f7e0778..4de6715 100644
      };
  
 diff --git a/packages/desktop/features/session-menu/src/delete.rs b/packages/desktop/features/session-menu/src/delete.rs
-index f4c32ae..ba21e39 100644
+index cf5290c..22f61cd 100644
 --- a/packages/desktop/features/session-menu/src/delete.rs
 +++ b/packages/desktop/features/session-menu/src/delete.rs
-@@ -28,6 +28,8 @@ pub struct Asked {
+@@ -129,6 +129,8 @@ pub struct Asked {
      pub session: String,
      pub server: ServerKey,
      pub title: String,
@@ -152,7 +152,7 @@ index f4c32ae..ba21e39 100644
  }
  
  /// The confirmation.
-@@ -203,7 +205,24 @@ pub fn ask_delete_on(host: &mut dyn SessionMenuHost, server: &ServerKey, id: &st
+@@ -310,7 +312,24 @@ pub fn ask_delete_on(host: &mut dyn SessionMenuHost, server: &ServerKey, id: &st
      let title = on_server(host, server, |h| h.session(id).map(crate::title_of))
          .flatten()
          .unwrap_or_else(|| opencode_i18n::t!("command.session.new").to_owned());
@@ -178,7 +178,7 @@ index f4c32ae..ba21e39 100644
      dispatch(host, Event::Ask(asked), &mut Tx::default());
  }
  
-@@ -232,6 +251,18 @@ pub fn delete_session(host: &mut dyn SessionMenuHost, tx: &mut Tx) {
+@@ -334,6 +353,18 @@ pub fn delete_session(host: &mut dyn SessionMenuHost, tx: &mut Tx) {
      dispatch(host, Event::Confirm { tree }, tx);
  }
  
@@ -213,10 +213,10 @@ index bb3d622..4d89439 100644
      /// Whether persistent storage is hydrated and ready to read/write.
      fn storage_ready(&self) -> bool {
 diff --git a/packages/desktop/features/session-menu/src/lib.rs b/packages/desktop/features/session-menu/src/lib.rs
-index a0497ba..ab5cc95 100644
+index 181c993..fc5089f 100644
 --- a/packages/desktop/features/session-menu/src/lib.rs
 +++ b/packages/desktop/features/session-menu/src/lib.rs
-@@ -37,7 +37,7 @@ use opencode_ui::popup::{self, Menu};
+@@ -38,7 +38,7 @@ use opencode_ui::popup::{self, Menu};
  use rune::machine::Seq;
  use rune::{El, Key, KeyEvent, PointerPress, PopupAnchor, TextEdit, Tx};
  
@@ -226,10 +226,10 @@ index a0497ba..ab5cc95 100644
  pub use host::{HostAction, HostDeliverer, MenuPick, Offered, SaveFileDone, SessionMarks, SessionMenuHost, TabSummary};
  pub use rename::{begin_rename, finish_rename, poll_rename, rename_session};
 diff --git a/packages/desktop/features/session-menu/src/view.rs b/packages/desktop/features/session-menu/src/view.rs
-index 0dae563..52ec363 100644
+index 80a7a9a..cd365ec 100644
 --- a/packages/desktop/features/session-menu/src/view.rs
 +++ b/packages/desktop/features/session-menu/src/view.rs
-@@ -73,7 +73,18 @@ pub fn confirm<H: SessionMenuHost + 'static>(s: &H, p: &Pal, cx: &Cx<H>) -> Vec<
+@@ -74,7 +74,18 @@ pub fn confirm<H: SessionMenuHost + 'static>(s: &H, p: &Pal, cx: &Cx<H>) -> Vec<
          .key("delete-cancel")
          .autofocus();
      // The semantic danger surface remains visible at rest in dark mode.
@@ -249,9 +249,9 @@ index 0dae563..52ec363 100644
          .on_press(|s: &mut H, tx: &mut Tx| { crate::delete_session(s, tx); tx.animated(); })
          .build(k)
          .key("delete-confirm");
-@@ -98,7 +109,7 @@ pub fn confirm<H: SessionMenuHost + 'static>(s: &H, p: &Pal, cx: &Cx<H>) -> Vec<
+@@ -100,7 +111,7 @@ pub fn confirm<H: SessionMenuHost + 'static>(s: &H, p: &Pal, cx: &Cx<H>) -> Vec<
                  .child(text(t!("session.delete.title")).font(TITLE).color(p.text))
-                 .child(text(t!("session.delete.confirm", name = name)).font(BODY).color(p.muted).wrap().w_full()),
+                 .child(text(t!("session.delete.confirm", name = name)).key("delete-desc").font(BODY).color(p.muted).wrap().w_full()),
          )
 -        .child(row().key("delete-footer").w_full().padding(16.0).gap(8.0).child(spacer()).child(cancel).child(delete));
 +        .child(row().key("delete-footer").w_full().padding(16.0).gap(8.0).child(spacer()).child(cancel).child(delete).children(family));

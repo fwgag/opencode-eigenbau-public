@@ -1,8 +1,8 @@
 diff --git a/packages/desktop/apps/desktop/src/shell/navigation/list.rs b/packages/desktop/apps/desktop/src/shell/navigation/list.rs
-index eb5b7d8..ce99000 100644
+index 0f883fb..c52e020 100644
 --- a/packages/desktop/apps/desktop/src/shell/navigation/list.rs
 +++ b/packages/desktop/apps/desktop/src/shell/navigation/list.rs
-@@ -520,6 +520,16 @@ pub fn view(s: &App, p: &Pal) -> El {
+@@ -523,6 +523,16 @@ pub fn view(s: &App, p: &Pal) -> El {
                              Some(SectionHeading::User { id, name }) => user_header(s, p, section, id, name),
                              _ => render_section_header(s, p, section, options),
                          };
@@ -50,10 +50,10 @@ index ba8612b..56b8b6c 100644
          });
      }
 diff --git a/packages/desktop/apps/desktop/src/shell/navigation/row.rs b/packages/desktop/apps/desktop/src/shell/navigation/row.rs
-index 91e25e8..30708ee 100644
+index 2ad83e6..93ef6d8 100644
 --- a/packages/desktop/apps/desktop/src/shell/navigation/row.rs
 +++ b/packages/desktop/apps/desktop/src/shell/navigation/row.rs
-@@ -152,7 +152,7 @@ pub(super) fn render_row(
+@@ -153,7 +153,7 @@ pub(super) fn render_row(
          Row::Draft(d) => render_draft_row(s, p, d, selected, pos, size),
          Row::Session(sr) => {
              let row_el = render_session_row(s, p, sr, selected, next_depth, pos, size, shown, servers, under_project, under_server, actions);
@@ -62,7 +62,7 @@ index 91e25e8..30708ee 100644
                  row_el
              } else {
                  let mut stack = col().w_full().gap(ROW_GAP).child(row_el);
-@@ -161,6 +161,14 @@ pub(super) fn render_row(
+@@ -162,6 +162,14 @@ pub(super) fn render_row(
                      stack = stack.child(render_subagent_more(p, more));
                  }
                  stack
@@ -77,7 +77,7 @@ index 91e25e8..30708ee 100644
              }
          }
      };
-@@ -394,6 +402,8 @@ fn render_session_row(
+@@ -395,6 +403,8 @@ fn render_session_row(
      } else {
          (0.0, false)
      };
@@ -86,7 +86,7 @@ index 91e25e8..30708ee 100644
      let heard = s.session_browser_heard(&info.server, &info.id);
      let row_ver = {
          use std::hash::{Hash, Hasher};
-@@ -409,7 +419,7 @@ fn render_session_row(
+@@ -410,7 +420,7 @@ fn render_session_row(
              (sr.status, sr.depth, sr.subagents, sr.pinned, selected, sr.archived, sr.hidden_until_reply, ArchiveAction::for_row(sr)),
              (drag_offset.to_bits(), drag_lifted),
              (pos, size, under_project, under_server, marked, muted, has_draft, multi_selected, heard),
@@ -95,7 +95,7 @@ index 91e25e8..30708ee 100644
          )
              .hash(&mut h);
          h.finish()
-@@ -530,6 +540,9 @@ fn render_session_row(
+@@ -531,6 +541,9 @@ fn render_session_row(
                      if draggable && super::pin_drag::take_press(s, &uid_press) {
                          return;
                      }
@@ -105,7 +105,7 @@ index 91e25e8..30708ee 100644
                      if crate::view::sidebar::selection::handle_press(s, &sel_press, tx) {
                          return;
                      }
-@@ -555,6 +568,7 @@ fn render_session_row(
+@@ -556,6 +569,7 @@ fn render_session_row(
                  .child(body)
                  .children(heard.map(|tab| crate::view::sidebar::pins::speaker_mark(p, tab)));
              let row_el = if draggable { pinned_drag(row_el, sr.uid(), drag_offset, drag_lifted) } else { row_el };
@@ -437,7 +437,7 @@ index 0000000..267a0ce
 +    });
 +}
 diff --git a/packages/desktop/apps/desktop/src/shell/navigation/view_model.rs b/packages/desktop/apps/desktop/src/shell/navigation/view_model.rs
-index 24e26c6..c4d5407 100644
+index b3cb72c..7e44fa8 100644
 --- a/packages/desktop/apps/desktop/src/shell/navigation/view_model.rs
 +++ b/packages/desktop/apps/desktop/src/shell/navigation/view_model.rs
 @@ -351,7 +351,13 @@ pub fn project(input: &ViewInput, settings: &NavigationSettings, prev: Option<&L

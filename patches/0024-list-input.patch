@@ -1,5 +1,5 @@
 diff --git a/packages/desktop/apps/desktop/src/shell/view/composer.rs b/packages/desktop/apps/desktop/src/shell/view/composer.rs
-index 9832468..a09a938 100644
+index b99504a..e0ae18a 100644
 --- a/packages/desktop/apps/desktop/src/shell/view/composer.rs
 +++ b/packages/desktop/apps/desktop/src/shell/view/composer.rs
 @@ -8,6 +8,7 @@ use opencode_i18n::t;
@@ -7,11 +7,11 @@ index 9832468..a09a938 100644
  mod dock;
  mod keys;
 +mod lists;
+ mod scroll;
  mod toolbar;
  pub(super) mod touch;
- 
 diff --git a/packages/desktop/apps/desktop/src/shell/view/composer/keys.rs b/packages/desktop/apps/desktop/src/shell/view/composer/keys.rs
-index fd1260c..7057bea 100644
+index b526e65..e3aba09 100644
 --- a/packages/desktop/apps/desktop/src/shell/view/composer/keys.rs
 +++ b/packages/desktop/apps/desktop/src/shell/view/composer/keys.rs
 @@ -39,14 +39,26 @@ impl App {
@@ -43,7 +43,7 @@ index fd1260c..7057bea 100644
      fn dispatch_prompt_key(&mut self, ev: &KeyEvent, tx: &mut Tx) -> bool {
          Bind::PROMPT
              .into_iter()
-@@ -71,7 +83,7 @@ impl App {
+@@ -75,7 +87,7 @@ impl App {
                  if !tx.key_repeat() {
                      self.send(tx);
                  }

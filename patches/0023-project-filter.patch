@@ -49,15 +49,15 @@ index 64d19e7..8d46ab4 100644
 \ No newline at end of file
 +}
 diff --git a/packages/desktop/apps/desktop/src/shell/navigation/own_projects.rs b/packages/desktop/apps/desktop/src/shell/navigation/own_projects.rs
-index 1eb982b..6423dfd 100644
+index a4d04d7..722b582 100644
 --- a/packages/desktop/apps/desktop/src/shell/navigation/own_projects.rs
 +++ b/packages/desktop/apps/desktop/src/shell/navigation/own_projects.rs
 @@ -110,16 +110,16 @@ pub fn of_tab<'a>(s: &'a App, t: &Tab) -> Option<&'a str> {
  
  /// The "Projekt" submenu of a tab's or a session row's menu.
  pub fn menu_lines(s: &App, key: &str) -> Vec<Line> {
--    vec![Line::Sub { id: SUB.into(), title: "Projekt".into(), menu: submenu(s, key) }]
-+    vec![Line::Sub { id: SUB.into(), title: "Eigenes Projekt".into(), menu: submenu(s, key) }]
+-    vec![Line::Sub { id: SUB.into(), title: "Projekt".into(), enabled: true, menu: submenu(s, key) }]
++    vec![Line::Sub { id: SUB.into(), title: "Eigenes Projekt".into(), enabled: true, menu: submenu(s, key) }]
  }
  
  /// The "Projekt" submenu itself, for the session with `key`.
@@ -73,10 +73,10 @@ index 1eb982b..6423dfd 100644
      for name in &doc.names {
          sub = sub.item(Item::new(format!("{IN}{name}"), name.clone()).checked(current == Some(name.as_str())));
 diff --git a/packages/desktop/apps/desktop/src/shell/navigation/row_actions.rs b/packages/desktop/apps/desktop/src/shell/navigation/row_actions.rs
-index 22b2591..30ed95d 100644
+index eefd03e..02c538a 100644
 --- a/packages/desktop/apps/desktop/src/shell/navigation/row_actions.rs
 +++ b/packages/desktop/apps/desktop/src/shell/navigation/row_actions.rs
-@@ -294,7 +294,7 @@ pub(super) fn open_session_menu(
+@@ -304,7 +304,7 @@ pub(super) fn open_session_menu(
      // Personal patch: the own projects' submenu.
      if !id.is_empty() {
          let key = super::nav_key(server, id);
@@ -395,7 +395,7 @@ index 88c57f2..6c8c3f9 100644
          return;
      };
 diff --git a/packages/desktop/apps/desktop/src/shell/navigation/view_model.rs b/packages/desktop/apps/desktop/src/shell/navigation/view_model.rs
-index 26f97c6..09dbc3b 100644
+index ae26a46..0e4095a 100644
 --- a/packages/desktop/apps/desktop/src/shell/navigation/view_model.rs
 +++ b/packages/desktop/apps/desktop/src/shell/navigation/view_model.rs
 @@ -131,49 +131,33 @@ impl FlattenCtx<'_> {
@@ -530,7 +530,7 @@ index 26f97c6..09dbc3b 100644
      let shelf_idx = (!empty).then(|| sections.iter().position(|sec| sec.kind == SectionKind::Working)).flatten();
      let (lines_inline, lines_shelf) = if empty {
          let empty_lines: Rc<[NavLine]> = Rc::from([]);
-@@ -621,8 +637,13 @@ pub(super) fn try_patch_selection(
+@@ -626,8 +642,13 @@ pub(super) fn try_patch_selection(
      })
  }
  
@@ -546,7 +546,7 @@ index 26f97c6..09dbc3b 100644
      drafts_sorted.sort_unstable_by_key(|&d| (std::cmp::Reverse(d.updated), std::ptr::from_ref(d).addr()));
      drafts_sorted
          .into_iter()
-@@ -639,8 +660,8 @@ fn build_draft_rows(drafts: &[NavDraft]) -> Vec<DraftRow> {
+@@ -644,8 +665,8 @@ fn build_draft_rows(drafts: &[NavDraft]) -> Vec<DraftRow> {
  /// `lines_shelf` in O(1) whenever draft row UIDs and virtual keys stay identical (e.g. typing on
  /// line 1 of an active draft). Returns `None` when the `Drafts` section appears, disappears, or
  /// breaks layout invariants so callers fall back cleanly to full [`project`].
@@ -557,7 +557,7 @@ index 26f97c6..09dbc3b 100644
          return None;
      }
      let prev_sec = prev_list.sections.first()?;
-@@ -655,7 +676,10 @@ pub(super) fn try_patch_drafts(prev_list: &ListView, next_drafts: &[NavDraft]) -
+@@ -660,7 +681,10 @@ pub(super) fn try_patch_drafts(prev_list: &ListView, next_drafts: &[NavDraft]) -
      {
          return None;
      }

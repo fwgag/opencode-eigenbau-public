@@ -12,10 +12,10 @@ index 04f28e2..bdaec0b 100644
      avatar
  }
 diff --git a/packages/desktop/apps/desktop/src/shell/navigation/layout_editor.rs b/packages/desktop/apps/desktop/src/shell/navigation/layout_editor.rs
-index 867c201..2513a08 100644
+index e5ef8cc..e005ec4 100644
 --- a/packages/desktop/apps/desktop/src/shell/navigation/layout_editor.rs
 +++ b/packages/desktop/apps/desktop/src/shell/navigation/layout_editor.rs
-@@ -195,7 +195,7 @@ pub fn view(s: &App, p: &Pal, cx: &Cx<App>) -> Vec<El> {
+@@ -278,7 +278,7 @@ pub(crate) fn view_impl(s: &App, p: &Pal, cx: &Cx<App>) -> Vec<El> {
              [
                  ("nle-sample-1", t!("navigation.status.working"), "dev", None, "now", 2, p.accent),
                  ("nle-sample-2", t!("navigation.status.approval"), "sidebar-tests", None, "2m", 0, p.v1_icon_warning),
@@ -25,10 +25,10 @@ index 867c201..2513a08 100644
              ]
              .map(|(key, title, branch, server, age, subagents, dot)| {
 diff --git a/packages/desktop/apps/desktop/src/shell/navigation/row.rs b/packages/desktop/apps/desktop/src/shell/navigation/row.rs
-index c1d019e..505390c 100644
+index 3a9eb6f..31b88f1 100644
 --- a/packages/desktop/apps/desktop/src/shell/navigation/row.rs
 +++ b/packages/desktop/apps/desktop/src/shell/navigation/row.rs
-@@ -454,13 +454,18 @@ fn render_session_row(
+@@ -455,13 +455,18 @@ fn render_session_row(
                      Status::Approval => ("Genehmigung", p.warning),
                      Status::Question => ("Eingabe", p.warning),
                      Status::Failed => ("Fehlgeschlagen", p.danger),
@@ -49,10 +49,10 @@ index c1d019e..505390c 100644
                          .child(make_title())
                          .children(sr.subagents.map(|v| family_toggle(p, sr, v)))
 diff --git a/packages/desktop/crates/opencode-ui/src/style.rs b/packages/desktop/crates/opencode-ui/src/style.rs
-index d5dfaac..fd4951a 100644
+index be07ec6..f60fd05 100644
 --- a/packages/desktop/crates/opencode-ui/src/style.rs
 +++ b/packages/desktop/crates/opencode-ui/src/style.rs
-@@ -720,7 +720,8 @@ pub const DOT_BADGE: f32 = 6.0;
+@@ -722,7 +722,8 @@ pub const DOT_BADGE: f32 = 6.0;
  /// attention, danger for a failed turn.
  pub fn dot_color(p: &Pal, dot: Dot) -> Color {
      match dot {
@@ -63,10 +63,10 @@ index d5dfaac..fd4951a 100644
          Dot::Failed => p.danger,
      }
 diff --git a/packages/desktop/features/narrow/src/tabs.rs b/packages/desktop/features/narrow/src/tabs.rs
-index 54f32c1..f51fc91 100644
+index 7f25bd7..976f24d 100644
 --- a/packages/desktop/features/narrow/src/tabs.rs
 +++ b/packages/desktop/features/narrow/src/tabs.rs
-@@ -383,7 +383,7 @@ fn status_mark(p: &Pal, st: NarrowTabStatus) -> El {
+@@ -450,7 +450,7 @@ fn status_mark(p: &Pal, st: NarrowTabStatus) -> El {
      let mark = match st {
          NarrowTabStatus::Busy => tab_busy_glyph(&kit(p), 14.0),
          NarrowTabStatus::Attention => dot(p.warning),

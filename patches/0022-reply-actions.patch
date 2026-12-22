@@ -1,10 +1,10 @@
 diff --git a/packages/desktop/apps/desktop/src/session/timeline/fork.rs b/packages/desktop/apps/desktop/src/session/timeline/fork.rs
-index ebf797b..02096a9 100644
+index 8725b2e..494f1b1 100644
 --- a/packages/desktop/apps/desktop/src/session/timeline/fork.rs
 +++ b/packages/desktop/apps/desktop/src/session/timeline/fork.rs
-@@ -13,6 +13,50 @@ use crate::{App, Route, Source};
- 
- pub(crate) static FORK: opencode_kernel::Slot<ForkState> = opencode_kernel::Slot::new();
+@@ -49,6 +49,50 @@ pub fn settled(s: &mut App, attempt: u32, result: Result<Option<SessionInfo>, Wi
+     }
+ }
  
 +pub(crate) fn reply_actions(app: &App, p: &session_view::palette::Pal, session: &str, id: &str) -> rune::El {
 +    use opencode_kit::model::{Message, Part, TextPhase};
@@ -26,7 +26,7 @@ index ebf797b..02096a9 100644
 +        actions = actions.child(button("fork", opencode_i18n::t!("ui.message.forkMessage"), &ic::FORK)
 +            .on_press(move |s: &mut App, tx: &mut Tx| {
 +                s.unpack_all_cold(&session);
-+                fork_after_reply(s, &session, &id, tx);
++                opencode_feature_history::fork::fork_after_reply(s, &session, &id, tx);
 +            }));
 +    }
 +    let (session, id) = (session.to_owned(), id.to_owned());
@@ -54,10 +54,10 @@ index ebf797b..02096a9 100644
      fn fork(&self) -> &ForkState {
          self.kernel.slots.get(&FORK)
 diff --git a/packages/desktop/apps/desktop/src/shell/view/session/host.rs b/packages/desktop/apps/desktop/src/shell/view/session/host.rs
-index c6e13dc..80e1591 100644
+index 00b6fc6..b37f4b9 100644
 --- a/packages/desktop/apps/desktop/src/shell/view/session/host.rs
 +++ b/packages/desktop/apps/desktop/src/shell/view/session/host.rs
-@@ -325,6 +325,16 @@ impl session_view::TimelineHost for App {
+@@ -316,6 +316,16 @@ impl session_view::TimelineHost for App {
      fn session_revert(&self, session: &str) -> Option<&str> {
          self.session_untracked(session).and_then(opencode_kit::model::SessionInfo::revert)
      }
@@ -74,13 +74,13 @@ index c6e13dc..80e1591 100644
      fn session_fork(&self, session: &str) -> Option<(i64, Option<usize>)> {
          let info = self.session_untracked(session).filter(|i| i.parent.is_none())?;
          let source_id = info.fork_source()?;
-diff --git a/packages/desktop/crates/session-view/src/lib.rs b/packages/desktop/crates/session-view/src/lib.rs
-index 564fe16..43b4d04 100644
---- a/packages/desktop/crates/session-view/src/lib.rs
-+++ b/packages/desktop/crates/session-view/src/lib.rs
-@@ -264,6 +264,10 @@ pub trait TimelineHost: Sized + 'static {
-     /// Short description of the work an explicit background wait is watching.
-     fn background_wait_detail(&self, _session: &str) -> Option<String> { None }
+diff --git a/packages/desktop/crates/session-view/src/host.rs b/packages/desktop/crates/session-view/src/host.rs
+index 4a2d677..621f14b 100644
+--- a/packages/desktop/crates/session-view/src/host.rs
++++ b/packages/desktop/crates/session-view/src/host.rs
+@@ -172,6 +172,10 @@ pub trait TimelineHost: Sized + 'static {
+         None
+     }
      fn session_revert(&self, _session: &str) -> Option<&str> { None }
 +    fn reply_actions(&self, _p: &palette::Pal, _session: &str, _id: &str) -> Option<El> { None }
 +    fn reply_fast(&self, model: &ModelRef) -> bool {
@@ -90,11 +90,11 @@ index 564fe16..43b4d04 100644
      fn fork_source(&self, _session: &str) -> Option<timeline::ForkSource> { None }
      fn for_each_tracked_session(&self, mut f: impl FnMut(&str)) {
 diff --git a/packages/desktop/crates/session-view/src/timeline/parts.rs b/packages/desktop/crates/session-view/src/timeline/parts.rs
-index 4977b9f..3e67200 100644
+index 4fc558c..fe576fa 100644
 --- a/packages/desktop/crates/session-view/src/timeline/parts.rs
 +++ b/packages/desktop/crates/session-view/src/timeline/parts.rs
-@@ -528,11 +528,11 @@ pub(super) fn cache_bytes() -> usize {
-     ui::cache_bytes().saturating_add(super::rhythm::cache_bytes())
+@@ -690,11 +690,11 @@ pub(super) fn cache_bytes() -> usize {
+         .saturating_add(super::user_large::cache_bytes())
  }
  
 -/// Lightweight memo stamp for [`reply_meta`]: avoids formatting duration, tokens/sec, and
@@ -107,7 +107,7 @@ index 4977b9f..3e67200 100644
      let now_min = facts
          .duration
          .filter(|&(done, _)| done > 0)
-@@ -546,7 +546,7 @@ pub(super) fn reply_meta<S: TimelineHost>(
+@@ -708,7 +708,7 @@ pub(super) fn reply_meta<S: TimelineHost>(
      message: usize,
  ) -> Vec<(String, bool, Option<String>)> {
      let facts = ui::turn_footer_facts(t, message);
@@ -117,7 +117,7 @@ index 4977b9f..3e67200 100644
          .duration
          .filter(|&(done, _)| done > 0)
 diff --git a/packages/desktop/crates/session-view/src/timeline/parts_ui.rs b/packages/desktop/crates/session-view/src/timeline/parts_ui.rs
-index 8b14538..496f604 100644
+index cf3911b..7d3263c 100644
 --- a/packages/desktop/crates/session-view/src/timeline/parts_ui.rs
 +++ b/packages/desktop/crates/session-view/src/timeline/parts_ui.rs
 @@ -415,7 +415,6 @@ pub(super) struct TurnFooterFacts<'a> {
@@ -270,10 +270,10 @@ index 551d6d0..1531d00 100644
      crate::style::hover_reveal(r)
  }
 diff --git a/packages/desktop/features/history/src/fork/mod.rs b/packages/desktop/features/history/src/fork/mod.rs
-index 02a8cd5..9e3aa1c 100644
+index 2df62fe..b2f1ba6 100644
 --- a/packages/desktop/features/history/src/fork/mod.rs
 +++ b/packages/desktop/features/history/src/fork/mod.rs
-@@ -274,6 +274,21 @@ pub fn fork_from(host: &mut dyn ForkHost, session: &str, message_id: &str, tx: &
+@@ -275,6 +275,21 @@ pub fn fork_from(host: &mut dyn ForkHost, session: &str, message_id: &str, tx: &
      fork_target(host, session, Target::Before(message_id.to_owned()), tx)
  }
  

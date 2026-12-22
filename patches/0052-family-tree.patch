@@ -1,11 +1,11 @@
 diff --git a/packages/desktop/apps/desktop/src/session/meta/open.rs b/packages/desktop/apps/desktop/src/session/meta/open.rs
-index 686c865..5da211d 100644
+index 114eeb3..cb3a26d 100644
 --- a/packages/desktop/apps/desktop/src/session/meta/open.rs
 +++ b/packages/desktop/apps/desktop/src/session/meta/open.rs
-@@ -330,6 +330,8 @@ impl App {
-     /// Opens a session with explicit [`OpenMode`]: held-key repeats switch the visible route and
-     /// timeline immediately while coalescing invisible background HTTP/RPC side effects.
-     pub(crate) fn open_mode(&mut self, id: &str, mode: OpenMode, tx: &mut Tx) {
+@@ -339,6 +339,8 @@ impl App {
+     }
+ 
+     pub(crate) fn open_mode_with_focus(&mut self, id: &str, mode: OpenMode, keep_tablist_focus: bool, tx: &mut Tx) {
 +        // Personal patch: the sidebar unfolds the rows above the session that opens.
 +        crate::shell::navigation::subagents::reveal(self, id);
          crate::start_location::cancel_pending_new_session(self);
@@ -153,10 +153,10 @@ index f389342..cb8dd41 100644
  }
  
 diff --git a/packages/desktop/apps/desktop/src/shell/navigation/row.rs b/packages/desktop/apps/desktop/src/shell/navigation/row.rs
-index 33f2b7c..9515cc2 100644
+index d236d8c..f416756 100644
 --- a/packages/desktop/apps/desktop/src/shell/navigation/row.rs
 +++ b/packages/desktop/apps/desktop/src/shell/navigation/row.rs
-@@ -289,6 +289,7 @@ fn family_toggle(p: &Pal, sr: &SessionRow, view: SubagentView) -> El {
+@@ -290,6 +290,7 @@ fn family_toggle(p: &Pal, sr: &SessionRow, view: SubagentView) -> El {
      let key = sr.session.key.clone();
      let action = if view.folded() { "Unterhaltungen ausklappen" } else { "Unterhaltungen einklappen" };
      let label = action.to_owned();
@@ -164,7 +164,7 @@ index 33f2b7c..9515cc2 100644
      row().key(format!("nav-sub-toggle-{}", sr.uid()))
          .role("button")
          .label(label.clone())
-@@ -301,18 +302,15 @@ fn family_toggle(p: &Pal, sr: &SessionRow, view: SubagentView) -> El {
+@@ -302,18 +303,15 @@ fn family_toggle(p: &Pal, sr: &SessionRow, view: SubagentView) -> El {
          .hover(p.layer2)
          .on_press(move |s: &mut App, tx: &mut Tx| {
              tx.instant();
@@ -186,7 +186,7 @@ index 33f2b7c..9515cc2 100644
  fn render_subagent_more(p: &Pal, more: &SubagentMore) -> El {
      let mut depth_buf = [0u8; 20];
      let depth = format_u64(more.depth as u64, &mut depth_buf);
-@@ -323,19 +321,17 @@ fn render_subagent_more(p: &Pal, more: &SubagentMore) -> El {
+@@ -324,19 +322,17 @@ fn render_subagent_more(p: &Pal, more: &SubagentMore) -> El {
              (p.theme, p.generation, p.dark, p.forced, p.readable, opencode_ui::readability::stamp()),
              opencode_i18n::locale().id(),
              session_view::scroller::device_scale().to_bits(),
@@ -211,7 +211,7 @@ index 33f2b7c..9515cc2 100644
              };
              let state = match more.status {
                  Status::Working => Some("Arbeitet"),
-@@ -346,18 +342,14 @@ fn render_subagent_more(p: &Pal, more: &SubagentMore) -> El {
+@@ -347,18 +343,14 @@ fn render_subagent_more(p: &Pal, more: &SubagentMore) -> El {
              };
              let btn_key = more.element_key();
              let parent_key = more.parent_key.clone();
@@ -356,7 +356,7 @@ index 1437af1..7eb6a8e 100644
  
  pub(crate) fn expanded<'a>(s: &'a App, server: &'a ServerKey) -> impl Iterator<Item = &'a str> {
 diff --git a/packages/desktop/apps/desktop/src/shell/navigation/view_model.rs b/packages/desktop/apps/desktop/src/shell/navigation/view_model.rs
-index 9ee6146..f121998 100644
+index 041b035..26ffe23 100644
 --- a/packages/desktop/apps/desktop/src/shell/navigation/view_model.rs
 +++ b/packages/desktop/apps/desktop/src/shell/navigation/view_model.rs
 @@ -33,6 +33,8 @@ struct SessionEntry {
@@ -531,7 +531,7 @@ index 9ee6146..f121998 100644
              depth: entry.depth,
              subagents: entry.subagents,
              pinned: pin_set.contains(&*s.key),
-@@ -626,7 +661,6 @@ fn compute_lines_version(sections: &[Rc<Section>], lines: &[NavLine]) -> u64 {
+@@ -631,7 +666,6 @@ fn compute_lines_version(sections: &[Rc<Section>], lines: &[NavLine]) -> u64 {
                      for m in &sr.more {
                          m.expanded.hash(&mut h);
                          m.count.hash(&mut h);
@@ -540,10 +540,10 @@ index 9ee6146..f121998 100644
                          m.depth.hash(&mut h);
                      }
 diff --git a/packages/desktop/crates/opencode-ui/src/style.rs b/packages/desktop/crates/opencode-ui/src/style.rs
-index fd4951a..0cb498f 100644
+index f60fd05..8eb7bee 100644
 --- a/packages/desktop/crates/opencode-ui/src/style.rs
 +++ b/packages/desktop/crates/opencode-ui/src/style.rs
-@@ -734,7 +734,9 @@ pub fn status_dot(p: &Pal, dot: Dot, size: f32) -> El {
+@@ -736,7 +736,9 @@ pub fn status_dot(p: &Pal, dot: Dot, size: f32) -> El {
          Dot::Attention => "attention",
          Dot::Failed => "failed",
      };

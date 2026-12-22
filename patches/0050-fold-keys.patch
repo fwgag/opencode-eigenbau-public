@@ -1,8 +1,8 @@
 diff --git a/packages/desktop/apps/desktop/src/shell/commands/mod.rs b/packages/desktop/apps/desktop/src/shell/commands/mod.rs
-index af4ee04..4088bed 100644
+index 625edc0..c9742f2 100644
 --- a/packages/desktop/apps/desktop/src/shell/commands/mod.rs
 +++ b/packages/desktop/apps/desktop/src/shell/commands/mod.rs
-@@ -253,12 +253,16 @@ fn own_session_key(s: &mut App, ev: &KeyEvent, tx: &mut Tx) -> bool {
+@@ -273,12 +273,16 @@ fn own_session_key(s: &mut App, ev: &KeyEvent, tx: &mut Tx) -> bool {
          Mute,
          Pin,
          Fork,
@@ -19,7 +19,7 @@ index af4ee04..4088bed 100644
      ]
      .into_iter()
      .find(|(b, _)| b.matches_tx(ev, tx))
-@@ -274,8 +278,9 @@ fn own_session_key(s: &mut App, ev: &KeyEvent, tx: &mut Tx) -> bool {
+@@ -294,8 +298,9 @@ fn own_session_key(s: &mut App, ev: &KeyEvent, tx: &mut Tx) -> bool {
      let focused: Option<String> = tx.focused().map(|k| k.to_string());
      let free = match focused.as_deref() {
          None => true,
@@ -31,7 +31,7 @@ index af4ee04..4088bed 100644
      };
      if !free {
          return false;
-@@ -283,13 +288,27 @@ fn own_session_key(s: &mut App, ev: &KeyEvent, tx: &mut Tx) -> bool {
+@@ -303,13 +308,27 @@ fn own_session_key(s: &mut App, ev: &KeyEvent, tx: &mut Tx) -> bool {
      if tx.key_repeat() {
          return true;
      }
@@ -60,7 +60,7 @@ index af4ee04..4088bed 100644
          };
      }
      let row = focused.as_deref().and_then(|k| k.strip_prefix("nav-row-")).and_then(|uid| crate::shell::navigation::row_session(s, uid));
-@@ -321,6 +340,7 @@ fn own_session_key(s: &mut App, ev: &KeyEvent, tx: &mut Tx) -> bool {
+@@ -341,6 +360,7 @@ fn own_session_key(s: &mut App, ev: &KeyEvent, tx: &mut Tx) -> bool {
              pins::update(s, |doc| if doc.is_pinned(&pin) { doc.unpin(&pin) } else { doc.pin(pin) });
              tx.instant();
          }
@@ -118,33 +118,33 @@ index 083318c..db17d23 100644
      tx.focused().is_none_or(|f| {
          f == "nav-sessions-panes"
 diff --git a/packages/desktop/crates/opencode-i18n/locales/rune/de.json b/packages/desktop/crates/opencode-i18n/locales/rune/de.json
-index 5d1bbef..e801eb9 100644
+index 6f10972..e5a94cb 100644
 --- a/packages/desktop/crates/opencode-i18n/locales/rune/de.json
 +++ b/packages/desktop/crates/opencode-i18n/locales/rune/de.json
-@@ -584,5 +584,7 @@
-   "rune.command.prompt.submit": "Prompt senden",
-   "rune.settings.followUp.unbound": "Lege fest, ob Folgenachrichten eingereiht werden oder den laufenden Durchgang lenken.",
-   "rune.settings.shortcuts.promptNeedsModifier": "Verwende für Prompt-Kurzbefehle eine Zusatztaste, die Eingabetaste oder eine Funktionstaste.",
--  "rune.sections.none": "Ohne Abschnitt"
-+  "rune.sections.none": "Ohne Abschnitt",
+@@ -610,5 +610,7 @@
+   "rune.permission.script": "Skript",
+   "rune.permission.stillAsk": "Weiterhin zustimmungspflichtig: {{patterns}}",
+   "rune.plugins.trust.descriptionRemoteScoped": "{{name}} {{version}} stammt von {{server}} und läuft auf diesem Computer mit den unten genannten Berechtigungen. Aktiviere nur Plugins von Servern, denen du vertraust.",
+-  "rune.plugins.trust.descriptionRemoteReadOnly": "{{name}} {{version}} stammt von {{server}} und läuft auf diesem Computer. Es verlangt nur Zugriff auf die Oberfläche und Lesezugriff auf diesen Server. Aktiviere nur Plugins von Servern, denen du vertraust."
++  "rune.plugins.trust.descriptionRemoteReadOnly": "{{name}} {{version}} stammt von {{server}} und läuft auf diesem Computer. Es verlangt nur Zugriff auf die Oberfläche und Lesezugriff auf diesen Server. Aktiviere nur Plugins von Servern, denen du vertraust.",
 +  "rune.command.rows.unfold": "Unterzeilen ausklappen",
 +  "rune.command.rows.fold": "Unterzeilen einklappen"
  }
 diff --git a/packages/desktop/crates/opencode-i18n/locales/rune/en.json b/packages/desktop/crates/opencode-i18n/locales/rune/en.json
-index d767f9b..2881725 100644
+index a5090df..4b9cc90 100644
 --- a/packages/desktop/crates/opencode-i18n/locales/rune/en.json
 +++ b/packages/desktop/crates/opencode-i18n/locales/rune/en.json
-@@ -868,5 +868,7 @@
-   "rune.command.prompt.submit": "Send prompt",
-   "rune.settings.followUp.unbound": "Choose whether to queue follow-ups or steer the current turn.",
+@@ -886,5 +886,7 @@
    "rune.settings.shortcuts.promptNeedsModifier": "Use a modifier key, Enter, or a function key for prompt shortcuts.",
+   "rune.settings.appearance.row.screenReader.title": "Screen reader",
+   "rune.settings.appearance.row.screenReader.description": "Announce chat status and enable screen reader support, or detect automatically",
 -  "rune.sections.none": "No section"
 +  "rune.sections.none": "No section",
 +  "rune.command.rows.unfold": "Unfold rows below",
 +  "rune.command.rows.fold": "Fold rows below"
  }
 diff --git a/packages/desktop/crates/opencode-ui/src/keymap/mod.rs b/packages/desktop/crates/opencode-ui/src/keymap/mod.rs
-index d4da1bb..2819a85 100644
+index 40b2d94..36782a8 100644
 --- a/packages/desktop/crates/opencode-ui/src/keymap/mod.rs
 +++ b/packages/desktop/crates/opencode-ui/src/keymap/mod.rs
 @@ -139,6 +139,8 @@ pub enum Bind {

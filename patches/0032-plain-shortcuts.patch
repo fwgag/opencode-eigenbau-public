@@ -1,8 +1,8 @@
 diff --git a/packages/desktop/apps/desktop/src/shell/menus/popup/context.rs b/packages/desktop/apps/desktop/src/shell/menus/popup/context.rs
-index 4a49d26..7ab6c2a 100644
+index f3a001d..e22e2f4 100644
 --- a/packages/desktop/apps/desktop/src/shell/menus/popup/context.rs
 +++ b/packages/desktop/apps/desktop/src/shell/menus/popup/context.rs
-@@ -160,7 +160,7 @@ pub fn menu(s: &App, at: &MenuAt) -> Option<Menu> {
+@@ -220,7 +220,7 @@ pub fn menu(s: &App, at: &MenuAt) -> Option<Menu> {
      let selected = at.message.as_deref().and_then(|m| crate::quote::selected_in(s, m));
      if let Some(selected) = selected.as_deref() {
          menu = menu
@@ -12,7 +12,7 @@ index 4a49d26..7ab6c2a 100644
          any = true;
      }
 diff --git a/packages/desktop/apps/desktop/src/shell/navigation/row_actions.rs b/packages/desktop/apps/desktop/src/shell/navigation/row_actions.rs
-index 30ed95d..9f38de7 100644
+index 02c538a..037a15b 100644
 --- a/packages/desktop/apps/desktop/src/shell/navigation/row_actions.rs
 +++ b/packages/desktop/apps/desktop/src/shell/navigation/row_actions.rs
 @@ -145,7 +145,8 @@ pub(crate) fn hide_menu(title: &str, verb: bool) -> Menu {
@@ -25,20 +25,20 @@ index 30ed95d..9f38de7 100644
          .item(Item::new("hide:forever", forever))
  }
  
-@@ -274,7 +275,7 @@ pub(super) fn open_session_menu(
-     let copy_sub = crate::servers::runtime::with_server(s, server, |s| crate::session_menu::copy::submenu(s, server, id)).flatten();
+@@ -277,7 +278,7 @@ pub(super) fn open_session_menu(
+     .unwrap_or_default();
      let muted = crate::session_menu::preferences::muted(server, id);
      // Rename, Copy and Export first, then everything else.
 -    let mut menu = Menu::new(t!("command.category.session")).item(Item::new("rename", t!("common.rename")).enabled(!regenerating));
 +    let mut menu = Menu::new(t!("command.category.session")).item(Item::new("rename", t!("common.rename")).enabled(!regenerating).bind(opencode_ui::keymap::Bind::Rename));
-     if let Some(crate::session_menu::Line::Sub { id: sid, title, menu: sub }) = copy_sub {
-         menu = menu.submenu(sid, title, sub);
+     if let Some(crate::session_menu::Line::Sub { id: sid, title, enabled, menu: sub }) = copy_sub {
+         menu = menu.submenu_enabled(sid, title, enabled, sub);
      }
 diff --git a/packages/desktop/apps/desktop/src/shell/view/mod.rs b/packages/desktop/apps/desktop/src/shell/view/mod.rs
-index 644f743..4c9d654 100644
+index 576ba8e..83a607e 100644
 --- a/packages/desktop/apps/desktop/src/shell/view/mod.rs
 +++ b/packages/desktop/apps/desktop/src/shell/view/mod.rs
-@@ -228,7 +228,8 @@ pub fn app(s: &App, cx: &mut Cx<App>) -> El {
+@@ -229,7 +229,8 @@ pub fn app(s: &App, cx: &mut Cx<App>) -> El {
              .font(tip_font)
              .help_look()
              .keycaps(opencode_ui::keycap::fill(p, opencode_ui::keycap::Tone::Row), p.muted, tip_key_font, true)
@@ -48,11 +48,11 @@ index 644f743..4c9d654 100644
      );
      // A quote's source stays lit in the timeline while its comment is written.
      cx.mark_texts(crate::quote::marks(s));
-diff --git a/packages/desktop/apps/desktop/src/shell/view/sidebar/pinned_area.rs b/packages/desktop/apps/desktop/src/shell/view/sidebar/pinned_area.rs
-index 55bb7b3..d92af8c 100644
---- a/packages/desktop/apps/desktop/src/shell/view/sidebar/pinned_area.rs
-+++ b/packages/desktop/apps/desktop/src/shell/view/sidebar/pinned_area.rs
-@@ -674,7 +674,7 @@ fn open_pin_menu(s: &mut App, r: &PinRef, vertical: bool, press: rune::PointerPr
+diff --git a/packages/desktop/apps/desktop/src/shell/view/sidebar/pinned_area/split.rs b/packages/desktop/apps/desktop/src/shell/view/sidebar/pinned_area/split.rs
+index c7e9f92..01f84b6 100644
+--- a/packages/desktop/apps/desktop/src/shell/view/sidebar/pinned_area/split.rs
++++ b/packages/desktop/apps/desktop/src/shell/view/sidebar/pinned_area/split.rs
+@@ -646,7 +646,7 @@ fn open_pin_menu(s: &mut App, r: &PinRef, vertical: bool, press: rune::PointerPr
      let known = copy_sub.is_some();
      let regenerating = s.kernel.slots.get(&crate::session_menu::MENUS).generating(&server, &id);
      let mut lines = vec![
@@ -61,9 +61,9 @@ index 55bb7b3..d92af8c 100644
      ];
      lines.extend(pins::menu_lines(s, &server, &id));
      if vertical && let Some((at, count)) = pin_drag::position_in_area(s, &server, &id).filter(|&(_, count)| count > 1) {
-@@ -699,7 +699,7 @@ fn open_pin_menu(s: &mut App, r: &PinRef, vertical: bool, press: rune::PointerPr
-         Item::new("export", format!("{}\u{2026}", t!("common.export"))).enabled(known && !s.exporting(&server, &id)),
-     ));
+@@ -670,7 +670,7 @@ fn open_pin_menu(s: &mut App, r: &PinRef, vertical: bool, press: rune::PointerPr
+     lines.push(crate::session_menu::export::submenu(known && !s.exporting(&server, &id)));
+     lines.extend(plugins);
      lines.push(crate::session_menu::Line::Sep);
 -    lines.push(crate::session_menu::Line::Extra(Item::new("close", t!("common.closeTab"))));
 +    lines.push(crate::session_menu::Line::Extra(Item::new("close", t!("common.closeTab")).bind(opencode_ui::keymap::Bind::TabClose)));
@@ -294,7 +294,7 @@ index 8b79603..f884a5b 100644
      #[inline] pub fn shortcut(self, keys: impl Into<String>) -> Item { self.shortcut_in(keys.into()) }
      #[inline(never)]
 diff --git a/packages/desktop/crates/project-icon/src/keycap.rs b/packages/desktop/crates/project-icon/src/keycap.rs
-index 7a61502..65e7a63 100644
+index 5df46ab..e38fbfa 100644
 --- a/packages/desktop/crates/project-icon/src/keycap.rs
 +++ b/packages/desktop/crates/project-icon/src/keycap.rs
 @@ -132,39 +132,13 @@ pub(crate) fn tile(pal: &Palette, body: Body<'_>, size: f32) -> El {
@@ -344,10 +344,10 @@ index 7a61502..65e7a63 100644
  
  /// `a` at `aa` over `b` at `ba` in straight-alpha sRGB.
 diff --git a/packages/desktop/crates/session-view/src/dock/question/shared.rs b/packages/desktop/crates/session-view/src/dock/question/shared.rs
-index 6518226..f2c61a6 100644
+index 8531649..68ae8af 100644
 --- a/packages/desktop/crates/session-view/src/dock/question/shared.rs
 +++ b/packages/desktop/crates/session-view/src/dock/question/shared.rs
-@@ -496,10 +496,12 @@ pub(super) fn shortcut(p: &Pal, n: usize, picked: bool, keyboard: bool) -> El {
+@@ -505,10 +505,12 @@ pub(super) fn shortcut(p: &Pal, n: usize, picked: bool, keyboard: bool) -> El {
      let ease = feedback(keyboard);
      let (side, _, radius, _, font) = Size::Sm.metrics();
      let label = n.to_string();
@@ -379,10 +379,10 @@ index 83ab37a..904ee0a 100644
      ]);
  
 diff --git a/packages/desktop/features/session-menu/src/lib.rs b/packages/desktop/features/session-menu/src/lib.rs
-index ab5cc95..5329be7 100644
+index fc5089f..725f152 100644
 --- a/packages/desktop/features/session-menu/src/lib.rs
 +++ b/packages/desktop/features/session-menu/src/lib.rs
-@@ -371,10 +371,19 @@ pub fn lines(host: &dyn SessionMenuHost, t: &Target) -> Vec<Line> {
+@@ -423,10 +423,19 @@ fn lines_inner(host: &dyn SessionMenuHost, t: &Target, plugins: Option<Vec<Line>
      }
  }
  
@@ -402,4 +402,4 @@ index ab5cc95..5329be7 100644
 +        Line::Item(i) => m.item(with_keys(i.id, popup::Item::new(i.id, i.title.clone()).enabled(i.enabled).danger(i.danger))),
          Line::Sep => m.separator(),
          Line::Extra(i) => m.item(i.clone()),
-         Line::Sub { id, title, menu } => m.submenu(id.clone(), title.clone(), menu.clone()),
+         Line::Sub { id, title, enabled, menu } => m.submenu_enabled(id.clone(), title.clone(), *enabled, menu.clone()),

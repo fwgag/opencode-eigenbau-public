@@ -1,5 +1,5 @@
 diff --git a/packages/desktop/apps/desktop/src/shell/navigation/list.rs b/packages/desktop/apps/desktop/src/shell/navigation/list.rs
-index 5ca793c..eb5b7d8 100644
+index 9357f2f..0f883fb 100644
 --- a/packages/desktop/apps/desktop/src/shell/navigation/list.rs
 +++ b/packages/desktop/apps/desktop/src/shell/navigation/list.rs
 @@ -194,7 +194,7 @@ fn push_section_stops(out: &mut Vec<FocusStop>, sec: &Section, shelf: bool) {
@@ -38,10 +38,10 @@ index 67c8971..d2968a3 100644
  }
  
 diff --git a/packages/desktop/apps/desktop/src/shell/navigation/row.rs b/packages/desktop/apps/desktop/src/shell/navigation/row.rs
-index 505390c..ace082e 100644
+index 31b88f1..494f3cd 100644
 --- a/packages/desktop/apps/desktop/src/shell/navigation/row.rs
 +++ b/packages/desktop/apps/desktop/src/shell/navigation/row.rs
-@@ -291,7 +291,7 @@ fn family_toggle(p: &Pal, sr: &SessionRow, view: SubagentView) -> El {
+@@ -292,7 +292,7 @@ fn family_toggle(p: &Pal, sr: &SessionRow, view: SubagentView) -> El {
              .mirror_in_rtl())
  }
  
@@ -50,7 +50,7 @@ index 505390c..ace082e 100644
  fn render_subagent_more(p: &Pal, more: &SubagentMore) -> El {
      let mut depth_buf = [0u8; 20];
      let depth = format_u64(more.depth as u64, &mut depth_buf);
-@@ -302,28 +302,33 @@ fn render_subagent_more(p: &Pal, more: &SubagentMore) -> El {
+@@ -303,28 +303,33 @@ fn render_subagent_more(p: &Pal, more: &SubagentMore) -> El {
              (p.theme, p.generation, p.dark, p.forced, p.readable, opencode_ui::readability::stamp()),
              opencode_i18n::locale().id(),
              session_view::scroller::device_scale().to_bits(),
@@ -93,7 +93,7 @@ index 505390c..ace082e 100644
                          .gap(4.0)
                          .child(text(label).font(UI_MED).color(p.faint).shrink().min_w(0.0).truncate())
 diff --git a/packages/desktop/apps/desktop/src/shell/navigation/view_model.rs b/packages/desktop/apps/desktop/src/shell/navigation/view_model.rs
-index 4de6715..24e26c6 100644
+index 9b5e521..b3cb72c 100644
 --- a/packages/desktop/apps/desktop/src/shell/navigation/view_model.rs
 +++ b/packages/desktop/apps/desktop/src/shell/navigation/view_model.rs
 @@ -81,52 +81,67 @@ impl FlattenCtx<'_> {
@@ -203,7 +203,7 @@ index 4de6715..24e26c6 100644
          }
      }
  
-@@ -607,6 +622,7 @@ fn compute_lines_version(sections: &[Rc<Section>], lines: &[NavLine]) -> u64 {
+@@ -612,6 +627,7 @@ fn compute_lines_version(sections: &[Rc<Section>], lines: &[NavLine]) -> u64 {
                          m.expanded.hash(&mut h);
                          m.count.hash(&mut h);
                          m.active.hash(&mut h);

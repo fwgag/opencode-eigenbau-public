@@ -22,10 +22,10 @@ index 0da7b2c..67c8971 100644
              hidden: self.hidden,
              hidden_at: self.hidden_at,
 diff --git a/packages/desktop/apps/desktop/src/shell/navigation/row.rs b/packages/desktop/apps/desktop/src/shell/navigation/row.rs
-index 1864f9d..c1d019e 100644
+index 5e2db1f..3a9eb6f 100644
 --- a/packages/desktop/apps/desktop/src/shell/navigation/row.rs
 +++ b/packages/desktop/apps/desktop/src/shell/navigation/row.rs
-@@ -375,7 +375,7 @@ fn render_session_row(
+@@ -376,7 +376,7 @@ fn render_session_row(
          .then(|| recent_marks(s, &info.id));
      let fork = info.title.starts_with(super::forks::MARK);
      let head_fork = head && fork;

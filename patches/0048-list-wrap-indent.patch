@@ -66,10 +66,10 @@ index 772376b..d7e39b9 100644
      }
  }
 diff --git a/packages/desktop/crates/session-view/src/composer/view.rs b/packages/desktop/crates/session-view/src/composer/view.rs
-index 849a63c..f049f0e 100644
+index 2121ccb..2c63580 100644
 --- a/packages/desktop/crates/session-view/src/composer/view.rs
 +++ b/packages/desktop/crates/session-view/src/composer/view.rs
-@@ -192,7 +192,9 @@ fn prompt_field_face(p: &Pal, spec: PromptFieldSpec<'_>) -> El {
+@@ -194,7 +194,9 @@ fn prompt_field_face(p: &Pal, spec: PromptFieldSpec<'_>) -> El {
      if !spec.shell {
          let marks = super::list_marks::marks(&spec.edit.text);
          if !marks.is_empty() {

@@ -1,8 +1,8 @@
 diff --git a/packages/desktop/apps/desktop/src/shell/view/sidebar.rs b/packages/desktop/apps/desktop/src/shell/view/sidebar.rs
-index bf512f3..9e4f899 100644
+index 70e8703..f965fe0 100644
 --- a/packages/desktop/apps/desktop/src/shell/view/sidebar.rs
 +++ b/packages/desktop/apps/desktop/src/shell/view/sidebar.rs
-@@ -415,6 +415,7 @@ fn contents(s: &App, p: &Pal, top: f32, peek_shown: bool, inputs: impl std::hash
+@@ -416,6 +416,7 @@ fn contents(s: &App, p: &Pal, top: f32, peek_shown: bool, inputs: impl std::hash
              col().key("sidebar-list").w_full().grow(1.0).shrink().min_h(0.0).child(list(s, p))
          }))
          .children(selection::bar(s, p))
@@ -10,7 +10,7 @@ index bf512f3..9e4f899 100644
          .children({
              let footers = crate::plugin_host::sidebar_footer_slots(s, p);
              (!footers.is_empty()).then(|| {
-@@ -451,6 +452,19 @@ fn native_header(s: &App, p: &Pal, lights_end: f32, header_slots: Vec<El>) -> El
+@@ -452,6 +453,19 @@ fn native_header(s: &App, p: &Pal, lights_end: f32, header_slots: Vec<El>) -> El
  /// Personal patch: the groups filter's glyph, for the Sessions list's actions.
  pub(crate) use super::titlebar::TAB_GROUPS;
  
@@ -27,14 +27,14 @@ index bf512f3..9e4f899 100644
 +        .child(button("own-usage-foot", "Nutzung", &super::titlebar::OWN_USAGE).on_press(|s: &mut App, tx: &mut Tx| s.run_command("modellwahl.usage-foot", tx)))
 +}
 +
- fn actions(p: &Pal, home: bool, automations_open: bool) -> Vec<El> {
+ fn actions(p: &Pal, home: bool, automations_open: bool, search_label: &'static str) -> Vec<El> {
      let new = action_row(p, "new", &ic::EDIT, t!("command.session.new"), crate::keymap::Bind::TabNew.keycaps(), false)
          .matched(super::titlebar::NAV_NEW).matched_crop().motion(GLIDE)
 diff --git a/packages/desktop/apps/desktop/src/shell/view/titlebar.rs b/packages/desktop/apps/desktop/src/shell/view/titlebar.rs
-index e7e2083..4051661 100644
+index 9ba87b9..f67b1ab 100644
 --- a/packages/desktop/apps/desktop/src/shell/view/titlebar.rs
 +++ b/packages/desktop/apps/desktop/src/shell/view/titlebar.rs
-@@ -251,11 +251,11 @@ pub(crate) static TAB_GROUPS: Icon = Icon {
+@@ -252,11 +252,11 @@ pub(crate) static TAB_GROUPS: Icon = Icon {
      body: r#"<path d="M8 2.5L14 5.5L8 8.5L2 5.5L8 2.5ZM2.5 8.5L8 11.25L13.5 8.5M2.5 11L8 13.75L13.5 11" stroke-linecap="round" stroke-linejoin="round" stroke="currentColor"/>"#,
  };
  

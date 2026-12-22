@@ -1,10 +1,10 @@
 diff --git a/packages/desktop/apps/desktop/src/plugin_host/native/embeds/poll.rs b/packages/desktop/apps/desktop/src/plugin_host/native/embeds/poll.rs
-index a4ad9c9..7560f3d 100644
+index 79a79ee..759696d 100644
 --- a/packages/desktop/apps/desktop/src/plugin_host/native/embeds/poll.rs
 +++ b/packages/desktop/apps/desktop/src/plugin_host/native/embeds/poll.rs
-@@ -23,6 +23,20 @@ pub fn is_embed_tab(app: &App, tab_id: u64) -> bool {
-     app.kernel.slots.get(&EMBEDS).is_embed_tab(tab_id)
+@@ -24,6 +24,20 @@ pub fn is_embed_tab(app: &App, tab_id: u64) -> bool {
          || crate::surfaces::files::pdf::is_pdf_tab(app, tab_id)
+         || crate::surfaces::files::html_preview::is_html_tab(app, tab_id)
          || crate::surfaces::mcp_apps::is_mcp_app_tab(app, tab_id)
 +        || is_poster_tab(app, tab_id)
 +}
@@ -23,7 +23,7 @@ index a4ad9c9..7560f3d 100644
  }
  
  /// Embed tab IDs currently mounted in a visible surface (panel, dialog, popover, slot, or open
-@@ -36,6 +50,8 @@ pub fn active_mounted_tab_ids(app: &App) -> Vec<u64> {
+@@ -42,6 +56,8 @@ pub fn active_mounted_tab_ids(app: &App) -> Vec<u64> {
                  ids.push(tid);
              }
          }
@@ -32,7 +32,7 @@ index a4ad9c9..7560f3d 100644
          ids
      };
      #[cfg(target_arch = "wasm32")]
-@@ -88,6 +104,10 @@ pub fn on_engine_tab_closed(app: &mut App, tab_id: u64) -> bool {
+@@ -95,6 +111,10 @@ pub fn on_engine_tab_closed(app: &mut App, tab_id: u64) -> bool {
      {
          return true;
      }
@@ -43,9 +43,9 @@ index a4ad9c9..7560f3d 100644
      let Some(embed_id) = app.kernel.slots.get_mut(&EMBEDS).tab_to_embed.remove(&tab_id) else {
          return false;
      };
-@@ -172,6 +192,8 @@ pub fn reap_plugin(app: &mut App, plugin_id: &str, keep_vm: Option<u64>) {
- pub fn close_all(app: &mut App) {
+@@ -180,6 +200,8 @@ pub fn close_all(app: &mut App) {
      crate::surfaces::files::pdf::close_all(app);
+     crate::surfaces::files::html_preview::close_all(app);
      crate::surfaces::mcp_apps::close_all(app);
 +    #[cfg(not(target_arch = "wasm32"))]
 +    crate::surfaces::files::poster::close_all(app);
@@ -53,10 +53,10 @@ index a4ad9c9..7560f3d 100644
      for _tid in tabs {
          #[cfg(not(target_arch = "wasm32"))]
 diff --git a/packages/desktop/apps/desktop/src/shell/view/session/host.rs b/packages/desktop/apps/desktop/src/shell/view/session/host.rs
-index 80e1591..5b5a398 100644
+index b37f4b9..dc8f9df 100644
 --- a/packages/desktop/apps/desktop/src/shell/view/session/host.rs
 +++ b/packages/desktop/apps/desktop/src/shell/view/session/host.rs
-@@ -486,7 +486,15 @@ impl session_view::TimelineHost for App {
+@@ -477,7 +477,15 @@ impl session_view::TimelineHost for App {
          state::code_links_version(self, session)
      }
      fn reply_media_version(&self, session: &str) -> u64 {
@@ -74,22 +74,22 @@ index 80e1591..5b5a398 100644
      fn reply_media_width(&self) -> f32 {
          let width = self.content_width();
 diff --git a/packages/desktop/apps/desktop/src/surfaces/files/mod.rs b/packages/desktop/apps/desktop/src/surfaces/files/mod.rs
-index 97a2a23..f4da84b 100644
+index 103d213..cb8059a 100644
 --- a/packages/desktop/apps/desktop/src/surfaces/files/mod.rs
 +++ b/packages/desktop/apps/desktop/src/surfaces/files/mod.rs
-@@ -3,6 +3,8 @@
- pub use opencode_feature_files::*;
+@@ -4,6 +4,8 @@ pub use opencode_feature_files::*;
  
+ pub(crate) mod html_preview;
  pub(crate) mod pdf;
 +#[cfg(not(target_arch = "wasm32"))]
 +pub(crate) mod poster;
  pub(crate) mod pose;
  pub(crate) mod reply;
  pub(crate) mod tool_paths;
-@@ -615,6 +617,8 @@ impl Feature<App> for FilesFeature {
-         #[cfg(not(all(target_arch = "wasm32", rune_wasm_split)))]
+@@ -747,6 +749,8 @@ impl Feature<App> for FilesFeature {
          builder.register_slot(&FILES);
          builder.register_slot(&pdf::PDF_PREVIEWS);
+         builder.register_slot(&html_preview::HTML_PREVIEWS);
 +        #[cfg(not(target_arch = "wasm32"))]
 +        builder.register_slot(&poster::POSTERS);
          builder.register_overlay(
@@ -845,11 +845,26 @@ index 75c29b8..de9b4c3 100644
  #[cfg(not(target_arch = "wasm32"))]
  fn spawn_auth_media_load(
      app: &App,
+diff --git a/packages/desktop/crates/session-view/src/host.rs b/packages/desktop/crates/session-view/src/host.rs
+index 621f14b..a84087c 100644
+--- a/packages/desktop/crates/session-view/src/host.rs
++++ b/packages/desktop/crates/session-view/src/host.rs
+@@ -281,6 +281,10 @@ pub trait TimelineHost: Sized + 'static {
+     fn transcript_media(&self) -> bool { false }
+     fn sources_enabled(&self) -> bool { self.knobs().get(&crate::knobs::SOURCES_ENABLED) > 0.5 }
+     fn reply_video_source(&self, _session: &str, _url: &str) -> Option<String> { None }
++    /// Personal patch: the first picture of the movie a tile shows before its Play is pressed,
++    /// once the host has one. `lookup` is `None` for a link and the gallery's setting for a name
++    /// in inline code. This read performs no disk or network I/O, and decodes no movie.
++    fn reply_video_poster(&self, _session: &str, _path: &str, _folder: Option<&str>, _lookup: Option<bool>) -> Option<media::Poster> { None }
+     /// Borrow the playing timeline clip for the host's full-screen viewer.
+     fn fullscreen_reply_video(&mut self, _name: &str, _clip: std::rc::Rc<dyn AsRef<rune::Player>>, _tx: &mut Tx) {}
+     fn load_reply_video(&mut self, _key: &media::ClipKey, _token: u64, _url: &str, _tx: &mut Tx) -> media::ReplyMediaLoad { media::ReplyMediaLoad::Failed }
 diff --git a/packages/desktop/crates/session-view/src/images/mod.rs b/packages/desktop/crates/session-view/src/images/mod.rs
-index 189d154..de99a90 100644
+index fa526e5..794d044 100644
 --- a/packages/desktop/crates/session-view/src/images/mod.rs
 +++ b/packages/desktop/crates/session-view/src/images/mod.rs
-@@ -171,6 +171,11 @@ impl MediaStore {
+@@ -197,6 +197,11 @@ impl MediaStore {
      /// Shared `rune::ImageCache` for this store and the server's page workers so identical
      /// attachment bytes decode once across prefetch and timeline (`MdStore` keeps its own cache
      /// with a version-bumping waker for markdown rows).
@@ -861,23 +876,8 @@ index 189d154..de99a90 100644
      pub fn image_cache(&self) -> Arc<ImageCache> {
          self.cache.borrow_mut()
              .get_or_insert_with(|| cache::WindowCache::new(self.waker.clone().unwrap_or_else(|| Arc::new(|| {}))))
-diff --git a/packages/desktop/crates/session-view/src/lib.rs b/packages/desktop/crates/session-view/src/lib.rs
-index 43b4d04..869acb8 100644
---- a/packages/desktop/crates/session-view/src/lib.rs
-+++ b/packages/desktop/crates/session-view/src/lib.rs
-@@ -333,6 +333,10 @@ pub trait TimelineHost: Sized + 'static {
-     fn transcript_media(&self) -> bool { false }
-     fn sources_enabled(&self) -> bool { self.knobs().get(&crate::knobs::SOURCES_ENABLED) > 0.5 }
-     fn reply_video_source(&self, _session: &str, _url: &str) -> Option<String> { None }
-+    /// Personal patch: the first picture of the movie a tile shows before its Play is pressed,
-+    /// once the host has one. `lookup` is `None` for a link and the gallery's setting for a name
-+    /// in inline code. This read performs no disk or network I/O, and decodes no movie.
-+    fn reply_video_poster(&self, _session: &str, _path: &str, _folder: Option<&str>, _lookup: Option<bool>) -> Option<media::Poster> { None }
-     /// Borrow the playing timeline clip for the host's full-screen viewer.
-     fn fullscreen_reply_video(&mut self, _name: &str, _clip: std::rc::Rc<dyn AsRef<rune::Player>>, _tx: &mut Tx) {}
-     fn load_reply_video(&mut self, _key: &media::ClipKey, _token: u64, _url: &str, _tx: &mut Tx) -> media::ReplyMediaLoad { media::ReplyMediaLoad::Failed }
 diff --git a/packages/desktop/crates/session-view/src/media/gallery.rs b/packages/desktop/crates/session-view/src/media/gallery.rs
-index f986689..12c5b55 100644
+index 9ec4a92..29cfa0f 100644
 --- a/packages/desktop/crates/session-view/src/media/gallery.rs
 +++ b/packages/desktop/crates/session-view/src/media/gallery.rs
 @@ -120,6 +120,8 @@ fn clip_requests<'a>(
@@ -898,21 +898,39 @@ index f986689..12c5b55 100644
                          .unwrap_or(16.0 / 9.0);
                      visuals.push(VisualItem::Video {
                          path: path.clone(),
-@@ -609,6 +613,9 @@ pub(crate) fn render_gallery<S: TimelineHost>(
-     render_gallery_inner(
-         p,
-         ResolveItemsCtx {
-+            poster_aspect: &|path: &str, hint: Option<&str>| {
-+                s.reply_video_poster(session, path, hint, Some(cfg.lookup)).map(|poster| poster.aspect())
-+            },
-             store,
-             sid,
-             dir,
+@@ -397,6 +401,7 @@ mod ops {
+         fn active_session_id(&self) -> Option<&str>;
+         fn session_directory(&self, session: &str) -> Option<&str>;
+         fn reply_media_sources(&self, session: &str, files: &[(&str, Option<&str>)], lookup: bool) -> Vec<Option<String>>;
++        fn poster_aspect(&self, session: &str, path: &str, folder: Option<&str>, lookup: bool) -> Option<f32>;
+         fn smooth_timeline(&self) -> bool;
+         fn reduced_motion(&self) -> bool;
+         fn reply_index(&self, session: &str) -> Option<&ReplyIndex>;
+@@ -421,6 +426,9 @@ mod ops {
+         fn reply_media_sources(&self, session: &str, files: &[(&str, Option<&str>)], lookup: bool) -> Vec<Option<String>> {
+             <S as TimelineHost>::reply_media_sources(self, session, files, lookup)
+         }
++        fn poster_aspect(&self, session: &str, path: &str, folder: Option<&str>, lookup: bool) -> Option<f32> {
++            <S as TimelineHost>::reply_video_poster(self, session, path, folder, Some(lookup)).map(|poster| poster.aspect())
++        }
+         fn smooth_timeline(&self) -> bool { <S as TimelineHost>::smooth_timeline(self) }
+         fn reduced_motion(&self) -> bool { <S as TimelineHost>::reduced_motion(self) }
+         fn reply_index(&self, session: &str) -> Option<&ReplyIndex> { <S as TimelineHost>::reply_index(self, session) }
+@@ -494,7 +502,8 @@ fn render_gallery_inner(s: &dyn ops::GalleryOps, p: &Pal, a: GalleryArgs<'_>) ->
+     let dir = sid.and_then(|id| s.session_directory(id));
+     let clips = clip_requests(paths, folders);
+     let clip_sources = s.reply_media_sources(session, &clips, cfg.lookup);
+-    let ctx = ResolveItemsCtx { store, sid, dir, gallery_key, folders, lookup: cfg.lookup };
++    let poster_aspect = |path: &str, hint: Option<&str>| s.poster_aspect(session, path, hint, cfg.lookup);
++    let ctx = ResolveItemsCtx { poster_aspect: &poster_aspect, store, sid, dir, gallery_key, folders, lookup: cfg.lookup };
+     let (visuals, audios) = resolve_gallery_items(ctx, paths, clip_sources)?;
+ 
+     let fold_key = build_fold_key(scope, paths, mentioned);
 diff --git a/packages/desktop/crates/session-view/src/media/mod.rs b/packages/desktop/crates/session-view/src/media/mod.rs
-index a1469f8..8e9a133 100644
+index 1a6d720..e67b76f 100644
 --- a/packages/desktop/crates/session-view/src/media/mod.rs
 +++ b/packages/desktop/crates/session-view/src/media/mod.rs
-@@ -66,6 +66,21 @@ pub(crate) fn format_clock(s: u64) -> String {
+@@ -68,6 +68,21 @@ pub(crate) fn format_clock(s: u64) -> String {
  
  pub type ClipKey = (String, String, usize);
  
@@ -935,25 +953,25 @@ index a1469f8..8e9a133 100644
  /// shows it, and loads once one does; an audio clip's has no element and no video track, so it
  /// plays on its own (`rune::Player::audio`).
 diff --git a/packages/desktop/crates/session-view/src/video.rs b/packages/desktop/crates/session-view/src/video.rs
-index f295d84..b56cf9c 100644
+index fbbd058..163ce76 100644
 --- a/packages/desktop/crates/session-view/src/video.rs
 +++ b/packages/desktop/crates/session-view/src/video.rs
-@@ -13,11 +13,11 @@ use std::rc::Rc;
+@@ -14,11 +14,11 @@ use std::sync::atomic::{AtomicU64, Ordering};
  use opencode_ui::video_overlay::{self, speed, Effect, Event as OverlayEvent, Overlay};
  use opencode_ui::virtual_key::format_index_key;
  use rune_markdown::{Event, Tag};
--use rune::{Direction, El, Player, PlayerState, Tx, col, el, icon, text};
-+use rune::{Color, El, Player, PlayerState, SurfaceFit, TextStyle, Tx, col, el, icon, text};
+-use rune::{Direction, El, Player, PlayerState, Tx, WakeKey, col, el, icon, text};
++use rune::{Color, El, Player, PlayerState, SurfaceFit, TextStyle, Tx, WakeKey, col, el, icon, text};
  
  use crate::media::{
--    ClipFace, ClipKind, ClipSlots, PLAY_ICON, ReplyMediaLoad, failed_clip_button, inline_play_pill,
+-    ClipFace, ClipKey, ClipSlots, PLAY_ICON, ReplyMediaLoad, failed_clip_button, inline_play_pill,
 -    parse::{format_reference_defs, has_visible_markdown, markdown_parser, middle_truncate},
-+    ClipFace, ClipKind, ClipSlots, PLAY_ICON, Poster, ReplyMediaLoad, failed_clip_button, format_clock,
++    ClipFace, ClipKey, ClipSlots, PLAY_ICON, Poster, ReplyMediaLoad, failed_clip_button, format_clock,
 +    parse::{format_reference_defs, has_visible_markdown, markdown_parser},
  };
  use crate::{TimelineHost, palette::Pal};
  
-@@ -127,6 +127,8 @@ impl Clips {
+@@ -173,6 +173,8 @@ impl Clips {
          self.slots.pause_prefix(session, key_prefix, |c| &c.player);
      }
  
@@ -962,23 +980,23 @@ index f295d84..b56cf9c 100644
      pub(crate) fn finish_loading(&self, key: &crate::media::ClipKey, token: u64, href: String, source: Option<String>) -> bool {
          self.slots.finish_loading(key, token, href, source)
      }
-@@ -154,7 +156,8 @@ impl Clips {
-         let loading = self.slots.is_loading(&key, path);
-         let click_path = path.to_owned();
-         let click_folder = folder_hint.map(str::to_owned);
--        gallery_play_tile(p, index, display_path, name, loading, size).on_press(move |s: &mut S, tx: &mut Tx| {
-+        let poster = s.reply_video_poster(session, path, folder_hint, Some(lookup));
-+        gallery_play_tile(index, display_path, loading, size, poster.as_ref()).on_press(move |s: &mut S, tx: &mut Tx| {
-             let Some(token) = s.media_store_mut().videos.slots.begin_loading(key.clone(), click_path.clone()) else {
-                 tx.live_only();
-                 return;
-@@ -218,20 +221,17 @@ impl Clips {
+@@ -185,8 +187,9 @@ impl Clips {
+             return s.render_clip(self, p, a.index, a.path, name, clip).size(a.size.0, a.size.1);
+         }
+         let loading = self.slots.is_loading(&key, a.path);
++        let poster = s.reply_video_poster(a.session, a.path, a.folder_hint, Some(a.lookup));
+         s.wire_gallery_load(
+-            gallery_play_tile(p, a.index, a.display_path, name, loading, a.size),
++            gallery_play_tile(a.index, a.display_path, loading, a.size, poster.as_ref()),
+             key,
+             a.path.to_owned(),
+             a.folder_hint.map(str::to_owned),
+@@ -287,19 +290,16 @@ impl Clips {
          }
          let loading = self.slots.is_loading(&key, href);
          let play = opencode_i18n::t!("rune.video.playInline");
 -        let shown_path = middle_truncate(display_path, 56);
-         let click_href = href.clone();
--        inline_play_pill(
+-        let pill = inline_play_pill(
 -            p,
 -            format!("clip-play-{at}"),
 -            None,
@@ -989,21 +1007,48 @@ index f295d84..b56cf9c 100644
 -            play.to_owned(),
 -            shown_path,
 -            loading,
--        )
+-        );
 +        // Personal patch: the tile the movie plays in, showing its first picture until it does.
 +        let poster = s.reply_video_poster(session, href, None, None);
 +        let ratio = poster.as_ref().map_or(16.0 / 9.0, Poster::aspect).clamp(9.0 / 16.0, 3.0);
-+        el().key(format!("clip-play-{at}"))
++        let pill = el().key(format!("clip-play-{at}"))
 +            .w_full().max_w(420.0 * ratio).aspect_ratio(ratio).self_center()
 +            .radius(10.0).clip_rounded(10.0).continuous_corners()
 +            .box_shadow(Pal::ring_in(p.border_muted))
 +            .role("button").focusable(true).cursor(rune::Cursor::Pointer)
 +            .label(format!("{play}: {display_path}")).help(display_path.clone())
-+            .child(poster_face(poster.as_ref(), loading))
-         .on_press(move |s: &mut S, tx: &mut Tx| {
-             let Some(token) = s.media_store_mut().videos.slots.begin_loading(key.clone(), click_href.clone()) else {
-                 tx.live_only();
-@@ -252,48 +252,44 @@ impl Clips {
++            .child(poster_face(poster.as_ref(), loading));
+         s.wire_inline_load(pill, key, href.clone())
+     }
+ }
+@@ -323,7 +323,7 @@ mod ops {
+     use super::{Clip, Clips, on_gallery_load, on_inline_load};
+     use crate::TimelineHost;
+     use crate::images::MediaStore;
+-    use crate::media::{ClipKey, ClipKind, ReplyMediaLoad};
++    use crate::media::{ClipKey, ClipKind, Poster, ReplyMediaLoad};
+     use crate::palette::Pal;
+ 
+     pub(super) trait VideoOps: 'static {
+@@ -333,6 +333,7 @@ mod ops {
+         fn wire_inline_load(&self, pill: El, key: ClipKey, href: String) -> El;
+         fn media_store(&self) -> &MediaStore;
+         fn reply_video_source(&self, session: &str, url: &str) -> Option<String>;
++        fn reply_video_poster(&self, session: &str, path: &str, folder: Option<&str>, lookup: Option<bool>) -> Option<Poster>;
+         fn begin_loading(&mut self, key: ClipKey, href: String) -> Option<u64>;
+         fn finish_loading(&mut self, key: &ClipKey, token: u64, href: String, source: Option<String>);
+         fn load_reply_media(&mut self, key: &ClipKey, token: u64, path: &str, folder: Option<&str>, lookup: bool, tx: &mut Tx) -> ReplyMediaLoad;
+@@ -359,6 +360,9 @@ mod ops {
+         fn reply_video_source(&self, session: &str, url: &str) -> Option<String> {
+             <S as TimelineHost>::reply_video_source(self, session, url)
+         }
++        fn reply_video_poster(&self, session: &str, path: &str, folder: Option<&str>, lookup: Option<bool>) -> Option<Poster> {
++            <S as TimelineHost>::reply_video_poster(self, session, path, folder, lookup)
++        }
+         fn begin_loading(&mut self, key: ClipKey, href: String) -> Option<u64> {
+             <S as TimelineHost>::media_store_mut(self).videos.slots.begin_loading(key, href)
+         }
+@@ -413,48 +417,44 @@ fn on_inline_load(s: &mut dyn ops::VideoOps, key: &ClipKey, href: &str, tx: &mut
      }
  }
  
@@ -1079,4 +1124,4 @@ index f295d84..b56cf9c 100644
 +        .child(poster_face(poster, loading))
  }
  
- pub(crate) fn reply<S: TimelineHost>(s: &S, p: &Pal, session: &str, row_key: &str, src: &str, streaming: bool, render: impl Fn(Range<usize>, &str) -> El) -> Option<El> {
+ #[inline(never)]

@@ -1,5 +1,5 @@
 diff --git a/packages/desktop/apps/desktop/src/shell/view/composer/toolbar.rs b/packages/desktop/apps/desktop/src/shell/view/composer/toolbar.rs
-index a7c3fc7..ab98ca9 100644
+index f7ed987..270f762 100644
 --- a/packages/desktop/apps/desktop/src/shell/view/composer/toolbar.rs
 +++ b/packages/desktop/apps/desktop/src/shell/view/composer/toolbar.rs
 @@ -28,17 +28,13 @@ struct ToolbarModelMeta {
@@ -20,7 +20,7 @@ index a7c3fc7..ab98ca9 100644
  }
  
  const GAP: f32 = 6.0;
-@@ -164,14 +160,6 @@ impl ToolbarModelMeta {
+@@ -133,14 +129,6 @@ impl ToolbarModelMeta {
          self.measured.get_or_init(|| {
              let model = &self.selected.model;
              let default_effort = model.variant.is_empty() || model.variant == "default";
@@ -35,7 +35,7 @@ index a7c3fc7..ab98ca9 100644
              let agent = self.show_agent.then(|| model::capitalize(&self.selected.agent));
              let pk = &s.composer_ext.pickers;
              let name = pk.model_name(model);
-@@ -182,11 +170,9 @@ impl ToolbarModelMeta {
+@@ -151,11 +139,9 @@ impl ToolbarModelMeta {
              // The plugin selects a sibling model. Never infer speed from offered options or a saved preference.
              let active = pk.speed_of(&model.key());
              let fast = active_fast(&model.id, active);
@@ -49,7 +49,7 @@ index a7c3fc7..ab98ca9 100644
              let mut model_w = narrow::text_w(&model_name, UI);
              if !model.provider.is_empty() {
                  model_w += 16.0 + GAP;
-@@ -203,17 +189,13 @@ impl ToolbarModelMeta {
+@@ -172,17 +158,13 @@ impl ToolbarModelMeta {
              }
              let agent_w = agent.as_deref().map(|name| narrow::text_w(name, UI));
              ToolbarMeasured {
@@ -67,7 +67,7 @@ index a7c3fc7..ab98ca9 100644
              }
          })
      }
-@@ -352,12 +334,7 @@ fn items_inner(
+@@ -321,12 +303,7 @@ fn items_inner(
      let has_mic = crate::dictation::toolbar(s, p).is_some();
      let dictating = crate::dictation::is_active(s) || crate::dictation::has_error(s);
      let shell_w = shell_exit_w(s);
@@ -81,7 +81,7 @@ index a7c3fc7..ab98ca9 100644
      let agent = m.agent.as_deref().and_then(|name| match fold.agent {
          Agent::Name => Some(picker_trigger(s, p, Kind::Agent, name, p.muted, fold.chevrons)),
          Agent::Icon => Some(agent_icon(s, p, name)),
-@@ -375,8 +352,7 @@ fn items_inner(
+@@ -344,8 +321,7 @@ fn items_inner(
          let ink = if p.forced || p.readable { p.muted } else { p.faint };
          words = words.child(text(label.clone()).key("preset-variant").font(UI.lh(20.0)).color(ink));
      }
@@ -91,7 +91,7 @@ index a7c3fc7..ab98ca9 100644
          words = words.child(bolt(p));
      }
      let button = if meta.presets {
-@@ -384,23 +360,7 @@ fn items_inner(
+@@ -353,23 +329,7 @@ fn items_inner(
      } else {
          opencode_pickers::view::trigger_with_content(s, p, Kind::Model, &m.current, words)
      };
@@ -115,7 +115,7 @@ index a7c3fc7..ab98ca9 100644
      let actions = (!s.kernel.slots.get(&crate::add_menu::ADD_MENU).shell())
          .then(|| {
              // An open queued prompt's other delivery steers it, whether or not a turn runs
-@@ -444,8 +404,7 @@ fn trailing_inner(s: &App, p: &Pal, scope: &str, meta: &ToolbarModelMeta) -> Vec
+@@ -413,8 +373,7 @@ fn trailing_inner(s: &App, p: &Pal, scope: &str, meta: &ToolbarModelMeta) -> Vec
  fn fold_for_mic(s: &App, scope: &str, dictating: bool, meta: &ToolbarModelMeta) -> narrow::Toolbar {
      let m = meta.measured(s);
      let shell_w = shell_exit_w(s);
@@ -125,7 +125,7 @@ index a7c3fc7..ab98ca9 100644
  }
  
  fn shell_exit_w(s: &App) -> Option<f32> {
-@@ -463,8 +422,6 @@ fn folds(
+@@ -432,8 +391,6 @@ fn folds(
      shell_w: Option<f32>,
      agent_w: Option<f32>,
      model_w: f32,
@@ -134,7 +134,7 @@ index a7c3fc7..ab98ca9 100644
      mic: bool,
      dictating: bool,
  ) -> narrow::Toolbar {
-@@ -492,12 +449,6 @@ fn folds(
+@@ -461,12 +418,6 @@ fn folds(
          }
          let whole = chip(model_w, false);
          push(if t.model_whole { whole } else { whole.min(narrow::MODEL_FLOOR) });

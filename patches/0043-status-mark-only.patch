@@ -1,8 +1,8 @@
 diff --git a/packages/desktop/apps/desktop/src/shell/navigation/row.rs b/packages/desktop/apps/desktop/src/shell/navigation/row.rs
-index 84848ea..1d690e7 100644
+index 8d3c66f..f458366 100644
 --- a/packages/desktop/apps/desktop/src/shell/navigation/row.rs
 +++ b/packages/desktop/apps/desktop/src/shell/navigation/row.rs
-@@ -491,15 +491,12 @@ fn render_session_row(
+@@ -492,15 +492,12 @@ fn render_session_row(
                      Status::Unread => ("Fertig", p.success),
                      Status::Idle => (age_label.as_deref().unwrap_or(""), p.faint),
                  };

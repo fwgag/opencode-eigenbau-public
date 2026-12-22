@@ -84,7 +84,7 @@ index d2968a3..f389342 100644
  }
  
 diff --git a/packages/desktop/apps/desktop/src/shell/navigation/row.rs b/packages/desktop/apps/desktop/src/shell/navigation/row.rs
-index cb793db..33f2b7c 100644
+index 170b6ff..d236d8c 100644
 --- a/packages/desktop/apps/desktop/src/shell/navigation/row.rs
 +++ b/packages/desktop/apps/desktop/src/shell/navigation/row.rs
 @@ -10,7 +10,7 @@ use rune::{Color, El, GrowthSpec, Tx, col, el, icon, row, text};
@@ -96,7 +96,7 @@ index cb793db..33f2b7c 100644
  use crate::App;
  use crate::session_menu::{Spot, Target};
  use crate::view::sidebar::row_motion::{self, GLIDE};
-@@ -301,14 +301,18 @@ fn family_toggle(p: &Pal, sr: &SessionRow, view: SubagentView) -> El {
+@@ -302,14 +302,18 @@ fn family_toggle(p: &Pal, sr: &SessionRow, view: SubagentView) -> El {
          .hover(p.layer2)
          .on_press(move |s: &mut App, tx: &mut Tx| {
              tx.instant();
@@ -117,7 +117,7 @@ index cb793db..33f2b7c 100644
  fn render_subagent_more(p: &Pal, more: &SubagentMore) -> El {
      let mut depth_buf = [0u8; 20];
      let depth = format_u64(more.depth as u64, &mut depth_buf);
-@@ -319,40 +323,50 @@ fn render_subagent_more(p: &Pal, more: &SubagentMore) -> El {
+@@ -320,40 +324,50 @@ fn render_subagent_more(p: &Pal, more: &SubagentMore) -> El {
              (p.theme, p.generation, p.dark, p.forced, p.readable, opencode_ui::readability::stamp()),
              opencode_i18n::locale().id(),
              session_view::scroller::device_scale().to_bits(),
@@ -229,7 +229,7 @@ index cffb8aa..1437af1 100644
      let nav = s.kernel.slots.try_untracked(&super::NEW_NAV).filter(|_| enabled(s));
      nav.into_iter().flat_map(|n| &n.subagents).filter_map(move |(key, view)| {
 diff --git a/packages/desktop/apps/desktop/src/shell/navigation/view_model.rs b/packages/desktop/apps/desktop/src/shell/navigation/view_model.rs
-index c4d5407..9ee6146 100644
+index 7e44fa8..041b035 100644
 --- a/packages/desktop/apps/desktop/src/shell/navigation/view_model.rs
 +++ b/packages/desktop/apps/desktop/src/shell/navigation/view_model.rs
 @@ -65,82 +65,75 @@ struct FlattenCtx<'a> {
@@ -385,7 +385,7 @@ index c4d5407..9ee6146 100644
      let build_entries = |mut list: Vec<usize>, sort: &dyn Fn(&usize, &usize) -> Ordering| -> Vec<SessionEntry> {
          list.sort_unstable_by(sort);
          flatten.flatten_roots(list)
-@@ -627,8 +626,8 @@ fn compute_lines_version(sections: &[Rc<Section>], lines: &[NavLine]) -> u64 {
+@@ -632,8 +631,8 @@ fn compute_lines_version(sections: &[Rc<Section>], lines: &[NavLine]) -> u64 {
                      for m in &sr.more {
                          m.expanded.hash(&mut h);
                          m.count.hash(&mut h);

@@ -1,5 +1,5 @@
 diff --git a/packages/desktop/apps/desktop/src/shell/view/composer/toolbar.rs b/packages/desktop/apps/desktop/src/shell/view/composer/toolbar.rs
-index 6611fb0..a7c3fc7 100644
+index 3181d0b..f7ed987 100644
 --- a/packages/desktop/apps/desktop/src/shell/view/composer/toolbar.rs
 +++ b/packages/desktop/apps/desktop/src/shell/view/composer/toolbar.rs
 @@ -31,14 +31,47 @@ struct ToolbarMeasured {
@@ -54,12 +54,16 @@ index 6611fb0..a7c3fc7 100644
  struct PendingToolbarMeta {
      app: usize,
      scope: Cow<'static, str>,
-@@ -140,33 +173,46 @@ impl ToolbarModelMeta {
+@@ -109,37 +142,46 @@ impl ToolbarModelMeta {
                  narrow::text_w(effort.as_ref(), UI)
              });
              let agent = self.show_agent.then(|| model::capitalize(&self.selected.agent));
 -            let model_name = s.composer_ext.pickers.model_name(model);
--            let provider = s.composer_ext.pickers.provider_label(model);
+-            let provider = if self.presets {
+-                None
+-            } else {
+-                opencode_pickers::presets::view::composer_provider(&s.composer_ext.pickers, model).map(str::to_owned)
+-            };
 -            let model_w = if self.presets {
 -                opencode_pickers::presets::view::trigger_label_w(s, |w| narrow::text_w(w, UI))
 -            } else {
@@ -121,7 +125,7 @@ index 6611fb0..a7c3fc7 100644
                  effort_w,
              }
          })
-@@ -307,7 +353,7 @@ fn items_inner(
+@@ -280,7 +322,7 @@ fn items_inner(
      let dictating = crate::dictation::is_active(s) || crate::dictation::has_error(s);
      let shell_w = shell_exit_w(s);
      let fold_with = |effort_w: Option<f32>| {
@@ -130,7 +134,7 @@ index 6611fb0..a7c3fc7 100644
      };
      let fold = fold_with(m.effort_w.filter(|_| !m.default_effort));
      let effort_shows =
-@@ -320,28 +366,40 @@ fn items_inner(
+@@ -293,28 +335,40 @@ fn items_inner(
      let hidden = |el: El| crate::add_menu::shell_hidden(s, el);
      let mut out = vec![crate::add_menu::trigger(s, p)];
      out.extend(agent.map(hidden));
@@ -191,7 +195,7 @@ index 6611fb0..a7c3fc7 100644
      }
      let actions = (!s.kernel.slots.get(&crate::add_menu::ADD_MENU).shell())
          .then(|| {
-@@ -387,7 +445,7 @@ fn fold_for_mic(s: &App, scope: &str, dictating: bool, meta: &ToolbarModelMeta)
+@@ -360,7 +414,7 @@ fn fold_for_mic(s: &App, scope: &str, dictating: bool, meta: &ToolbarModelMeta)
      let m = meta.measured(s);
      let shell_w = shell_exit_w(s);
      let eff = m.effort_w.filter(|_| !m.default_effort);
@@ -200,7 +204,7 @@ index 6611fb0..a7c3fc7 100644
  }
  
  fn shell_exit_w(s: &App) -> Option<f32> {
-@@ -404,14 +462,12 @@ fn folds(
+@@ -377,14 +431,12 @@ fn folds(
      scope: &str,
      shell_w: Option<f32>,
      agent_w: Option<f32>,
@@ -217,7 +221,7 @@ index 6611fb0..a7c3fc7 100644
      // A ghost button: 11 in, then the chevron 4 after the label and 7 from the end, or 11.
      let chip = |text_w: f32, chevron: bool| 11.0 + text_w + if chevron { 27.0 } else { 11.0 };
      let need = |k: usize| {
-@@ -434,10 +490,13 @@ fn folds(
+@@ -407,10 +459,13 @@ fn folds(
              (Some(_), Agent::Icon) => push(28.0),
              _ => {}
          }
@@ -233,7 +237,7 @@ index 6611fb0..a7c3fc7 100644
          }
          sum + 2.0 * (count - 1) as f32
      };
-@@ -454,4 +513,26 @@ fn folds(
+@@ -427,4 +482,26 @@ fn folds(
  
  fn agent_icon(s: &App, p: &Pal, name: &str) -> El {
      opencode_pickers::view::agent_icon(s, p, name)
@@ -263,38 +267,57 @@ index 6611fb0..a7c3fc7 100644
 +    }
 +}
 diff --git a/packages/desktop/crates/opencode-pickers/src/presets/view.rs b/packages/desktop/crates/opencode-pickers/src/presets/view.rs
-index ea810a2..e02e2a9 100644
+index fc97a70..90ff2e3 100644
 --- a/packages/desktop/crates/opencode-pickers/src/presets/view.rs
 +++ b/packages/desktop/crates/opencode-pickers/src/presets/view.rs
-@@ -96,7 +96,6 @@ fn trigger_account(model: &Model) -> Option<&'static str> {
- 
- /// Composer trigger for the model preset menu (`ModelPresetControl`).
+@@ -160,8 +160,18 @@ fn trigger_label<'a>(pk: &'a Pickers, sel: &'a ModelRef) -> TriggerLabel<'a> {
  pub fn trigger<S: PickerHost>(s: &S, p: &Pal, chevron: bool) -> El {
--    let open = s.pickers().open() == Some(Kind::Model);
-     let sel = s.selection().model;
-     let pk = s.pickers();
-     let item = current_model(s).filter(|_| pk.is_model_available(&sel));
-@@ -122,8 +121,14 @@ pub fn trigger<S: PickerHost>(s: &S, p: &Pal, chevron: bool) -> El {
-             .child(text("·").key("preset-account-dot").font(BUTTON).color(p.faint))
-             .child(text(account).key("preset-account").font(BUTTON).color(p.faint).shrink().truncate_fade());
-     }
-+    trigger_with_words(s, p, chevron, words, &current)
+     let sel = s.selection();
+     let label = trigger_label(s.pickers(), &sel.model);
++    let (words, current) = trigger_inner(p, label, chevron);
++    trigger_button(s, p, chevron, words, &current)
 +}
 +
 +/// Keep the preset menu's focus and gesture handling for a host-provided label.
 +pub fn trigger_with_words<S: PickerHost>(s: &S, p: &Pal, chevron: bool, words: El, current: &str) -> El {
-+    let open = s.pickers().open() == Some(Kind::Model);
++    trigger_button(s, p, chevron, words, current)
++}
++
++fn trigger_button<S: PickerHost>(s: &S, p: &Pal, chevron: bool, words: El, current: &str) -> El {
+     let open = s.pickers().open() == Some(Kind::Model);
+-    let button = trigger_inner(p, label, chevron, open, s.picker_uses_drawer(Kind::Model));
++    let button = trigger_shell(p, words, current, chevron, open, s.picker_uses_drawer(Kind::Model));
+     button.on_press(|s: &mut S, tx: &mut Tx| {
+         let pointer = !tx.by_keys() && !tx.focus_visible() && tx.focused() == Some(Kind::Model.key());
+         let gesture = if pointer {
+@@ -174,7 +184,7 @@ pub fn trigger<S: PickerHost>(s: &S, p: &Pal, chevron: bool) -> El {
+     })
+ }
+ 
+-fn trigger_inner(p: &Pal, label: TriggerLabel<'_>, chevron: bool, open: bool, drawer: bool) -> El {
++fn trigger_inner(p: &Pal, label: TriggerLabel<'_>, chevron: bool) -> (El, String) {
+     let TriggerLabel { name, provider, full, go, effort, speed } = label;
+     let has_trailing = effort.is_some() || speed.is_some();
+     let mut current = crate::view::model_path(full, &name);
+@@ -203,8 +213,12 @@ fn trigger_inner(p: &Pal, label: TriggerLabel<'_>, chevron: bool, open: bool, dr
+         crate::view::push_label_part(&mut current, &speed_name(Some(sp)));
+         words = words.child(speed_icon(p, bolts));
+     }
++    (words, current)
++}
++
++fn trigger_shell(p: &Pal, words: El, current: &str, chevron: bool, open: bool, drawer: bool) -> El {
      let button = crate::chrome::ghost_with(p, Kind::Model.key(), words, chevron, open);
 -    let mut button = crate::view::apply_trigger_label(button, Kind::Model.choose_label(), &current)
 +    let mut button = crate::view::apply_trigger_label(button, Kind::Model.choose_label(), current)
-         .has_popup(if s.picker_uses_drawer(Kind::Model) {
+         .has_popup(if drawer {
              rune::HasPopup::Dialog
          } else {
 diff --git a/packages/desktop/crates/opencode-pickers/src/view.rs b/packages/desktop/crates/opencode-pickers/src/view.rs
-index b451278..fa4d796 100644
+index c254a49..a2ddd21 100644
 --- a/packages/desktop/crates/opencode-pickers/src/view.rs
 +++ b/packages/desktop/crates/opencode-pickers/src/view.rs
-@@ -377,6 +377,13 @@ pub fn model_label_w(
+@@ -355,6 +355,13 @@ pub fn model_label_w(
      [base + go(false), base + go(true)]
  }
  
@@ -308,7 +331,7 @@ index b451278..fa4d796 100644
  #[inline(never)]
  fn wrap_button_face(
      p: &Pal,
-@@ -583,7 +590,8 @@ pub fn effort_trigger<S: PickerHost>(s: &S, p: &Pal, variant: &str, chevron: boo
+@@ -562,7 +569,8 @@ pub fn effort_trigger<S: PickerHost>(s: &S, p: &Pal, variant: &str, chevron: boo
      } else {
          effort_label(variant)
      };

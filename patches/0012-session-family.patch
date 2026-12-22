@@ -142,7 +142,7 @@ index c4d0691..cffb8aa 100644
  
  /// An empty list from the server retires a stale disclosure. A new child must
 diff --git a/packages/desktop/apps/desktop/src/shell/navigation/view_model.rs b/packages/desktop/apps/desktop/src/shell/navigation/view_model.rs
-index df59328..26f97c6 100644
+index 66a4739..ae26a46 100644
 --- a/packages/desktop/apps/desktop/src/shell/navigation/view_model.rs
 +++ b/packages/desktop/apps/desktop/src/shell/navigation/view_model.rs
 @@ -64,7 +64,7 @@ struct FlattenCtx<'a> {
@@ -361,7 +361,7 @@ index df59328..26f97c6 100644
                  Some(Zone::Hidden) => {
                      let s = &input.sessions[idx];
                      hidden_pins.push((s.server.clone(), s.id.clone()));
-@@ -591,6 +560,7 @@ fn compute_lines_version(sections: &[Rc<Section>], lines: &[NavLine]) -> u64 {
+@@ -596,6 +565,7 @@ fn compute_lines_version(sections: &[Rc<Section>], lines: &[NavLine]) -> u64 {
                  1u8.hash(&mut h);
                  if let Row::Session(sr) = &sections[sec as usize].rows[row as usize] {
                      sr.subagents.hash(&mut h);
@@ -369,7 +369,7 @@ index df59328..26f97c6 100644
                      sr.more.len().hash(&mut h);
                      for m in &sr.more {
                          m.expanded.hash(&mut h);
-@@ -627,6 +597,7 @@ pub(super) fn try_patch_selection(
+@@ -632,6 +602,7 @@ pub(super) fn try_patch_selection(
                                  || sr.session.hidden
                                  || sr.hidden_until_reply
                                  || sr.session.parent_id.is_some()

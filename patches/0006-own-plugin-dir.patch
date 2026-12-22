@@ -1,8 +1,8 @@
 diff --git a/packages/desktop/apps/desktop/src/plugin_host/runtime/sources.rs b/packages/desktop/apps/desktop/src/plugin_host/runtime/sources.rs
-index ca1b1e2..38f2e6c 100644
+index e889422..3f33ffc 100644
 --- a/packages/desktop/apps/desktop/src/plugin_host/runtime/sources.rs
 +++ b/packages/desktop/apps/desktop/src/plugin_host/runtime/sources.rs
-@@ -279,6 +279,13 @@ pub fn builtin_by_id(id: &str) -> Option<Found> {
+@@ -467,6 +467,13 @@ pub fn builtin_by_id(id: &str) -> Option<Found> {
      }
  }
  
@@ -16,7 +16,7 @@ index ca1b1e2..38f2e6c 100644
  /// The plugins in folders, highest tier first: `--plugin-dir`, then the overrides, then the
  /// installed ones; each that asks for trust with its files' SHA-256. Reads the disk, so it runs
  /// off the app's thread.
-@@ -297,6 +304,9 @@ pub fn scan_roots() -> Vec<(Tier, PathBuf)> {
+@@ -485,6 +492,9 @@ pub fn scan_roots() -> Vec<(Tier, PathBuf)> {
          let env = super::sources_host::env();
          if let Some(dir) = (env.arg)("--plugin-dir") {
              push(Tier::Dev, PathBuf::from(dir));

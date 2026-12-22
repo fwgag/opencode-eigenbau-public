@@ -1,5 +1,5 @@
 diff --git a/packages/desktop/apps/desktop/src/shell/navigation/row.rs b/packages/desktop/apps/desktop/src/shell/navigation/row.rs
-index adb06a7..91e25e8 100644
+index 30c235b..2ad83e6 100644
 --- a/packages/desktop/apps/desktop/src/shell/navigation/row.rs
 +++ b/packages/desktop/apps/desktop/src/shell/navigation/row.rs
 @@ -35,9 +35,8 @@ use nesting::{tree_guides, tree_start};
@@ -14,7 +14,7 @@ index adb06a7..91e25e8 100644
  
  /// Personal patch: a folder's two letters, its words' initials or one word's start.
  fn folder_initials(name: &str) -> String {
-@@ -331,7 +330,8 @@ fn render_subagent_more(p: &Pal, more: &SubagentMore) -> El {
+@@ -332,7 +331,8 @@ fn render_subagent_more(p: &Pal, more: &SubagentMore) -> El {
                              super::subagents::set(s, &parent_key, next);
                          })
                          .gap(4.0)
@@ -24,7 +24,7 @@ index adb06a7..91e25e8 100644
                          .child(el().size(16.0, 16.0).center().child(icon(&ic::CHEVRON_DOWN, 14.0).color(p.icon_muted)
                              .icon_rotation(if more.expanded { 0.0 } else { -std::f32::consts::FRAC_PI_2 })
                              .mirror_in_rtl())),
-@@ -379,6 +379,10 @@ fn render_session_row(
+@@ -380,6 +380,10 @@ fn render_session_row(
      let head_provider = (head && info.server == *crate::servers::runtime::active(s))
          .then(|| recent_marks(s, &info.id));
      let fork = info.title.starts_with(super::forks::MARK);
@@ -35,7 +35,7 @@ index adb06a7..91e25e8 100644
      let head_fork = head && fork;
      let head_age = (sr.status == Status::Idle).then(|| AgeBucket::of(s.now_minute_ms(), info.shown_at));
      // Read `PIN_DRAG` outside the row's `rune::memo` so the sidebar region subscribes to it; the
-@@ -405,7 +409,7 @@ fn render_session_row(
+@@ -406,7 +410,7 @@ fn render_session_row(
              (sr.status, sr.depth, sr.subagents, sr.pinned, selected, sr.archived, sr.hidden_until_reply, ArchiveAction::for_row(sr)),
              (drag_offset.to_bits(), drag_lifted),
              (pos, size, under_project, under_server, marked, muted, has_draft, multi_selected, heard),
@@ -44,7 +44,7 @@ index adb06a7..91e25e8 100644
          )
              .hash(&mut h);
          h.finish()
-@@ -431,14 +435,29 @@ fn render_session_row(
+@@ -432,14 +436,29 @@ fn render_session_row(
              let always_show_actions = act_count > 0 && (marked || hover_none);
              let hover_actions = act_count > 0 && !always_show_actions;
              // The actions end on the row's last column and sit centred on the row's content.
@@ -76,7 +76,7 @@ index adb06a7..91e25e8 100644
                      .shrink()
                      .min_w(0.0)
                      .truncate()
-@@ -465,34 +484,20 @@ fn render_session_row(
+@@ -466,34 +485,20 @@ fn render_session_row(
                  let state = row().key("own-status").h(16.0).gap(4.0).center_y()
                      .children(status_mark(p, sr.status).map(|m| el().size(16.0, 16.0).center().child(m)))
                      .child(text(word.to_owned()).font(SUB_META).color(ink));
@@ -123,7 +123,7 @@ index adb06a7..91e25e8 100644
              };
              let body = if hover_actions {
                  hover_swap("body", build(), build(), end_clear)
-@@ -514,7 +519,6 @@ fn render_session_row(
+@@ -515,7 +520,6 @@ fn render_session_row(
                  .min_h(h)
                  .pl(tree_start(sr.depth))
                  .pr(ROW_END_PAD + if always_show_actions { end_clear } else { 0.0 })
@@ -131,7 +131,7 @@ index adb06a7..91e25e8 100644
                  .center_y()
                  .radius(6.0)
                  .focus_inset(p)
-@@ -550,10 +554,6 @@ fn render_session_row(
+@@ -551,10 +555,6 @@ fn render_session_row(
                  })
                  .child(body)
                  .children(heard.map(|tab| crate::view::sidebar::pins::speaker_mark(p, tab)));
