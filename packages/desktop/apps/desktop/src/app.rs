@@ -759,12 +759,17 @@ impl App {
     /// Settings › New sessions start in says (`start_location`): the server's default directory,
     /// or the open session's or draft's project. On Home and in Settings that's Home's project,
     /// else a fresh scratch folder when enabled, or the last used or first listed project.
-    pub fn new_session(&mut self, tx: &mut Tx) {
+    pub fn new_session(&mut self, tx: &mut Tx) { crate::tabs::sections::sessions::new_here(self, tx); }
+
+    /// Personal patch: [`Self::new_session`] once it is known which section the session joins
+    /// (`tabs::sections::sessions`). With a project's filter on, it starts in that project.
+    pub(crate) fn start_new_session(&mut self, tx: &mut Tx) {
         let home = self.settings_open() || self.route == Route::Home;
         if home && crate::projects::home::is_verifying(self) {
             return;
         }
-        let scratch = start_location::scratch_default(self);
+        let filtered = crate::shell::navigation::tab_filter::project_directory(self);
+        let scratch = filtered.is_none() && start_location::scratch_default(self);
         let here = if home && let Some(dir) = crate::projects::home::selected_directory(self) {
             Some(start_location::Here::Selected(dir))
         } else if home && scratch {
@@ -782,7 +787,10 @@ impl App {
         if here.is_none() && scratch {
             return self.start_scratch(start_location::Scratch::New, tx);
         }
-        let dir = start_location::resolve_for_new_session(self, here, home);
+        let dir = match filtered {
+            Some(dir) => Some(dir),
+            None => start_location::resolve_for_new_session(self, here, home),
+        };
         if home && dir.is_none() { return; }
         self.close_settings();
         self.close_picker(false);

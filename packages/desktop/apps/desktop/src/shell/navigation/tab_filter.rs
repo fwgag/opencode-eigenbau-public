@@ -1,97 +1,86 @@
-//! Window-local filters. Project selections narrow the Sessions list and dim other tabs.
-//! Manual membership is independent of the project resolved by OpenCode.
+//! Personal patch: the two filters „Projekte“ and „Gruppen“, one of them on at a time. The
+//! Sessions list shows only what the filter keeps, top tabs draw the rest faint. A project is the
+//! folder OpenCode found a session in, a group is one a person made (`tabs::sections`).
 
 use std::borrow::Cow;
 use std::collections::HashMap;
 
 use opencode_kit::{path, servers::ServerKey};
-use rune::{PopupAnchor, Tx};
+use opencode_ui::focus::FocusExt as _;
+use opencode_ui::palette::Pal;
+use rune::{Color, El, Icon, PopupAnchor, Tx, el, icon, row, text};
+use rune_theme_opencode::icons as ic;
 
-use super::{own_projects, view_model};
-use super::model::NavSession;
+use super::model::{NavSession, ViewInput};
+use super::view_model;
 use crate::popup::{self, Item, Menu};
 use crate::tabs::Tab;
+use crate::tabs::sections::sessions as groups;
+use crate::view::UI;
+use crate::view::sidebar::section_head;
 use crate::{App, TabStatus};
 
-/// Element keys of the two titlebar buttons, which anchor their menus.
+/// Element keys of the two buttons, which anchor their menus.
 pub const PROJECTS_KEY: &str = "tab-filter-projects";
 pub const GROUPS_KEY: &str = "tab-filter-groups";
 
 const ALL: &str = "tabfilter:all";
 const WAITING: &str = "tabfilter:waiting";
 const PROJECT: &str = "tabfilter:project:";
-const OWN: &str = "tabfilter:own:";
 const GROUP: &str = "tabfilter:group:";
+/// A new group; a typed name follows.
 const NEW: &str = "tabfilter:new:";
+const NONE: &str = "tabfilter:none";
+
+const WAITING_NAME: &str = "Wartet auf dich";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum TabFilter {
-    /// Tabs whose session waits for an answer or a permission.
+    /// Sessions that wait for an answer or a permission, failed or finished unread.
     Waiting,
-    Project(ProjectFilter),
-    /// Tabs of one manual group (its id).
+    /// One project (`Detected::key`) and the name its button shows.
+    Project { key: String, name: String },
+    /// One group (its id).
     Group(String),
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
-pub enum ProjectFilter {
-    Detected(String),
-    Own(String),
-}
-
-pub(super) fn project_filter(s: &App) -> Option<&ProjectFilter> {
-    match active(s) {
-        Some(TabFilter::Project(filter)) => Some(filter),
-        _ => None,
-    }
-}
-
-impl ProjectFilter {
-    pub(super) fn matches_detected(&self, key: Option<&str>) -> bool {
-        matches!(self, Self::Detected(id) if Some(id.as_str()) == key)
-    }
-
-    pub(super) fn matches_session(&self, session: &NavSession, own: &own_projects::Doc) -> bool {
-        match self {
-            Self::Detected(id) => session_project(session).is_some_and(|p| p.key == *id),
-            Self::Own(name) => own.of(&session.key) == Some(name.as_str()),
-        }
-    }
-}
-
+/// A project as the filter knows it. `key` is its folder on its server, so a folder the server
+/// lists as two projects (a repo whose id changed) is one here.
 pub(super) struct Detected<'a> {
     pub(super) key: String,
     name: Cow<'a, str>,
-    directory: &'a str,
+    directory: Cow<'a, str>,
     server: &'a ServerKey,
 }
 
-fn detected<'a>(server: &'a ServerKey, id: Option<&str>, name: &'a str, directory: &'a str) -> Option<Detected<'a>> {
+/// `root` is the folder of project `id`, `directory` the session's own.
+fn detected<'a>(server: &'a ServerKey, id: Option<&str>, name: &'a str, root: Option<&'a str>, directory: &'a str) -> Option<Detected<'a>> {
     let directory = path::trim(directory.trim());
     if path::is_scratch(directory) || id.is_some_and(|id| id.starts_with("scratch-")) {
         return None;
     }
     // Length-prefix the server: URLs and Windows paths can themselves contain colons.
     let scope = server.as_str();
-    let (key, name) = match id {
-        Some(id) if !id.is_empty() && id != "global" => (format!("{}:{scope}:id:{id}", scope.len()), name),
-        _ if directory.is_empty() => return None,
-        _ => {
-            let mut key = format!("{}:{scope}:dir:", scope.len());
-            if path::windows(directory) {
-                key.push_str(&directory.replace('\\', "/").to_ascii_lowercase());
-            } else {
-                key.push_str(directory);
-            }
-            (key, path::basename(directory))
-        }
+    let folder = |dir: &str| {
+        let dir = if path::windows(dir) { dir.replace('\\', "/").to_ascii_lowercase() } else { dir.to_owned() };
+        format!("{}:{scope}:dir:{dir}", scope.len())
+    };
+    let id = id.filter(|id| !id.is_empty() && *id != "global");
+    let root = root.map(path::trim).filter(|root| id.is_some() && !root.is_empty());
+    let (key, name, directory) = match (root, id) {
+        (Some(root), _) => (folder(root), name, root),
+        (None, Some(id)) => (format!("{}:{scope}:id:{id}", scope.len()), name, directory),
+        (None, None) if directory.is_empty() => return None,
+        (None, None) => (folder(directory), path::basename(directory), directory),
     };
     let name = if name.is_empty() { path::basename(directory) } else { name };
-    Some(Detected { key, name: Cow::Borrowed(name), directory, server })
+    Some(Detected { key, name: Cow::Borrowed(name), directory: Cow::Borrowed(directory), server })
 }
 
-fn session_project(session: &NavSession) -> Option<Detected<'_>> {
-    detected(&session.server, session.project_id.as_deref(), &session.project_name, &session.directory)
+pub(super) fn session_project<'a>(input: &'a ViewInput, session: &'a NavSession) -> Option<Detected<'a>> {
+    let id = session.project_id.as_deref();
+    let root = id.and_then(|id| input.projects.iter().find(|p| p.server == session.server && *p.id == *id)).map(|p| &*p.directory);
+    detected(&session.server, id, &session.project_name, root, &session.directory)
 }
 
 pub(super) fn tab_project<'a>(s: &'a App, t: &'a Tab) -> Option<Detected<'a>> {
@@ -107,20 +96,48 @@ pub(super) fn tab_project<'a>(s: &'a App, t: &'a Tab) -> Option<Detected<'a>> {
         s.checkout.project(&t.server, &t.id)
     };
     if let Some(p) = project {
-        return detected(&t.server, Some(&p.id), &p.name, dir);
+        return detected(&t.server, Some(&p.id), &p.name, Some(&p.directory), dir);
     }
     if !local && let Some(p) = s.checkout.parked_project_for_dir(&t.server, None, dir) {
-        let mut result = detected(&t.server, Some(&p.id), path::basename(dir), dir)?;
-        if p.id != "global" && !p.name.is_empty() {
-            result.name = Cow::Owned(p.name);
-        }
-        return Some(result);
+        let found = detected(&t.server, Some(&p.id), &p.name, Some(&p.directory), dir)?;
+        let (name, directory) = (found.name.into_owned(), found.directory.into_owned());
+        return Some(Detected { key: found.key, name: Cow::Owned(name), directory: Cow::Owned(directory), server: &t.server });
     }
-    detected(&t.server, info.map(|i| i.project.as_str()), path::basename(dir), dir)
+    detected(&t.server, info.map(|i| i.project.as_str()), path::basename(dir), None, dir)
 }
 
+fn sections(s: &App) -> &crate::tabs::sections::Doc {
+    &crate::tabs::sections::state(s).doc
+}
+
+/// The filter that is on. A removed group's filter is off.
 pub fn active(s: &App) -> Option<&TabFilter> {
-    super::state(s).tab_filter.as_ref()
+    super::state(s).tab_filter.as_ref().filter(|filter| match filter {
+        TabFilter::Group(id) => sections(s).get(id).is_some(),
+        TabFilter::Waiting | TabFilter::Project { .. } => true,
+    })
+}
+
+/// The group whose sessions alone show, if a group's filter is on.
+pub(crate) fn active_group(s: &App) -> Option<&str> {
+    match active(s) {
+        Some(TabFilter::Group(id)) => Some(id),
+        _ => None,
+    }
+}
+
+/// The folder of the project whose filter is on, when it is on the server the window works against.
+pub(crate) fn project_directory(s: &App) -> Option<String> {
+    let Some(TabFilter::Project { key, .. }) = active(s) else { return None };
+    let row = project_rows(s).into_iter().find(|row| row.key == *key)?;
+    (row.server == *crate::servers::runtime::active(s) && !row.directory.is_empty()).then_some(row.directory)
+}
+
+/// Lifts the filter.
+pub(crate) fn clear(s: &mut App) {
+    if super::state(s).tab_filter.is_some() {
+        super::state_mut(s).tab_filter = None;
+    }
 }
 
 /// Whether the strips draw `t` faint: a filter is on, `t` is outside it and is not the open tab.
@@ -136,14 +153,80 @@ pub fn outside(s: &App, t: &Tab) -> bool {
     active(s).is_some_and(|filter| !matches(s, filter, t))
 }
 
-/// Whether the projects' and the groups' titlebar buttons show as pressed.
-pub fn buttons_on(s: &App) -> (bool, bool) {
+/// What the projects' and the groups' button show in place of their own name: the filter that is
+/// on, by its name.
+pub type Faces = (Option<String>, Option<String>);
+
+pub fn faces(s: &App) -> Faces {
     match active(s) {
-        None => (false, false),
-        Some(TabFilter::Waiting) => (true, true),
-        Some(TabFilter::Project(_)) => (true, false),
-        Some(TabFilter::Group(_)) => (false, true),
+        None => (None, None),
+        Some(TabFilter::Project { name, .. }) => (Some(name.clone()), None),
+        Some(TabFilter::Waiting) => (None, Some(WAITING_NAME.to_owned())),
+        Some(TabFilter::Group(id)) => (None, sections(s).get(id).map(|group| group.name.clone())),
     }
+}
+
+/// A digest of [`faces`], for what caches the buttons.
+pub fn faces_stamp(faces: &Faces) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut h = rustc_hash::FxHasher::default();
+    faces.hash(&mut h);
+    h.finish()
+}
+
+/// The two filters as rows among the sidebar's actions, in both its sorts.
+pub(crate) fn rows(p: &Pal, faces: &Faces) -> [El; 2] {
+    [
+        filter_row(p, PROJECTS_KEY, &ic::FOLDER, "Projekte", faces.0.as_deref()).on_press(open_projects),
+        filter_row(p, GROUPS_KEY, &crate::view::sidebar::TAB_GROUPS, "Gruppen", faces.1.as_deref()).on_press(open_groups),
+    ]
+}
+
+/// One of them: its own name, or pressed the filter's with an ✕ that lifts it.
+fn filter_row(p: &Pal, key: &'static str, glyph: &'static Icon, label: &str, on: Option<&str>) -> El {
+    let (ink, shown) = (if on.is_some() { p.text } else { p.faint }, on.unwrap_or(label));
+    let name = match on {
+        Some(on) => format!("{label}: {on}"),
+        None => label.to_owned(),
+    };
+    let clear = on.map(|_| {
+        row()
+            .key("clear")
+            .role("button")
+            .label_static("Filter aufheben")
+            .help("Filter aufheben")
+            .size(20.0, 20.0)
+            .center()
+            .radius(4.0)
+            .focus_inset(p)
+            .hover(p.hover)
+            .press(p.pressed)
+            .on_press(|s: &mut App, tx: &mut Tx| {
+                tx.instant();
+                clear(s);
+            })
+            .child(icon(&ic::XMARK_SMALL, 14.0).color(p.icon_muted))
+    });
+    row()
+        .key(key)
+        .role("button")
+        .label(name)
+        .h(28.0)
+        .w_full()
+        .pl(8.0)
+        .pr(if on.is_some() { 4.0 } else { 8.0 })
+        .gap(8.0)
+        .center_y()
+        .radius(6.0)
+        .focus_inset(p)
+        .hover_group_focus()
+        .fill(if on.is_some() { p.pressed } else { Color::TRANSPARENT })
+        .hover(if on.is_some() { Color::TRANSPARENT } else { p.hover })
+        .press(if on.is_some() { Color::TRANSPARENT } else { p.pressed })
+        .child(icon(glyph, 16.0).color(ink).group_color(p.text))
+        .child(section_head::fade(text(shown.to_owned()).font(UI).color(ink).group_color(p.text), UI))
+        .child(el().grow(1.0))
+        .children(clear)
 }
 
 /// A digest of what the filter reads beyond a tab's own face and status, for the tab strip's
@@ -154,7 +237,7 @@ pub fn stamp(s: &App) -> u64 {
     match active(s) {
         None => 0u8.hash(&mut h),
         Some(TabFilter::Waiting) => 1u8.hash(&mut h),
-        Some(TabFilter::Project(key)) => (2u8, key, super::state(s).own_projects.stamp()).hash(&mut h),
+        Some(TabFilter::Project { key, .. }) => (2u8, key).hash(&mut h),
         Some(TabFilter::Group(id)) => {
             (3u8, id).hash(&mut h);
             if let Some(sec) = sections(s).get(id) {
@@ -163,10 +246,6 @@ pub fn stamp(s: &App) -> u64 {
         }
     }
     h.finish()
-}
-
-fn sections(s: &App) -> &crate::tabs::sections::Doc {
-    &crate::tabs::sections::state(s).doc
 }
 
 /// Personal patch: how strongly a tab at rest, and one that works, is drawn. One that waits
@@ -206,8 +285,7 @@ pub fn dim_level(s: &App, t: &Tab) -> u8 {
 fn matches(s: &App, filter: &TabFilter, t: &Tab) -> bool {
     match filter {
         TabFilter::Waiting => waiting(s, t),
-        TabFilter::Project(ProjectFilter::Own(name)) => own_projects::of_tab(s, t) == Some(name.as_str()),
-        TabFilter::Project(ProjectFilter::Detected(id)) => tab_project(s, t).is_some_and(|p| p.key == *id),
+        TabFilter::Project { key, .. } => tab_project(s, t).is_some_and(|p| p.key == *key),
         TabFilter::Group(id) => group_of(s, t).is_some_and(|g| g == id.as_str()),
     }
 }
@@ -218,144 +296,155 @@ fn waiting(s: &App, t: &Tab) -> bool {
 }
 
 fn group_of<'a>(s: &'a App, t: &Tab) -> Option<&'a str> {
-    if t.is_draft() {
-        return None;
-    }
     sections(s).section_of(t.uid_str()).map(|sec| sec.id.as_str())
 }
 
-fn count(n: usize) -> String {
-    n.to_string()
+/// Whether the filters work on the Sessions list, not on tabs.
+fn in_list(s: &App) -> bool {
+    s.nav_surface() == crate::tabs::actions::NavSurface::Sessions
 }
 
-fn head(s: &App, label: &str, all: &str) -> Menu {
-    let now = active(s);
-    let pending = s.tabs.iter().filter(|t| s.tab_in_strip(t) && waiting(s, t)).count();
-    Menu::new(label.to_owned())
-        .width(300.0)
-        .item(Item::new(ALL, all.to_owned()).checked(now.is_none()))
-        .item(Item::new(WAITING, "Wartet auf dich").note(count(pending)).checked(now == Some(&TabFilter::Waiting)))
-        .separator()
+fn all_name(s: &App) -> &'static str {
+    if in_list(s) { "Alle Sitzungen" } else { "Alle Tabs" }
 }
 
-#[derive(Default)]
-struct Projects {
-    detected: HashMap<String, (String, String, ServerKey, usize)>,
-    own: HashMap<String, usize>,
+struct ProjectRow {
+    key: String,
+    name: String,
+    directory: String,
+    server: ServerKey,
+    count: usize,
 }
 
-impl Projects {
-    fn add(&mut self, project: Option<Detected<'_>>, own: Option<&str>) {
-        if let Some(p) = project {
-            self.detected.entry(p.key).or_insert_with(|| (p.name.into_owned(), p.directory.to_owned(), p.server.clone(), 0)).3 += 1;
-        }
-        if let Some(name) = own {
-            *self.own.entry(name.to_owned()).or_default() += 1;
-        }
-    }
-}
-
-fn projects_menu(s: &App, query: &str) -> Menu {
-    let now = project_filter(s);
-    let typed = query.trim();
-    let needle = typed.to_lowercase();
-    let doc = &super::state(s).own_projects;
-    let mut projects = Projects::default();
-    let sessions = s.nav_surface() == crate::tabs::actions::NavSurface::Sessions;
-    if sessions {
+/// The projects with main sessions in the list, or with tabs, by name.
+fn project_rows(s: &App) -> Vec<ProjectRow> {
+    let mut by_key: HashMap<String, ProjectRow> = HashMap::new();
+    let mut add = |project: Option<Detected<'_>>| {
+        let Some(p) = project else { return };
+        by_key
+            .entry(p.key.clone())
+            .or_insert_with(|| ProjectRow { key: p.key, name: p.name.into_owned(), directory: p.directory.into_owned(), server: p.server.clone(), count: 0 })
+            .count += 1;
+    };
+    if in_list(s) {
         let input = super::cached_or_collect_input(s);
-        for session in view_model::project_sessions(&input, &s.settings.new_navigation) {
-            projects.add(session_project(session), doc.of(&session.key));
-        }
-        for draft in input.drafts.iter() {
-            if let Some(tab) = s.tab(&draft.uid) {
-                projects.add(tab_project(s, tab), None);
-            }
+        for main in view_model::main_sessions(&input) {
+            add(session_project(&input, main.session));
         }
     } else {
         for t in s.tabs.iter().filter(|t| s.tab_in_strip(t)) {
-            projects.add(tab_project(s, t), own_projects::of_tab(s, t));
+            add(tab_project(s, t));
         }
     }
-    let mut menu = head(s, "Projekte", if sessions { "Alle Sitzungen" } else { "Alle Tabs" }).width(360.0);
-    let mut rows: Vec<_> = projects.detected.into_iter().collect();
-    rows.sort_unstable_by(|a, b| rune::text::compare_names(&a.1.0, &b.1.0).then_with(|| a.1.0.cmp(&b.1.0)).then_with(|| a.0.cmp(&b.0)));
-    let mut first = true;
-    for (i, (key, (name, dir, server, n))) in rows.iter().enumerate() {
-        let duplicate = |j: usize| rows.get(j).is_some_and(|other| other.1.0 == *name);
-        let label = if (i > 0 && duplicate(i - 1)) || duplicate(i + 1) {
-            format!("{name} · {} · {}", crate::servers::runtime::label(server), path::parent(dir))
-        } else {
-            name.clone()
-        };
-        if !needle.is_empty() && !label.to_lowercase().contains(&needle) && !dir.to_lowercase().contains(&needle) {
-            continue;
-        }
-        if first {
-            menu = menu.group("OpenCode");
-            first = false;
-        }
-        let on = matches!(now, Some(ProjectFilter::Detected(id)) if id == key);
-        menu = menu.item(Item::new(format!("{PROJECT}{key}"), label).note(count(*n)).checked(on));
-    }
-    let mut own = Vec::new();
-    let mut exact = false;
-    for name in &doc.names {
-        let lower = name.to_lowercase();
-        exact |= lower == needle;
-        if !needle.is_empty() && !lower.contains(&needle) {
-            continue;
-        }
-        let n = projects.own.get(name).copied().unwrap_or_default();
-        let on = matches!(now, Some(ProjectFilter::Own(k)) if k == name);
-        own.push(Item::new(format!("{OWN}{name}"), name.clone()).note(count(n)).checked(on));
-    }
-    if typed.is_empty() {
-        if doc.names.is_empty() {
-            own.push(Item::new("tabfilter:none", "Namen für ein eigenes Projekt eingeben").enabled(false));
-        }
-    } else if !exact {
-        let can_assign = s.current_tab_str().and_then(|uid| s.tab(uid)).is_some_and(|t| !t.is_draft());
-        own.push(Item::new(format!("{NEW}{typed}"), format!("„{typed}“ mit offenem Tab anlegen")).enabled(can_assign).icon(&rune_theme_opencode::icons::PLUS));
-    }
-    if !own.is_empty() {
-        menu = menu.group("Eigene Projekte").items(own);
-    }
-    menu
+    let mut rows: Vec<ProjectRow> = by_key.into_values().collect();
+    rows.sort_unstable_by(|a, b| rune::text::compare_names(&a.name, &b.name).then_with(|| a.name.cmp(&b.name)).then_with(|| a.key.cmp(&b.key)));
+    rows
 }
 
-fn groups_menu(s: &App) -> Menu {
+fn projects_menu(s: &App, query: &str) -> Menu {
     let now = active(s);
-    let mut menu = head(s, "Gruppen", "Alle Tabs");
+    let needle = query.trim().to_lowercase();
+    let mut menu = Menu::new("Projekte").width(360.0);
+    if needle.is_empty() {
+        menu = menu.item(Item::new(ALL, all_name(s)).checked(now.is_none())).separator();
+    }
+    let rows = project_rows(s);
+    let mut found = false;
+    for (i, row) in rows.iter().enumerate() {
+        let twin = |j: usize| rows.get(j).is_some_and(|other| other.name == row.name);
+        let label = if (i > 0 && twin(i - 1)) || twin(i + 1) {
+            format!("{} · {} · {}", row.name, crate::servers::runtime::label(&row.server), path::parent(&row.directory))
+        } else {
+            row.name.clone()
+        };
+        if !needle.is_empty() && !label.to_lowercase().contains(&needle) && !row.directory.to_lowercase().contains(&needle) {
+            continue;
+        }
+        found = true;
+        let on = matches!(now, Some(TabFilter::Project { key, .. }) if *key == row.key);
+        menu = menu.item(Item::new(format!("{PROJECT}{}", row.key), label).note(row.count.to_string()).checked(on));
+    }
+    if found { menu } else { menu.item(Item::new(NONE, "Kein Projekt gefunden").enabled(false)) }
+}
+
+/// How many main sessions of the list, or tabs, wait for the person, and how many each group has.
+fn group_counts(s: &App) -> (usize, HashMap<&str, usize>) {
     let doc = sections(s);
-    if doc.sections.is_empty() {
-        return menu.item(Item::new("tabfilter:none", "Keine Gruppen").enabled(false));
+    let (mut pending, mut counts) = (0, HashMap::new());
+    let mut add = |uid: &str, waits: bool| {
+        pending += usize::from(waits);
+        if let Some(group) = doc.section_of(uid) {
+            *counts.entry(group.id.as_str()).or_default() += 1;
+        }
+    };
+    if in_list(s) {
+        let input = super::cached_or_collect_input(s);
+        for main in view_model::main_sessions(&input) {
+            add(&main.session.uid, main.waits);
+        }
+    } else {
+        for t in s.tabs.iter().filter(|t| s.tab_in_strip(t)) {
+            add(t.uid_str(), waiting(s, t));
+        }
     }
-    for g in &doc.sections {
-        let n = s.tabs.iter().filter(|t| s.tab_in_strip(t) && group_of(s, t) == Some(g.id.as_str())).count();
-        let on = matches!(now, Some(TabFilter::Group(id)) if *id == g.id);
-        menu = menu.item(Item::new(format!("{GROUP}{}", g.id), g.name.clone()).note(count(n)).checked(on));
+    (pending, counts)
+}
+
+fn groups_menu(s: &App, query: &str) -> Menu {
+    let now = active(s);
+    let (typed, needle) = (query.trim(), query.trim().to_lowercase());
+    let (pending, counts) = group_counts(s);
+    let mut menu = Menu::new("Gruppen").width(300.0);
+    if needle.is_empty() {
+        menu = menu
+            .item(Item::new(ALL, all_name(s)).checked(now.is_none()))
+            .item(Item::new(WAITING, WAITING_NAME).note(pending.to_string()).checked(now == Some(&TabFilter::Waiting)))
+            .separator();
     }
-    menu
+    let (mut found, mut taken) = (false, false);
+    for group in &sections(s).sections {
+        let name = group.name.to_lowercase();
+        taken |= name == needle;
+        if !name.contains(&needle) {
+            continue;
+        }
+        found = true;
+        let on = matches!(now, Some(TabFilter::Group(id)) if *id == group.id);
+        let count = counts.get(group.id.as_str()).copied().unwrap_or_default();
+        menu = menu.item(Item::new(format!("{GROUP}{}", group.id), group.name.clone()).note(count.to_string()).checked(on));
+    }
+    if taken {
+        return menu;
+    }
+    if found {
+        menu = menu.separator();
+    }
+    menu.item(new_item(typed))
+}
+
+fn new_item(typed: &str) -> Item {
+    let title = if typed.is_empty() { "Neue Gruppe".to_owned() } else { format!("„{typed}“ anlegen") };
+    Item::new(format!("{NEW}{typed}"), title).icon(&ic::PLUS)
 }
 
 /// Applies an item picked from either menu.
-fn picked(s: &mut App, id: &str) {
+fn picked(s: &mut App, id: &str, tx: &mut Tx) {
     let filter = if id == ALL {
         None
     } else if id == WAITING {
         Some(TabFilter::Waiting)
     } else if let Some(key) = id.strip_prefix(PROJECT) {
-        Some(TabFilter::Project(ProjectFilter::Detected(key.to_owned())))
-    } else if let Some(name) = id.strip_prefix(OWN) {
-        Some(TabFilter::Project(ProjectFilter::Own(name.to_owned())))
-    } else if let Some(gid) = id.strip_prefix(GROUP) {
-        Some(TabFilter::Group(gid.to_owned()))
+        let Some(name) = project_rows(s).into_iter().find(|row| row.key == key).map(|row| row.name) else { return };
+        Some(TabFilter::Project { key: key.to_owned(), name })
+    } else if let Some(group) = id.strip_prefix(GROUP) {
+        Some(TabFilter::Group(group.to_owned()))
     } else if let Some(name) = id.strip_prefix(NEW) {
-        let key = s.current_tab_str().and_then(|uid| s.tab(uid)).filter(|t| !t.is_draft()).map(|t| super::nav_key(&t.server, &t.id));
-        let Some(key) = key else { return };
-        own_projects::assign(s, &key, Some(name));
-        Some(TabFilter::Project(ProjectFilter::Own(name.trim().to_owned())))
+        if name.is_empty() {
+            groups::create(s, &[], tx);
+        } else {
+            groups::create_named(s, name, &[], tx);
+        }
+        return;
     } else {
         return;
     };
@@ -363,20 +452,35 @@ fn picked(s: &mut App, id: &str) {
 }
 
 pub fn open_projects(s: &mut App, tx: &mut Tx) {
-    tx.instant();
-    popup::open_searchable(s, "Projekt suchen oder anlegen", projects_menu, PopupAnchor::Key(PROJECTS_KEY.to_owned()), tx, |s: &mut App, id, tx| {
-        let Some(id) = id else { return };
-        tx.instant();
-        picked(s, id);
-    });
+    open(s, PROJECTS_KEY, "Projekt suchen", projects_menu, tx);
 }
 
 pub fn open_groups(s: &mut App, tx: &mut Tx) {
-    let menu = groups_menu(s);
+    open(s, GROUPS_KEY, "Gruppe suchen oder anlegen", groups_menu, tx);
+}
+
+fn open(s: &mut App, key: &str, placeholder: &str, rows: fn(&App, &str) -> Menu, tx: &mut Tx) {
     tx.instant();
-    popup::open(s, menu, PopupAnchor::Key(GROUPS_KEY.to_owned()), tx, |s: &mut App, id, tx| {
+    popup::open_searchable(s, placeholder, rows, PopupAnchor::Key(key.to_owned()), tx, |s: &mut App, id, tx| {
         let Some(id) = id else { return };
         tx.instant();
-        picked(s, id);
+        picked(s, id, tx);
+    });
+}
+
+/// Asks for a new group's name under the groups' button, where no header can take it, and makes
+/// the group of `uids`.
+pub(crate) fn name_group(s: &mut App, uids: Vec<String>, tx: &mut Tx) {
+    let rows = |_: &App, query: &str| {
+        let typed = query.trim();
+        let item = if typed.is_empty() { Item::new(NONE, "Anlegen").enabled(false) } else { new_item(typed) };
+        Menu::new("Neue Gruppe").width(300.0).item(item)
+    };
+    tx.instant();
+    popup::open_searchable(s, "Name der neuen Gruppe", rows, PopupAnchor::Key(GROUPS_KEY.to_owned()), tx, move |s: &mut App, id, tx| {
+        tx.instant();
+        if let Some(name) = id.and_then(|id| id.strip_prefix(NEW)).filter(|name| !name.is_empty()) {
+            groups::create_named(s, name, &uids, tx);
+        }
     });
 }

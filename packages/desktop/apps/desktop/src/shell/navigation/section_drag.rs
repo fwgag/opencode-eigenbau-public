@@ -278,7 +278,7 @@ fn on_drag(s: &mut App, uid: &str, d: &mut Drag, tx: &mut Tx) {
     }
 }
 
-/// Writes the lifted row's new place into the sections.
+/// Writes the lifted row's new place into the sections, its forks behind it.
 fn land(s: &mut App, lift: &Lift) {
     let own = &lift.places[lift.from];
     if lift.section == own.section && lift.index == lift.rank(lift.from) {
@@ -291,27 +291,20 @@ fn land(s: &mut App, lift: &Lift) {
         .filter_map(|p| p.uid.clone())
         .filter(|uid| *uid != lift.uid)
         .collect();
-    let (uid, index) = (lift.uid.clone(), lift.index);
+    let (uids, index) = (crate::tabs::sections::sessions::family(s, &lift.uid), lift.index);
     let target = lift.section.strip_prefix("section:").map(str::to_owned);
     crate::tabs::sections::update(s, |doc| {
-        // Leaving its section empty would dissolve it before the row lands there again.
-        let Some(id) = target else { return doc.pull(std::slice::from_ref(&uid)) };
+        let Some(id) = target else { return doc.pull(&uids) };
         if doc.get(&id).is_none() {
             return;
         }
-        for sec in &mut doc.sections {
-            if sec.id != id {
-                sec.members.retain(|m| *m != uid);
-            }
-        }
-        doc.sections.retain(|sec| sec.id == id || !sec.members.is_empty());
+        doc.pull(&uids);
         let Some(sec) = doc.get_mut(&id) else { return };
-        sec.members.retain(|m| *m != uid);
         let at = match others.get(index) {
             Some(before) => sec.members.iter().position(|m| m == before),
             None => others.last().and_then(|last| sec.members.iter().position(|m| m == last)).map(|i| i + 1),
         };
         let at = at.unwrap_or(if index == 0 { 0 } else { sec.members.len() }).min(sec.members.len());
-        sec.members.insert(at, uid);
+        sec.members.splice(at..at, uids);
     });
 }

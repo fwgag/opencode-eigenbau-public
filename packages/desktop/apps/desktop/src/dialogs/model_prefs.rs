@@ -186,8 +186,7 @@ fn hydrate_store(s: &mut App, store: Store) {
         Store::Pins => crate::tabs::pins::restore(s),
         Store::Sections => {
             crate::tabs::sections::restore(s);
-            // Personal patch: the own projects and pending marks load beside the sections.
-            crate::shell::navigation::own_projects::restore(s);
+            // Personal patch: the pending marks load beside the sections.
             crate::shell::navigation::own_pending::restore(s);
             crate::shell::navigation::folds::restore(s);
         }

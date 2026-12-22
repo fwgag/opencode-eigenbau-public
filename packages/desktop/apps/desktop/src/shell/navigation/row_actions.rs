@@ -302,11 +302,6 @@ pub(super) fn open_session_menu(
     if !pinned && !archived && !id.is_empty() {
         menu = menu.submenu("sec:add", t!("rune.sections.addTo"), crate::view::sidebar::sections::session_add_to(s, uid));
     }
-    // Personal patch: the own projects' submenu.
-    if !id.is_empty() {
-        let key = super::nav_key(server, id);
-        menu = menu.submenu(super::own_projects::SUB, "Eigenes Projekt", super::own_projects::submenu(s, &key));
-    }
     menu = menu
         .items(read)
         .items((!id.is_empty()).then(|| Item::new("mute", if muted { t!("sidebar.recent.unmute") } else { t!("sidebar.recent.mute") }).bind(opencode_ui::keymap::Bind::SessionMute)));
@@ -347,10 +342,6 @@ pub(super) fn open_session_menu(
             ),
             "unhide" => super::hide::unhide(s, &srv, &sid),
             hide if apply_hide(s, &srv, &sid, activity, hide, tx) => {}
-            own if own.starts_with("ownproj:") => {
-                let key = super::nav_key(&srv, &sid);
-                super::own_projects::run_menu(s, &key, own);
-            }
             section if section.starts_with("sec:") && crate::view::sidebar::sections::run_session_menu(s, &suid, section, tx) => {}
             "archive" => {
                 crate::servers::runtime::with_server(s, &srv, |s| App::archive_session(s, &sid, tx));

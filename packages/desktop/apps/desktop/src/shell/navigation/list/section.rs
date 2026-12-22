@@ -24,7 +24,7 @@ fn section_title(heading: &SectionHeading) -> String {
         SectionHeading::Status(StatusBucket::Idle) => t!("navigation.section.recent").to_owned(),
         SectionHeading::Date(date) => date_title(*date).to_owned(),
         SectionHeading::Project { name, .. } if name.is_empty() => t!("navigation.section.noProject").to_owned(),
-        SectionHeading::Project { name, .. } | SectionHeading::Server { name } | SectionHeading::User { name, .. } | SectionHeading::Own { name } => name.clone(),
+        SectionHeading::Project { name, .. } | SectionHeading::Server { name } | SectionHeading::User { name, .. } => name.clone(),
         SectionHeading::Running => t!("navigation.section.running").to_owned(),
         SectionHeading::Hidden => t!("rune.navigation.section.hidden").to_owned(),
     }
@@ -118,7 +118,6 @@ pub(super) fn render_section_header(s: &App, p: &Pal, sec: &Section, options: bo
             SectionHeading::Running => 5u8.hash(&mut h),
             SectionHeading::Hidden => 6u8.hash(&mut h),
             SectionHeading::Date(d) => (7u8, d.id()).hash(&mut h),
-            SectionHeading::Own { name } => (8u8, name.as_str()).hash(&mut h),
         }
         sec.unread.len().hash(&mut h);
         for (srv, id) in sec.unread.iter() {

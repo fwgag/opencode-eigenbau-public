@@ -163,12 +163,7 @@ impl<'a> RowMeta<'a> {
     pub(super) fn of(s: &'a App, ses: &'a SessionInfo, snap: &HomeStatusSnap<'_>, stacked_row: bool) -> Self {
         let server = crate::servers::runtime::active(s);
         let project = s.project_for_session(ses);
-        let name = project_or_dir_cow(project, &ses.directory);
-        let own = crate::shell::navigation::state(s).own_projects.of(&crate::shell::navigation::nav_key(server, ses.id.as_str()));
-        let label = match own {
-            Some(own) => [own, " · ", &*name].concat(),
-            None => name.to_string(),
-        };
+        let label = project_or_dir_cow(project, &ses.directory).into_owned();
         let fork = crate::shell::navigation::forks::is_fork(ses);
         // `HomeSessionIndicators`: a busy session shows its activity ring instead of the dot.
         let marks = snap.marks(&ses.id);

@@ -153,7 +153,8 @@ pub(super) fn titlebar(s: &App, p: &Pal, cx: &mut Cx<App>) -> Option<El> {
     let route = rune::Tracked::untracked(&s.route);
     let home_open = *route == Route::Home && *s.gestures.home_open && !settings_open;
     let auto_open = *route == Route::Automations && !settings_open;
-    let (projects_on, groups_on) = crate::shell::navigation::tab_filter::buttons_on(s);
+    let (project_on, group_on) = crate::shell::navigation::tab_filter::faces(s);
+    let (projects_on, groups_on) = (project_on.is_some(), group_on.is_some());
     let nav_ver = (
         (p.theme, p.generation, p.dark, p.forced, p.readable, opencode_ui::readability::stamp()),
         opencode_i18n::locale().id(),

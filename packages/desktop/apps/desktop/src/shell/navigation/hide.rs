@@ -12,10 +12,13 @@ pub(crate) fn is_hidden_pin(s: &App, server: &opencode_kit::servers::ServerKey, 
         return false;
     }
     let _ = s.kernel.slots.get(&crate::session_menu::MENUS);
-    if !prefs::has_hidden() {
+    // Personal patch: a pin outside the filter that is on stays out as well.
+    let filtered = super::tab_filter::active(s).is_some();
+    if !filtered && !prefs::has_hidden() {
         return false;
     }
-    if !s.settings.new_navigation.subagents
+    if !filtered
+        && !s.settings.new_navigation.subagents
         && !prefs::hidden(server, id)
         && prefs::hidden_until(server, id).is_none()
         && prefs::hidden_at(server, id).is_none()

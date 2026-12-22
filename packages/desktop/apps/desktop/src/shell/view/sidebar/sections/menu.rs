@@ -93,8 +93,13 @@ fn single(s: &mut App, uid: &str, at: PopupAnchor, tx: &mut Tx) {
 /// Add to section ▸ in side tab `uid`'s own menu (`SessionMenuHost::tab_menu_extra`): a new
 /// section, every section (its own checked), and out of its own.
 pub(crate) fn tab_menu_lines(s: &App, uid: &str) -> Vec<Line> {
-    if !sec::on(s) || s.tab(uid).is_none() {
-        return Vec::new();
+    let Some(tab) = s.tab(uid) else { return Vec::new() };
+    // Personal patch: top tabs have it too, a pinned one aside.
+    if !sec::on(s) {
+        if crate::tabs::pins::holds(s, tab) {
+            return Vec::new();
+        }
+        return vec![Line::Sub { id: "sec:add".into(), title: t!("rune.sections.addTo").into(), enabled: true, menu: session_add_to(s, uid) }];
     }
     vec![Line::Sub { id: "sec:add".into(), title: t!("rune.sections.addTo").into(), enabled: true, menu: add_to(s, uid, group_keys()) }]
 }
@@ -127,7 +132,7 @@ pub(crate) fn session_add_to(s: &App, uid: &str) -> Menu {
 /// Runs an item [`session_add_to`] added; `false` for another id.
 pub(crate) fn run_session_menu(s: &mut App, uid: &str, id: &str, tx: &mut Tx) -> bool {
     match id {
-        "sec:new" => sec::sessions::create(s, uid, tx),
+        "sec:new" => sec::sessions::create(s, &[uid.to_owned()], tx),
         "sec:out" => sec::sessions::remove(s, uid),
         _ => match id.strip_prefix("sec:in:") {
             Some(section) => sec::sessions::add(s, uid, section),
@@ -141,6 +146,9 @@ pub(crate) fn run_session_menu(s: &mut App, uid: &str, id: &str, tx: &mut Tx) ->
 pub(crate) fn run_tab_menu(s: &mut App, uid: &str, id: &str, tx: &mut Tx) -> bool {
     if !id.starts_with("sec:") || s.tab(uid).is_none() {
         return false;
+    }
+    if !sec::on(s) {
+        return run_session_menu(s, uid, id, tx);
     }
     let uids = [uid.to_owned()];
     match id {

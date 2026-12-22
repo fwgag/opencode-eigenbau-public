@@ -202,10 +202,12 @@ pub struct NavProject {
     pub server: ServerKey,
     pub id: Rc<str>,
     pub name: Rc<str>,
+    /// Personal patch: its folder, by which two projects of one folder are one (`tab_filter`).
+    pub directory: Rc<str>,
 }
 
 #[cfg(target_pointer_width = "64")]
-const _: () = assert!(std::mem::size_of::<NavProject>() <= 48);
+const _: () = assert!(std::mem::size_of::<NavProject>() <= 64);
 
 /// A person's own section (`tabs::sections`): its sessions by uid (`NavSession::uid`).
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -220,9 +222,8 @@ pub struct ViewInput {
     pub sessions: SharedSlice<Rc<NavSession>>,
     pub drafts: SharedSlice<NavDraft>,
     pub pins: SharedSlice<String>,
-    /// Personal patch: own projects and each fork's source key (`own_projects`, `forks`).
-    pub own_projects: Rc<super::own_projects::Doc>,
-    pub project_filter: Option<super::tab_filter::ProjectFilter>,
+    /// Personal patch: the filter that is on (`tab_filter`) and each fork's source key (`forks`).
+    pub filter: Option<super::tab_filter::TabFilter>,
     pub forks: Rc<HashMap<String, String>>,
     pub selected: Option<String>,
     pub now: i64,
@@ -246,7 +247,7 @@ impl ViewInput {
     /// moved for an unrelated field (e.g. `session.usage.updated` bumping `SessionInfo.cost`).
     pub fn same_as(&self, other: &Self) -> bool {
         self.now == other.now
-            && self.project_filter == other.project_filter
+            && self.filter == other.filter
             && self.selected == other.selected
             && self.sessions.len() == other.sessions.len()
             && Rc::ptr_eq(&self.projects, &other.projects)
@@ -257,7 +258,6 @@ impl ViewInput {
             && rc_eq(&self.subagents, &other.subagents)
             && (Rc::ptr_eq(&self.user_sections, &other.user_sections) || self.user_sections == other.user_sections)
             && (Rc::ptr_eq(&self.group_order, &other.group_order) || self.group_order == other.group_order)
-            && rc_eq(&self.own_projects, &other.own_projects)
             && rc_eq(&self.forks, &other.forks)
             && (self.sessions.ptr_eq(&other.sessions)
                 || self.sessions.iter().zip(other.sessions.iter()).all(|(a, b)| Rc::ptr_eq(a, b)))
@@ -319,8 +319,6 @@ pub enum SectionHeading {
     Server { name: String },
     /// A person's own section (`tabs::sections`), drawn with side tabs' header.
     User { id: String, name: String },
-    /// Personal patch: an own project (`own_projects`), by its name.
-    Own { name: String },
     Running,
     Hidden,
 }
@@ -551,7 +549,8 @@ pub struct ListView {
     pub lines_shelf: (Rc<[NavLine]>, u64),
     /// Index of the `SectionKind::Working` section in `sections`, if present.
     pub shelf_idx: Option<usize>,
-    /// Pinned sessions placed in `Zone::Hidden` (including subagents hidden via a hidden ancestor).
+    /// Pinned sessions placed in `Zone::Hidden` (including subagents hidden via a hidden ancestor),
+    /// and those outside the filter that is on (`tab_filter`).
     pub hidden_pins: Rc<[(ServerKey, SharedStr)]>,
 }
 

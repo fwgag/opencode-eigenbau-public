@@ -396,18 +396,14 @@ fn render_session_row(
     let hover_none = session_view::style::hover_none();
     let head = sr.depth == 0;
     let head_label: Option<String> = head.then(|| {
-        let nav = super::state(s);
         crate::tabs::sections::state(s).doc.section_of(&info.uid).map(|sec| sec.name.clone())
-            .or_else(|| nav.own_projects.of(&info.key).map(str::to_owned))
             .unwrap_or_else(|| info.project_name.to_string())
     });
     let head_provider = (head && info.server == *crate::servers::runtime::active(s))
         .then(|| recent_marks(s, &info.id));
     let fork = info.title.starts_with(super::forks::MARK);
-    // Personal patch: the list is in groups under projects, a person's sections or own projects.
-    let grouped = under_project
-        || !crate::tabs::sections::state(s).doc.sections.is_empty()
-        || super::state(s).own_projects.of(&info.key).is_some();
+    // Personal patch: the list is in groups under projects or a person's sections.
+    let grouped = under_project || !crate::tabs::sections::state(s).doc.sections.is_empty();
     let head_fork = head && fork;
     let head_age = (sr.status == Status::Idle).then(|| AgeBucket::of(s.now_minute_ms(), info.shown_at));
     // Read `PIN_DRAG` outside the row's `rune::memo` so the sidebar region subscribes to it; the

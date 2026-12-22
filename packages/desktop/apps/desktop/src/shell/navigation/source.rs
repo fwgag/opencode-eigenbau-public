@@ -64,7 +64,7 @@ pub(super) fn nav_projects_rc_bytes(list: Option<&Rc<[NavProject]>>, seen_bytes:
         return 0;
     }
     rc.iter().fold(rc.len().saturating_mul(std::mem::size_of::<NavProject>()), |acc, p| {
-        acc.saturating_add(rc_str_bytes(&p.id, seen_bytes)).saturating_add(rc_str_bytes(&p.name, seen_bytes))
+        acc.saturating_add(rc_str_bytes(&p.id, seen_bytes)).saturating_add(rc_str_bytes(&p.name, seen_bytes)).saturating_add(rc_str_bytes(&p.directory, seen_bytes))
     })
 }
 
@@ -236,7 +236,7 @@ fn collect_server<'a>(
         let built: Rc<[NavProject]> = snap
             .projects
             .iter()
-            .map(|p| NavProject { server: snap.server.clone(), id: Rc::from(p.id.as_str()), name: Rc::from(p.name.as_str()) })
+            .map(|p| NavProject { server: snap.server.clone(), id: Rc::from(p.id.as_str()), name: Rc::from(p.name.as_str()), directory: Rc::from(p.directory.as_str()) })
             .collect::<Vec<_>>()
             .into();
         sc.projects = Some(built);
@@ -744,7 +744,6 @@ pub fn collect_input(s: &App) -> ViewInput {
     };
     drop(cache);
 
-    let project_filter = super::tab_filter::project_filter(s);
     let now = s.now_minute_ms();
     let drafts = super::drafts::collect_drafts_with(s, now, |key| server_filter.includes(key));
 
@@ -772,10 +771,8 @@ pub fn collect_input(s: &App) -> ViewInput {
             Rc::make_mut(row).title = next.into_boxed_str();
         }
     }
-    let own_projects = Rc::new(nav_state.own_projects.clone());
     ViewInput {
-        project_filter: project_filter.cloned(),
-        own_projects,
+        filter: super::tab_filter::active(s).cloned(),
         forks: Rc::new(forks),
         sessions: SharedSlice::from(sessions),
         drafts: SharedSlice::from(drafts),

@@ -142,9 +142,6 @@ pub(super) fn tab_menu_extra(s: &App, uid: &str) -> Vec<Line> {
         let mut lead = crate::tabs::pins::menu_lines(s, &t.server, &t.id);
         lead.extend(out);
         out = lead;
-        // Personal patch: the own projects' submenu follows the sections'.
-        let key = crate::shell::navigation::nav_key(&t.server, &t.id);
-        out.extend(crate::shell::navigation::own_projects::menu_lines(s, &key));
     }
     out.extend(snooze);
     out
@@ -334,15 +331,6 @@ impl SessionMenuHost for App {
             && crate::tabs::pins::run_menu(self, &t.server.clone(), &t.id.clone(), menu_id, tx)
         {
             return true;
-        }
-        // Personal patch: the own projects' submenu.
-        if let Some(t) = self.tab(uid)
-            && !t.is_draft()
-        {
-            let key = crate::shell::navigation::nav_key(&t.server, &t.id);
-            if crate::shell::navigation::own_projects::run_menu(self, &key, menu_id) {
-                return true;
-            }
         }
         crate::view::sidebar::sections::run_tab_menu(self, uid, menu_id, tx)
     }

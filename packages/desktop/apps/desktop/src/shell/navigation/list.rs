@@ -272,12 +272,16 @@ pub fn view(s: &App, p: &Pal) -> El {
     let auto_active = *rune::Tracked::untracked(&s.route) == Route::Automations && !s.settings_open();
     let home_active = s.home_shown();
     let search_label = s.search_label();
+    // Personal patch: the filters' buttons show the one that is on.
+    let faces = super::tab_filter::faces(s);
+    let filtered = faces != (None, None);
     let actions_ver = (
         (p.theme, p.generation, p.dark, p.forced, p.readable, opencode_ui::readability::stamp()),
         opencode_i18n::locale().id(),
         home_active,
         auto_active,
         search_label,
+        super::tab_filter::faces_stamp(&faces),
     );
     let actions = rune::memo("nav-sessions-actions", actions_ver, || {
         let new_btn = action_btn(p, "nav-new", &ic::EDIT, t!("command.session.new"), false);
@@ -294,8 +298,7 @@ pub fn view(s: &App, p: &Pal) -> El {
             .child(search.on_press(App::open_session_search))
             .child(automations.on_press(|s: &mut App, tx: &mut Tx| crate::automations::toggle(s, tx)))
             // Personal patch: the tab filters, as in the titlebar (`navigation::tab_filter`).
-            .child(action_btn(p, super::tab_filter::PROJECTS_KEY, &ic::FOLDER, "Projekte", false).on_press(|s: &mut App, tx: &mut Tx| super::tab_filter::open_projects(s, tx)))
-            .child(action_btn(p, super::tab_filter::GROUPS_KEY, &crate::view::sidebar::TAB_GROUPS, "Gruppen", false).on_press(|s: &mut App, tx: &mut Tx| super::tab_filter::open_groups(s, tx)))
+            .children(super::tab_filter::rows(p, &faces))
     });
 
     let shelf_idx = settings.running_tray().then_some(list_view.shelf_idx).flatten();
@@ -307,8 +310,8 @@ pub fn view(s: &App, p: &Pal) -> El {
     } else if list_view.empty {
         let empty = col().key("nav-empty").w_full().py(28.0).px(12.0).gap(4.0).center();
         let empty = empty
-            .child(text(t!("navigation.empty.title")).font(UI_MED).color(p.muted))
-            .child(text(t!("navigation.empty.description")).font(UI_SMALL).color(p.faint));
+            .child(text(if filtered { "Keine Sitzungen" } else { t!("navigation.empty.title") }).font(UI_MED).color(p.muted))
+            .children((!filtered).then(|| text(t!("navigation.empty.description")).font(UI_SMALL).color(p.faint)));
         col().key("nav-sessions-body").w_full().gap(10.0).pb(8.0).child(crate::view::sidebar::section_head::list_header(s, p)).child(empty)
     } else if lines.is_empty() {
         col().key("nav-sessions-body").w_full().pb(8.0).child(crate::view::sidebar::section_head::list_header(s, p))

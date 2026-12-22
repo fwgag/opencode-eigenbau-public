@@ -80,6 +80,13 @@ fn capture_snapshot(s: &App, created: bool, toast: Option<u64>) -> UndoSnapshot<
     }
 }
 
+/// Personal patch: the tabs in the sections' order again, after a change made outside the side tabs.
+pub(super) fn settle(s: &mut App) {
+    if super::on(s) {
+        rearrange(s, |_| {});
+    }
+}
+
 /// A new section of `uids` in place where the first of them stands, its name field open on the
 /// name their titles share, or empty (an empty ⏎ keeps "New section").
 pub fn create(s: &mut App, uids: &[String], tx: &mut Tx) {
@@ -87,6 +94,7 @@ pub fn create(s: &mut App, uids: &[String], tx: &mut Tx) {
     if uids.is_empty() {
         return;
     }
+    crate::shell::navigation::tab_filter::clear(s);
     let before = capture_snapshot(s, true, None);
     state_mut(s).history.push(before);
     let guess = shared_name(s, &uids);
@@ -108,7 +116,16 @@ pub fn start_rename(s: &mut App, id: &str, tx: &mut Tx) {
 /// `uids` to the end of section `id`.
 pub fn move_to(s: &mut App, uids: &[String], id: &str) {
     let uids = in_list_order(s, uids);
-    rearrange_undoable(s, false, |items| model::land(items, &uids, &Drop::Into { id: id.to_owned(), prepend: false }));
+    let closed = state(s).doc.get(id).cloned();
+    rearrange_undoable(s, false, |items| {
+        // Personal patch: a section with no open tab is not among the items.
+        if let Some(sec) = closed
+            && !items.iter().any(|it| it.is_section(id))
+        {
+            items.push(Item::Section(Section { members: Vec::new(), ..sec }));
+        }
+        model::land(items, &uids, &Drop::Into { id: id.to_owned(), prepend: false });
+    });
     clear_selection(s);
 }
 

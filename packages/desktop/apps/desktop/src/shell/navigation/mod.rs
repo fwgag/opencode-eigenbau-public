@@ -12,7 +12,6 @@ pub mod layout_editor;
 pub mod list;
 pub mod model;
 pub mod own_pending;
-pub mod own_projects;
 pub(crate) mod pin_drag;
 pub(crate) mod row;
 pub(crate) use row::own_logo;
@@ -153,11 +152,12 @@ pub(crate) enum DeferredFocus {
 pub struct NavState {
     pub collapsed: model::Shared<HashSet<String>>,
     pub tab_filter: Option<tab_filter::TabFilter>,
-    pub own_projects: own_projects::Doc,
     pub own_pending: own_pending::Doc,
     pub subagents: Vec<(String, model::SubagentView)>,
-    /// Personal patch: drafts started from a section's +, each with its section's id.
-    pub section_drafts: Vec<(String, String)>,
+    /// Personal patch: the section the next draft joins with the page it was asked for on, and
+    /// the sessions just made (`tabs::sections::sessions`).
+    pub(crate) joining: std::cell::RefCell<Option<(String, u64)>>,
+    pub(crate) fresh: std::cell::RefCell<Vec<String>>,
     /// Whether `--sections FILE` was looked at (`folds::harness`).
     pub(crate) sections_arg: bool,
     pub layout_editor: Option<RowLayout>,
@@ -311,7 +311,7 @@ fn section_rc_bytes(sec: &Rc<model::Section>, seen_bytes: &mut HashSet<usize>) -
                 .map_or(0, String::capacity)
                 .saturating_add(name.capacity())
                 .saturating_add(shelf.as_ref().map_or(0, |l| source::rc_str_bytes(&l.first_uid, seen_bytes))),
-            model::SectionHeading::Server { name } | model::SectionHeading::Own { name } => name.capacity(),
+            model::SectionHeading::Server { name } => name.capacity(),
             model::SectionHeading::User { id, name } => id.capacity().saturating_add(name.capacity()),
             model::SectionHeading::Status(_)
             | model::SectionHeading::Date(_)

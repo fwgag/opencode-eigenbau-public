@@ -73,6 +73,7 @@ def tap(target):
 CMD, SHIFT, CTRL = dict(cmd=True), dict(shift=True), dict(ctrl=True)
 BREAK = key("Enter", **SHIFT)
 FOUR = [tap("prompt"), write("1. eins"), BREAK, write("zwei"), BREAK, write("drei"), BREAK, write("vier"), key("Up"), key("Tab")]
+GROUPS = [tap("tab-filter-groups")]
 FORKS = ("Idle fork", "Waiting fork", "Profile scroll jank in long transcripts")
 
 # Name: (Sections-Datei oder None, Szene, Eingaben, Prüfung)
@@ -80,7 +81,7 @@ CASES = {
     "liste-eingeklappt": ("closed", LIST, [], lambda s: s.has(
         MAIN, "tab-filter-projects", "tab-filter-groups",
         "own-settings-foot", "own-walk-foot", "own-sleep-foot", "own-usage-foot",
-    ) + s.order("Angeheftet", "Reconnect", "Toolchain", "Folded away", "Ohne Abschnitt") + s.lacks(
+    ) + s.order("Angeheftet", "Reconnect", "Toolchain", "Fork in another group", "Folded away", "Empty group", "Ohne Gruppe") + s.lacks(
         *FORKS, "11 Unteragenten", "Write a benchmark for the merge step") + s.shows("6 T.")),
     "liste-aufgeklappt": ("subagents", LIST, [], lambda s: s.order(
         *FORKS, "Fix footnote numbering in exported PDFs", "1 Unteragent", "11 Unteragenten",
@@ -91,8 +92,19 @@ CASES = {
     "naechste-sitzung": ("closed", LIST, [key("ArrowDown", **CMD)], lambda s: s.title("Upgrade the build to the 2026 toolchain")),
     "naechster-fork": ("open", LIST, [key("ArrowDown", **CMD)], lambda s: s.title("Idle fork")),
     "archiv-kuerzel": ("closed", LIST, [key("A", **CTRL)], lambda s: s.shows("Es wurde nichts gesendet.")),
-    "projektfilter": ("closed", LIST, [tap("tab-filter-projects")], lambda s: s.shows(
-        "Alle Sitzungen", "Wartet auf dich", "Eigene Projekte", "Namen für ein eigenes Projekt eingeben")),
+    "projekte": ("closed", LIST, [tap("tab-filter-projects")], lambda s: s.shows("Alle Sitzungen") + s.lacks("Wartet auf dich", "Eigene Projekte")),
+    "gruppen": ("closed", LIST, [tap("tab-filter-groups")], lambda s: s.order(
+        "Alle Sitzungen", "Wartet auf dich", "Neue Gruppe")),
+    "gruppe-filtern": ("closed", LIST, [*GROUPS, write("toolch"), key("Enter")], lambda s: s.label(
+        "tab-filter-groups", "Gruppen: Toolchain") + s.shows("Fork in another group") + s.lacks("Reconnect", "Empty group", "Ohne Gruppe", "Angeheftet")),
+    "filter-aufheben": ("closed", LIST, [*GROUPS, write("toolch"), key("Enter"), tap("clear")], lambda s: s.shows(
+        "Gruppen", "Reconnect", "Empty group", "Ohne Gruppe")),
+    "wartet-filter": ("closed", LIST, [*GROUPS, key("Down"), key("Enter")], lambda s: s.label(
+        "tab-filter-groups", "Gruppen: Wartet auf dich") + s.has(MAIN) + s.lacks("Fork in another group", "Empty group")),
+    "gruppe-anlegen": ("closed", LIST, [*GROUPS, write("Angebote"), key("Enter")], lambda s: s.order(
+        "Empty group", "Angebote", "Ohne Gruppe")),
+    "neue-sitzung-in-gruppe": ("closed", LIST, [tap("nav-new"), write("Nachfrage")], lambda s: s.order(
+        "Reconnect", "Nachfrage", "Toolchain")),
     "tabs": ("closed", LIST, [tap("sidebar-toggle")], lambda s: s.shows("↳ Profile scroll jank in long transcripts") + s.lacks("Angeheftet")),
     "antwort-knoepfe": ("closed", LIST, [], lambda s: s.has("fork", "sidechat") + s.shows("Opus 5.5 High", "vor 15 Minuten")),
     "modellwahl": ("closed", LIST, [], lambda s: s.has("model", "model-name", "preset-variant") + s.label("model", "Claude Opus 5.5 High")),

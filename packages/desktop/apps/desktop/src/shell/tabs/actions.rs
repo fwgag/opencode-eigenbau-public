@@ -451,7 +451,12 @@ impl App {
 
     pub(crate) fn new_draft_tab(&mut self, tx: &mut Tx) {
         *self.opening = None;
+        // Personal patch: the section the new session was asked for in.
+        let section = crate::tabs::sections::sessions::take_joining(self);
         self.open_draft_tab();
+        if let Some(id) = section {
+            crate::tabs::sections::sessions::join_open_draft(self, &id);
+        }
         crate::view::sidebar::rows::start_at_top(self, tx);
     }
 
@@ -550,9 +555,9 @@ impl App {
         let Route::Draft(draft) = (*self.route).clone() else { return None };
         let idx = self.tabs.iter().position(|t| t.id == draft)?;
         self.tabs[idx] = Tab::session(id, "", directory);
-        // Personal patch: a draft started from a section's + joins that section.
+        // Personal patch: the draft's place in a section is the session's now.
         let uid = self.tabs[idx].uid();
-        crate::tabs::sections::sessions::started(self, &draft, &uid);
+        crate::tabs::sections::sessions::renamed(self, &draft, &uid);
         crate::view::sidebar::rows::start_at_top(self, tx);
         self.promote_draft_blobs(&draft, id);
         self.forget_draft_history(&draft);
@@ -570,6 +575,7 @@ impl App {
             None if matches!(&*self.route, Route::Session { server: s, id: r } if s == server && r == id) => self.tabs.push(back),
             None => return,
         }
+        crate::tabs::sections::sessions::renamed(self, &crate::tabs::session_uid(server, id), draft);
         self.save_tabs();
     }
 

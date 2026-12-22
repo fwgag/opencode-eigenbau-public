@@ -41,6 +41,7 @@ def build(dest):
         add(subagent, f"a{n:03}", f"Finished subagent {n}", "succeeded")
     add(by_id[FORK], "b001", "Idle fork", age=50)
     fork_waiting = add(by_id[FORK], "b002", "Waiting fork", age=50)
+    add(by_id[FORK], "b004", "Fork in another group", age=50)
     under = add(subagent, "b003", "Working subagent of a fork", age=50, parentID=FORK)
     d["requests"] += [{"sessionID": waiting, "id": "per_fxa001"}, {"sessionID": fork_waiting, "id": "per_fxb001"}]
     (dest / "fixture.json").write_text(json.dumps(d))
@@ -52,9 +53,10 @@ def build(dest):
     sections = {
         "v": 2,
         "sections": [
-            section("secA", "Reconnect", "0001", "0003", "0006"),
-            section("secB", "Toolchain", "0012", "0013"),
+            section("secA", "Reconnect", "0001", "0003", "0006", "0005", "0010", "b001", "b002"),
+            section("secB", "Toolchain", "0012", "0013", "b004"),
             section("secC", "Folded away", "0009", "0011"),
+            section("secD", "Empty group"),
         ],
         "folded": ["section:secC"],
         "running": [*working, FORK, under],

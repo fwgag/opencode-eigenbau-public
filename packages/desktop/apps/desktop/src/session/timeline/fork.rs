@@ -111,9 +111,15 @@ impl ForkHost for App {
     }
 
     fn upsert_session_front(&mut self, session: SessionInfo) {
+        let made = session.fork_source().map(|source| (source.to_owned(), session.id.to_string()));
         match self.sessions.iter_mut().find(|x| x.id == session.id) {
             Some(slot) => *slot = session,
             None => self.sessions.insert(0, session),
+        }
+        // Personal patch: a fork joins its source's section.
+        if let Some((source, id)) = made {
+            let server = crate::servers::runtime::active(self).clone();
+            crate::tabs::sections::sessions::inherit(self, &server, &source, &id);
         }
     }
 

@@ -360,6 +360,7 @@ fn contents(s: &App, p: &Pal, top: f32, peek_shown: bool, inputs: impl std::hash
         let route = rune::Tracked::untracked(&s.route);
         let automations_open = *route == Route::Automations && !settings_open;
         let home = *route == Route::Home && *rune::Tracked::untracked(&s.gestures.home_open) && !settings_open;
+        let faces = crate::shell::navigation::tab_filter::faces(s);
         let actions_inputs = (
             (p.theme, p.generation, p.dark, p.forced, p.readable, opencode_ui::readability::stamp()),
             opencode_i18n::locale().id(),
@@ -367,13 +368,14 @@ fn contents(s: &App, p: &Pal, top: f32, peek_shown: bool, inputs: impl std::hash
             crate::keymap::overrides::version(),
             (home, automations_open, settings_open),
             s.search_label(),
+            crate::shell::navigation::tab_filter::faces_stamp(&faces),
         );
         rune::region_with("sidebar-actions", actions_inputs, || {
             col()
                 .key("sidebar-actions")
                 .w_full()
                 .gap(3.0)
-                .children(actions(p, home, automations_open, s.search_label()))
+                .children(actions(p, home, automations_open, s.search_label(), &faces))
         })
     });
     let header_slots = crate::plugin_host::sidebar_header_slots(s, p);
@@ -468,7 +470,7 @@ fn own_footer(p: &Pal) -> El {
         .child(button("own-usage-foot", "Nutzung", &super::titlebar::OWN_USAGE).on_press(|s: &mut App, tx: &mut Tx| s.run_command("modellwahl.usage-foot", tx)))
 }
 
-fn actions(p: &Pal, home: bool, automations_open: bool, search_label: &'static str) -> Vec<El> {
+fn actions(p: &Pal, home: bool, automations_open: bool, search_label: &'static str, faces: &crate::shell::navigation::tab_filter::Faces) -> Vec<El> {
     let new = action_row(p, "new", &ic::EDIT, t!("command.session.new"), crate::keymap::Bind::TabNew.keycaps(), false)
         .matched(super::titlebar::NAV_NEW).matched_crop().motion(GLIDE)
         .preserve_focus_on_press(true)
@@ -490,10 +492,7 @@ fn actions(p: &Pal, home: bool, automations_open: bool, search_label: &'static s
         .matched(super::titlebar::NAV_AUTOMATIONS).matched_crop().motion(GLIDE)
         .on_press(|s: &mut App, tx: &mut Tx| crate::automations::toggle(s, tx));
     // Personal patch: the tab filters, as in the titlebar (`navigation::tab_filter`).
-    let projects = action_row(p, crate::shell::navigation::tab_filter::PROJECTS_KEY, &ic::FOLDER, "Projekte", vec![], false)
-        .on_press(|s: &mut App, tx: &mut Tx| crate::shell::navigation::tab_filter::open_projects(s, tx));
-    let groups = action_row(p, crate::shell::navigation::tab_filter::GROUPS_KEY, &TAB_GROUPS, "Gruppen", vec![], false)
-        .on_press(|s: &mut App, tx: &mut Tx| crate::shell::navigation::tab_filter::open_groups(s, tx));
+    let [projects, groups] = crate::shell::navigation::tab_filter::rows(p, faces);
     vec![new, home, search, automations, projects, groups]
 }
 

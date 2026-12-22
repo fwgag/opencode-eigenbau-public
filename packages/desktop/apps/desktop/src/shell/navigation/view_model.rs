@@ -11,7 +11,10 @@ use std::rc::Rc;
 use opencode_feature_settings::new_navigation::{GroupBy, NavigationSettings};
 use rustc_hash::{FxHashMap, FxHashSet, FxHasher};
 
+use opencode_kit::path;
+
 use super::nav_key_in;
+use super::tab_filter::{self, TabFilter};
 pub use super::model::*;
 pub use super::source::collect_input;
 
@@ -206,11 +209,12 @@ fn eff_archived(s: &NavSession, ancestor: family::AncestorState) -> bool {
     if s.parent_id.is_none() { s.archived } else { ancestor.archived || (ancestor.missing && s.archived) }
 }
 
-// Menu counts and the list share eligibility before applying a project or folding families.
-fn candidates<'a>(input: &'a ViewInput, _settings: &NavigationSettings) -> Candidates<'a> {
+// Menu counts and the list share eligibility before applying a filter or folding families.
+fn candidates(input: &ViewInput) -> Candidates<'_> {
     let by_key: FxHashMap<&str, usize> = input.sessions.iter().enumerate().map(|(i, s)| (&*s.key, i)).collect();
     let ancestors = resolve_ancestors(&input.sessions, &by_key, &is_hidden);
     let requests = family_requests(&input.sessions);
+    let roots = family::roots(&input.sessions, &by_key);
 
     let pin_set: FxHashSet<&str> = input.pins.iter().map(String::as_str).collect();
     let selected_key = input.selected.as_deref();
@@ -240,7 +244,7 @@ fn candidates<'a>(input: &'a ViewInput, _settings: &NavigationSettings) -> Candi
         zones.push(Some(z));
     }
 
-    Candidates { by_key, ancestors, requests, zones, base_count, pin_set }
+    Candidates { by_key, ancestors, requests, roots, zones, base_count, pin_set }
 }
 
 struct Candidates<'a> {
@@ -248,29 +252,69 @@ struct Candidates<'a> {
     by_key: FxHashMap<&'a str, usize>,
     ancestors: Vec<family::AncestorState>,
     requests: FxHashMap<usize, FamilyRequest>,
+    /// Personal patch: each session's main session, a main one's own index.
+    roots: Vec<usize>,
     zones: Vec<Option<Zone>>,
     base_count: usize,
 }
 
-pub(super) fn project_sessions<'a>(input: &'a ViewInput, settings: &NavigationSettings) -> impl Iterator<Item = &'a NavSession> + use<'a> {
-    input.sessions.iter().zip(candidates(input, settings).zones).filter_map(|(s, zone)| zone.map(|_| s.as_ref()))
+/// Personal patch: a main session the filter menus count, hidden ones aside.
+pub(super) struct Main<'a> {
+    pub(super) session: &'a NavSession,
+    /// Whether it, or a subagent of its, waits for the person.
+    pub(super) waits: bool,
+}
+
+pub(super) fn main_sessions(input: &ViewInput) -> Vec<Main<'_>> {
+    let Candidates { zones, roots, .. } = candidates(input);
+    let waiting = family::waiting(&input.sessions, &roots);
+    let shown = |idx: usize| roots[idx] == idx && matches!(zones[idx], Some(Zone::Pinned | Zone::Active));
+    input.sessions.iter().enumerate().filter(|(idx, _)| shown(*idx)).map(|(idx, session)| Main { session, waits: waiting[idx] }).collect()
+}
+
+/// Personal patch: which sessions stay out of the list, the filter that is on being `filter`. A
+/// family goes by its main session. The open one stays while the filter is on what waits: it
+/// would leave the list at the click that reads it.
+fn outside(filter: &TabFilter, input: &ViewInput, found: &Candidates<'_>) -> Vec<bool> {
+    let sessions = &input.sessions;
+    let n = sessions.len();
+    let mut kept = match filter {
+        TabFilter::Waiting => family::waiting(sessions, &found.roots),
+        TabFilter::Project { key, .. } => {
+            let within = |idx: usize| found.roots[idx] == idx && tab_filter::session_project(input, &sessions[idx]).is_some_and(|p| p.key == *key);
+            (0..n).map(within).collect()
+        }
+        TabFilter::Group(id) => {
+            let members: FxHashSet<&str> = input.user_sections.iter().filter(|u| u.id == *id).flat_map(|u| &u.members).map(String::as_str).collect();
+            sessions.iter().map(|s| members.contains(&*s.uid)).collect()
+        }
+    };
+    let waiting = *filter == TabFilter::Waiting;
+    if waiting && let Some(&open) = input.selected.as_deref().and_then(|key| found.by_key.get(key)) {
+        kept[found.roots[open]] = true;
+    }
+    (0..n).map(|idx| !kept[found.roots[idx]] || (waiting && found.zones[idx] == Some(Zone::Hidden))).collect()
 }
 
 /// Projects `input` into the list, carrying each row's `epoch` over from `prev`, the list shown
 /// before it. `dropped`: a pinned row was just let go after a drag, and lands where it was dropped.
 pub fn project(input: &ViewInput, settings: &NavigationSettings, prev: Option<&ListView>, dropped: bool) -> ListView {
     let n = input.sessions.len();
-    let Candidates { by_key, ancestors, requests, mut zones, mut base_count, pin_set } = candidates(input, settings);
+    let found = candidates(input);
+    let outside = input.filter.as_ref().map(|filter| outside(filter, input, &found));
+    let Candidates { by_key, ancestors, requests, roots, mut zones, mut base_count, pin_set } = found;
     let status_of = |idx: usize, s: &NavSession| requests.get(&idx).map_or(s.status, |r| r.kind);
     let selected_key = input.selected.as_deref();
-    if let Some(filter) = &input.project_filter {
-        for (zone, session) in zones.iter_mut().zip(input.sessions.iter()) {
-            if zone.is_some() && !filter.matches_session(session, &input.own_projects) {
-                *zone = None;
-                base_count -= 1;
-            }
+    if let Some(outside) = &outside {
+        for (zone, _) in zones.iter_mut().zip(outside).filter(|(zone, outside)| **outside && zone.is_some()) {
+            *zone = None;
+            base_count -= 1;
         }
     }
+    // Personal patch: the section each family is in, by its main session.
+    let in_user: FxHashMap<&str, usize> =
+        input.user_sections.iter().enumerate().flat_map(|(i, u)| u.members.iter().map(move |m| (m.as_str(), i))).collect();
+    let section_at = |idx: usize| in_user.get(&*input.sessions[roots[idx]].uid).copied();
 
     let mut parent_idx: Vec<Option<usize>> = vec![None; n];
     let mut children: FxHashMap<usize, Vec<usize>> = FxHashMap::default();
@@ -287,7 +331,9 @@ pub fn project(input: &ViewInput, settings: &NavigationSettings, prev: Option<&L
         };
         let Some(&parent) = by_key.get(parent_key) else { continue };
         let Some(parent_zone) = zones[parent] else { continue };
-        if zone == parent_zone || (zone == Zone::Active && parent_zone == Zone::Pinned) {
+        // Personal patch: a fork moved to another section than its source's is a row of its own there.
+        let apart = s.parent_id.is_none() && section_at(idx) != section_at(parent);
+        if !apart && (zone == parent_zone || (zone == Zone::Active && parent_zone == Zone::Pinned)) {
             parent_idx[idx] = Some(parent);
         }
     }
@@ -344,6 +390,10 @@ pub fn project(input: &ViewInput, settings: &NavigationSettings, prev: Option<&L
                     let s = &input.sessions[idx];
                     hidden_pins.push((s.server.clone(), s.id.clone()));
                 }
+                None if outside.as_ref().is_some_and(|outside| outside[idx]) => {
+                    let s = &input.sessions[idx];
+                    hidden_pins.push((s.server.clone(), s.id.clone()));
+                }
                 _ => {}
             }
         }
@@ -351,8 +401,16 @@ pub fn project(input: &ViewInput, settings: &NavigationSettings, prev: Option<&L
     let pinned_entries = flatten.flatten_roots(pinned_roots);
     let hidden_entries = build_entries(hidden_list, &cmp_recent);
 
-    let draft_rows = build_draft_rows(input);
-    let empty = base_count == 0 && draft_rows.is_empty();
+    // Personal patch: a draft in a person's section leads that section, and a section shows while
+    // it is empty, unless a filter leaves it out.
+    let (draft_rows, mut section_drafts) = split_draft_rows(input);
+    let stays = |u: &UserSection| match &input.filter {
+        None => true,
+        Some(TabFilter::Group(id)) => *id == u.id,
+        Some(TabFilter::Waiting | TabFilter::Project { .. }) => section_drafts.contains_key(u.id.as_str()),
+    };
+    let staying: Vec<bool> = input.user_sections.iter().map(stays).collect();
+    let empty = base_count == 0 && draft_rows.is_empty() && !staying.contains(&true);
 
     let mut body_sessions: Vec<usize> = Vec::with_capacity(placed.len());
     let mut shelf_list: Vec<usize> = Vec::new();
@@ -373,8 +431,6 @@ pub fn project(input: &ViewInput, settings: &NavigationSettings, prev: Option<&L
     // A person's own sections sit right under the pins, above the automatic ones; a session in one
     // shows only there.
     if !input.user_sections.is_empty() {
-        let in_user: FxHashMap<&str, usize> =
-            input.user_sections.iter().enumerate().flat_map(|(i, u)| u.members.iter().map(move |m| (m.as_str(), i))).collect();
         let mut lists: Vec<Vec<usize>> = vec![Vec::new(); input.user_sections.len()];
         body_sessions.retain(|&idx| match in_user.get(&*input.sessions[idx].uid) {
             Some(&i) => {
@@ -383,7 +439,10 @@ pub fn project(input: &ViewInput, settings: &NavigationSettings, prev: Option<&L
             }
             None => true,
         });
-        for (u, list) in input.user_sections.iter().zip(lists) {
+        for ((u, list), stays) in input.user_sections.iter().zip(lists).zip(staying) {
+            if list.is_empty() && !stays {
+                continue;
+            }
             let heading = SectionHeading::User { id: u.id.clone(), name: u.name.clone() };
             // Personal patch: a section lists its sessions in its own order, the one a drag leaves.
             let place: FxHashMap<&str, usize> = u.members.iter().enumerate().map(|(at, m)| (m.as_str(), at)).collect();
@@ -393,18 +452,6 @@ pub fn project(input: &ViewInput, settings: &NavigationSettings, prev: Option<&L
             };
             specs.push(Spec::sessions(crate::tabs::sections::sessions::list_id(&u.id), SectionKind::User, Some(heading), build_entries(list, &cmp_place)));
         }
-    }
-
-    // Personal patch: own projects follow the person's sections, each as a section of its own.
-    for name in &input.own_projects.names {
-        let (members, rest): (Vec<usize>, Vec<usize>) =
-            std::mem::take(&mut body_sessions).into_iter().partition(|&idx| input.own_projects.of(&input.sessions[idx].key) == Some(name.as_str()));
-        body_sessions = rest;
-        if members.is_empty() {
-            continue;
-        }
-        let heading = SectionHeading::Own { name: name.clone() };
-        specs.push(Spec::sessions(format!("group:ownproj:{name}"), SectionKind::Group, Some(heading), build_entries(members, &cmp_recent)));
     }
 
     match settings.group_by.effective(input.servers.len()) {
@@ -455,9 +502,13 @@ pub fn project(input: &ViewInput, settings: &NavigationSettings, prev: Option<&L
             // loses the project (and its menu) as soon as its last visible session starts.
             // Count shelved roots in tray order, but keep each row in just one place.
             let shelved = shelf_entries.iter().filter(|e| e.depth == 0 && input.sessions[e.idx].project_id.is_some());
+            // Personal patch: two projects of one folder share the first one's group.
+            let mut firsts: FxHashMap<(&str, &str), &str> = FxHashMap::default();
             for (idx, on_shelf) in body_sessions.into_iter().map(|i| (i, false)).chain(shelved.map(|e| (e.idx, true))) {
                 let s = &input.sessions[idx];
-                let pid = s.project_id.as_deref();
+                let pid = s.project_id.as_deref().map(|pid| {
+                    *firsts.entry((s.server.as_str(), pid)).or_insert_with(|| first_of_folder(&input.projects, &s.server, pid))
+                });
                 let bucket = buckets
                     .entry(pid.map(|pid| (s.server.as_str(), pid)))
                     .or_insert_with(|| match pid {
@@ -563,10 +614,16 @@ pub fn project(input: &ViewInput, settings: &NavigationSettings, prev: Option<&L
         .into_iter()
         .filter_map(|item| {
             let empty = item.entries.is_empty();
-            if empty && !matches!(item.heading, Some(SectionHeading::Project { shelf: Some(_), .. })) {
+            if empty && item.kind != SectionKind::User && !matches!(item.heading, Some(SectionHeading::Project { shelf: Some(_), .. })) {
                 return None;
             }
             let mut sec = finish(item, input, &requests, &status_of, &make_session_row);
+            if let Some(SectionHeading::User { id, .. }) = &sec.heading
+                && let Some(drafts) = section_drafts.remove(id.as_str())
+            {
+                let shown = drafts.into_iter().filter(|d| !sec.collapsed || selected_key == Some(d.draft.key.as_ref())).map(Row::Draft);
+                sec.rows.splice(0..0, shown);
+            }
             // An ordinary, even collapsed, section wins over the shortcut.
             if !empty && let Some(SectionHeading::Project { shelf, .. }) = &mut sec.heading {
                 *shelf = None;
@@ -687,6 +744,10 @@ pub(super) fn try_patch_selection(
 ) -> Option<ListView> {
     let prev_selected = prev_input.selected.as_deref();
     if prev_selected != next_selected {
+        // Personal patch: this filter lists the open session whatever its state.
+        if prev_input.filter == Some(TabFilter::Waiting) {
+            return None;
+        }
         let is_safe = |key: &str| -> bool {
             for sec in &prev_list.sections {
                 for r in &sec.rows {
@@ -724,12 +785,14 @@ pub(super) fn try_patch_selection(
 }
 
 fn build_draft_rows(input: &ViewInput) -> Vec<DraftRow> {
-    // Personal patch: the project filter narrows the drafts too.
-    let mut drafts_sorted: Vec<&NavDraft> = input
-        .drafts
-        .iter()
-        .filter(|d| input.project_filter.as_ref().is_none_or(|f| f.matches_detected(d.project_id.as_deref())))
-        .collect();
+    // Personal patch: the filter narrows the drafts too.
+    let within = |d: &NavDraft| match &input.filter {
+        None => true,
+        Some(TabFilter::Waiting) => input.selected.as_deref() == Some(&*d.key),
+        Some(TabFilter::Project { key, .. }) => d.project_id.as_deref() == Some(key.as_str()),
+        Some(TabFilter::Group(id)) => draft_section(input, &d.uid) == Some(id.as_str()),
+    };
+    let mut drafts_sorted: Vec<&NavDraft> = input.drafts.iter().filter(|d| within(d)).collect();
     drafts_sorted.sort_unstable_by_key(|&d| (std::cmp::Reverse(d.updated), std::ptr::from_ref(d).addr()));
     drafts_sorted
         .into_iter()
@@ -741,6 +804,30 @@ fn build_draft_rows(input: &ViewInput) -> Vec<DraftRow> {
         .collect()
 }
 
+/// Personal patch: the section of a person's draft `uid` is in.
+fn draft_section<'a>(input: &'a ViewInput, uid: &str) -> Option<&'a str> {
+    input.user_sections.iter().find(|u| u.members.iter().any(|m| m == uid)).map(|u| u.id.as_str())
+}
+
+/// Personal patch: the drafts in no section, and those of each section.
+fn split_draft_rows(input: &ViewInput) -> (Vec<DraftRow>, FxHashMap<&str, Vec<DraftRow>>) {
+    let (mut loose, mut placed) = (Vec::new(), FxHashMap::<&str, Vec<DraftRow>>::default());
+    for row in build_draft_rows(input) {
+        match draft_section(input, &row.uid) {
+            Some(id) => placed.entry(id).or_default().push(row),
+            None => loose.push(row),
+        }
+    }
+    (loose, placed)
+}
+
+/// Personal patch: the first project listed with the folder of project `pid`, itself by default.
+fn first_of_folder<'a>(projects: &'a [NavProject], server: &opencode_kit::servers::ServerKey, pid: &'a str) -> &'a str {
+    let listed = || projects.iter().filter(|p| p.server == *server && &*p.id != "global");
+    let Some(dir) = listed().find(|p| &*p.id == pid).map(|p| path::trim(&p.directory)).filter(|dir| !dir.is_empty()) else { return pid };
+    listed().find(|p| path::same(path::trim(&p.directory), dir)).map_or(pid, |p| &*p.id)
+}
+
 /// Fast-path draft update for [`ListView`] when only `ViewInput.drafts` changed. Replaces section 0
 /// (`SectionKind::Drafts`) while sharing `sections[1..]`, and reuses `order`, `lines_inline`, and
 /// `lines_shelf` in O(1) whenever draft row UIDs and virtual keys stay identical (e.g. typing on
@@ -748,6 +835,11 @@ fn build_draft_rows(input: &ViewInput) -> Vec<DraftRow> {
 /// breaks layout invariants so callers fall back cleanly to full [`project`].
 pub(super) fn try_patch_drafts(prev_list: &ListView, next_input: &ViewInput) -> Option<ListView> {
     if prev_list.empty || next_input.drafts.is_empty() {
+        return None;
+    }
+    // Personal patch: a draft in a person's section shows there.
+    let placed = |sec: &Rc<Section>| sec.kind == SectionKind::User && matches!(sec.rows.first(), Some(Row::Draft(_)));
+    if prev_list.sections.iter().any(placed) || next_input.drafts.iter().any(|d| draft_section(next_input, &d.uid).is_some()) {
         return None;
     }
     let prev_sec = prev_list.sections.first()?;

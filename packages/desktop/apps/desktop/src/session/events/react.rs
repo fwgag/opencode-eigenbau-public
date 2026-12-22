@@ -334,6 +334,8 @@ impl App {
                 "session.tool.called" | "session.reasoning.started" | "session.execution.started"
             ))
             && self.note_agent(ty, data, sid);
+        // Personal patch: a session started from another joins its section.
+        crate::tabs::sections::sessions::event(self, ty, data, sid);
         changed |= crate::subagents::marks::event(self, ty, data, sid, &done.deleted);
         changed |= done.status | self.status_landed(ty, data) | self.note_review_event(ty, data);
         if ty == "session.moved" && let Some(directory) = data["location"]["directory"].as_str() {

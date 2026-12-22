@@ -13,6 +13,35 @@ pub(super) fn family_requests(sessions: &[Rc<NavSession>]) -> FxHashMap<usize, F
         .collect()
 }
 
+/// Personal patch: each session's main session, by the chain of parents the list has.
+pub(super) fn roots(sessions: &[Rc<NavSession>], by_key: &FxHashMap<&str, usize>) -> Vec<usize> {
+    let mut pkey = String::new();
+    let root_of = |start: usize| {
+        let mut cur = start;
+        for _ in 0..32 {
+            let Some(pid) = sessions[cur].parent_id.as_deref() else { break };
+            let Some(&parent) = by_key.get(nav_key_in(&mut pkey, &sessions[cur].server, pid)) else { break };
+            cur = parent;
+        }
+        cur
+    };
+    (0..sessions.len()).map(root_of).collect()
+}
+
+/// Personal patch: which main sessions wait for the person: a request in the family, or a run of
+/// the main one that failed or ended unread.
+pub(super) fn waiting(sessions: &[Rc<NavSession>], roots: &[usize]) -> Vec<bool> {
+    let mut out = vec![false; sessions.len()];
+    for (idx, s) in sessions.iter().enumerate() {
+        out[roots[idx]] |= match s.status {
+            Status::Approval | Status::Question => true,
+            Status::Failed | Status::Unread => roots[idx] == idx,
+            Status::Working | Status::Idle => false,
+        };
+    }
+    out
+}
+
 /// A malformed loop has no root and would disappear entirely. Cut one edge per loop.
 pub(super) fn break_cycles(parents: &mut [Option<usize>]) {
     let mut visited = vec![None; parents.len()];

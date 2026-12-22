@@ -54,13 +54,15 @@ Pfade stehen ab `packages/desktop/`, `shell/` steht für `apps/desktop/src/shell
 | Forks und Unteragenten stehen als Baum unter ihrer Hauptsitzung. Eingeklappt übernimmt sie deren dringendsten Status. Die Unteragenten stecken in einer Zeile „N Unteragenten“. | `shell/navigation/view_model/family.rs`, `subagents.rs`, `forks.rs` | `liste-aufgeklappt` |
 | Wartende Zeilen sind am hellsten, arbeitende gedämpft, ruhende grau. „Fertig“ ist grün. | `shell/navigation/row.rs`, `shell/navigation/row/marks.rs` | `farben` |
 | Handlungsbedarf bleibt: Eine fertige Sitzung behält ihre Marke, bis eine Antwort folgt oder sie als gelesen markiert wird. | `shell/navigation/own_pending.rs` | Hand |
-| Abschnitte mit kleiner Überschrift, „+“ für eine neue Sitzung und „Ohne Abschnitt“ am Ende. Der Einklappzustand bleibt über Neustarts. | `shell/navigation/folds.rs`, `list/section.rs`, `shell/view/sidebar/` | `liste-eingeklappt` |
-| Sitzungen zwischen Abschnitten ziehen und darin umordnen. | `shell/navigation/section_drag.rs` | Hand |
-| Eigene Projekte: selbst benannte Sammlungen von Sitzungen, Zuordnung per Rechtsklick. | `shell/navigation/own_projects.rs` | Hand |
-| Knöpfe Projekte und Gruppen filtern nach Projekt, Gruppe oder „Wartet auf dich“. | `shell/navigation/tab_filter.rs` | `projektfilter` |
+| Zwei Ordnungen: Ein Projekt ist der Ordner einer Sitzung und entsteht von selbst. Eine Gruppe legt man selbst an. Im Code von OpenCode heißen Gruppen `sections`. | `shell/navigation/tab_filter.rs`, `shell/tabs/sections/` | `projekte`, `gruppen` |
+| Gruppen mit kleiner Überschrift, „+“ für eine neue Sitzung und „Ohne Gruppe“ am Ende. Eine leere Gruppe bleibt, bis man sie entfernt. Der Einklappzustand bleibt über Neustarts. | `shell/navigation/folds.rs`, `list/section.rs`, `shell/view/sidebar/` | `liste-eingeklappt` |
+| Neue Gruppe über den Knopf Gruppen oder per Rechtsklick auf eine Sitzung oder einen Tab. | `shell/tabs/sections/sessions.rs`, `shell/view/sidebar/sections/menu.rs` | `gruppe-anlegen` |
+| Was aus einer Sitzung heraus entsteht, kommt in ihre Gruppe: Forks, „Neue Sitzung“ und Sitzungen, die ein Agent startet. | `shell/tabs/sections/sessions.rs` | `neue-sitzung-in-gruppe`, sonst Hand |
+| Sitzungen zwischen Gruppen ziehen und darin umordnen. Ihre Forks aus derselben Gruppe gehen mit. Ein Fork in einer anderen Gruppe steht dort als eigene Zeile. | `shell/navigation/section_drag.rs`, `view_model.rs` | Hand |
+| Knöpfe Projekte und Gruppen filtern nach Projekt, Gruppe oder „Wartet auf dich“. Der Knopf nennt den aktiven Filter, ein ✕ hebt ihn auf. Zwei Projekte mit demselben Ordner sind eines. Gezählt werden Hauptsitzungen. | `shell/navigation/tab_filter.rs` | `gruppe-filtern`, `wartet-filter`, `filter-aufheben` |
 | Fuß der Seitenleiste mit Einstellungen, Walk, Sleep und Nutzung. Walk, Sleep und Nutzung kommen aus dem Plugin. | `shell/view/sidebar.rs` | `liste-eingeklappt` |
 | Knopf der Seitenleiste wechselt zwischen Liste und Tabs. Forks tragen dort „↳“. Einstellungen und Nutzung stehen oben rechts. | `shell/nav/layout_state.rs`, `shell/view/titlebar.rs`, `tab_strip/` | `tabs` |
-| Startseite: eigenes Projekt vor dem Ordnernamen, „↳“ bei Forks. | `shell/view/home/` | Hand |
+| Startseite: „↳“ bei Forks. | `shell/view/home/` | Hand |
 
 ### Tasten und Menüs
 
@@ -98,7 +100,7 @@ Pfade stehen ab `packages/desktop/`, `shell/` steht für `apps/desktop/src/shell
 | Lädt die eigenen Plugins aus `~/AI/System/opencode/modellwahl/plugin`, als wäre `--plugin-dir` angegeben. | `apps/desktop/src/plugin_host/runtime/sources.rs` | Hand |
 | Ein Plugin darf 32 statt 16 Webansichten gleichzeitig halten. | `apps/desktop/src/plugin_host/native/embeds/machine.rs` | Hand |
 | Deutsch für alle Texte, die OpenCode nur englisch mitbringt. Übersetzt OpenCode einen Text selbst, gilt dessen Fassung. Eigen bleiben die Altersangaben („3 Std.“). | `crates/opencode-i18n/locales/rune/de.json`, `fill/de.json` | Bilder ansehen |
-| Testläufe können Abschnitte und arbeitende Sitzungen vorgeben (`--sections`). | `shell/navigation/folds.rs` | alle |
+| Testläufe können Gruppen und arbeitende Sitzungen vorgeben (`--sections`). | `shell/navigation/folds.rs` | alle |
 
 ## Festlegungen
 

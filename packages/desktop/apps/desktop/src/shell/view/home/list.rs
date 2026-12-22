@@ -156,16 +156,9 @@ impl App {
                 }
             }
         }
-        // Personal patch: own projects' sessions together, each fork behind its source.
-        {
-            let own = &crate::shell::navigation::state(self).own_projects;
-            let here = crate::servers::runtime::active(self);
-            for list in rows.iter_mut() {
-                if !own.names.is_empty() {
-                    list.sort_by_key(|ses| own.rank(&crate::shell::navigation::nav_key(here, ses.id.as_str())));
-                }
-                crate::shell::navigation::forks::infos_beside_source(list);
-            }
+        // Personal patch: each fork behind its source.
+        for list in rows.iter_mut() {
+            crate::shell::navigation::forks::infos_beside_source(list);
         }
         if let Some(h) = hold {
             let place = |ses: &&SessionInfo| h.get(ses.id.as_str()).map_or(usize::MAX, |&(at, _)| at);
