@@ -97,6 +97,8 @@ CASES = {
         "Waiting subagent", "Working subagent 1", "Failed subagent") + s.shows("9 Min.")),
     "farben": ("subagents", LIST, [], lambda s: levels(s)),
     "auswahl-ruhend": ("open", LIST, [key("ArrowDown", **CMD)], lambda s: s.picked("Idle fork", "Fork in another group")),
+    "auswahl-angeheftet": ("closed", LIST, [tap("pin-sidecar\0" + fixture.sid("0003"))], lambda s: s.picked(
+        "Sidebar shows stale session titles", "Migrate config loader to the new schema")),
     "auswahl-entwurf": ("closed", LIST, [tap("nav-new"), write("Nachfrage")], lambda s: s.picked("Nachfrage")),
     "aufklappen": ("closed", LIST, [key("ArrowRight", **CMD)], lambda s: s.shows(*FORKS, "11 Unteragenten")),
     "einklappen": ("open", LIST, [key("ArrowLeft", **CMD)], lambda s: s.lacks(*FORKS, "11 Unteragenten")),

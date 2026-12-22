@@ -334,7 +334,8 @@ fn vertical_session(s: &App, p: &Pal, r: &PinRef, nav_order: &[&str], ctx: Verti
             _ => None,
         };
         let highlighted = d.active || multi_selected;
-        let ink = super::super::section_head::row_ink(p, highlighted);
+        // Personal patch: like the list's rows, the open one shows by its fill alone.
+        let ink = super::super::section_head::row_ink(p, false);
         let title = match editing { Some(field) => PinTitle::Edit(field), None => PinTitle::Text(&d.title, ink) };
         let pin = Rc::new(r.clone());
         let (pin_click, pin_ctx, pin_close) = (Rc::clone(&pin), Rc::clone(&pin), pin);
