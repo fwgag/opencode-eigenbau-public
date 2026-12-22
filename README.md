@@ -18,7 +18,7 @@ Der letzte Stand mit einzelnen Patch-Dateien liegt unter dem Tag `patch-stapel`.
 
 ## Neue OpenCode-Version
 
-Dienstags um 9 Uhr prüft eine OpenCode-Automatisierung, ob es eine neue Version gibt. Dann geht ein Agent diese Schritte durch. Von Hand gelten dieselben.
+Dienstags um 9 Uhr prüft eine OpenCode-Automatisierung, ob es eine neue Version gibt. Dann öffnet sie eine neue Sitzung, in der ein Agent diese Schritte durchgeht. Von Hand gelten dieselben.
 
 1. `scripts/update.sh`. Konflikte lösen nach der Regel unten, dann `git add` und `git commit`.
 2. Durchsehen, was die Version neu mitbringt: `git log -1 upstream` und `git diff upstream~ upstream --stat -- packages/desktop`, dazu die Versionshinweise von OpenCode.
