@@ -264,6 +264,10 @@ pub trait TimelineHost: Sized + 'static {
     /// Short description of the work an explicit background wait is watching.
     fn background_wait_detail(&self, _session: &str) -> Option<String> { None }
     fn session_revert(&self, _session: &str) -> Option<&str> { None }
+    fn reply_actions(&self, _p: &palette::Pal, _session: &str, _id: &str) -> Option<El> { None }
+    fn reply_fast(&self, model: &ModelRef) -> bool {
+        model.id.ends_with("-fast") || model.id.ends_with("-ultrafast")
+    }
     fn session_fork(&self, _session: &str) -> Option<(i64, Option<usize>)> { None }
     fn fork_source(&self, _session: &str) -> Option<timeline::ForkSource> { None }
     fn for_each_tracked_session(&self, mut f: impl FnMut(&str)) {
@@ -329,6 +333,10 @@ pub trait TimelineHost: Sized + 'static {
     fn transcript_media(&self) -> bool { false }
     fn sources_enabled(&self) -> bool { self.knobs().get(&crate::knobs::SOURCES_ENABLED) > 0.5 }
     fn reply_video_source(&self, _session: &str, _url: &str) -> Option<String> { None }
+    /// Personal patch: the first picture of the movie a tile shows before its Play is pressed,
+    /// once the host has one. `lookup` is `None` for a link and the gallery's setting for a name
+    /// in inline code. This read performs no disk or network I/O, and decodes no movie.
+    fn reply_video_poster(&self, _session: &str, _path: &str, _folder: Option<&str>, _lookup: Option<bool>) -> Option<media::Poster> { None }
     /// Borrow the playing timeline clip for the host's full-screen viewer.
     fn fullscreen_reply_video(&mut self, _name: &str, _clip: std::rc::Rc<dyn AsRef<rune::Player>>, _tx: &mut Tx) {}
     fn load_reply_video(&mut self, _key: &media::ClipKey, _token: u64, _url: &str, _tx: &mut Tx) -> media::ReplyMediaLoad { media::ReplyMediaLoad::Failed }

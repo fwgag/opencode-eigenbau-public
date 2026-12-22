@@ -83,6 +83,23 @@ pub(crate) fn heading(name: String, color: Color, hover: Option<Color>, lead: bo
     if lead { label.ml(4.0) } else { label }
 }
 
+/// Personal patch: a person's section's name, small and grey.
+pub(crate) fn small_heading(p: &Pal, name: String) -> El {
+    const SMALL: TextStyle = TextStyle::new(11.0, 560.0).lh(16.0);
+    let t = text(name).key("name").font(SMALL).color(heading_ink(p)).group_color(p.muted);
+    fade(t.shrink().min_w(0.0), SMALL).dir(rune::Direction::Auto)
+}
+
+/// Personal patch: the fold mark after a section's name, the one a session row's branch has.
+pub(crate) fn fold_mark(p: &Pal, folded: bool) -> El {
+    el().key("fold").size(16.0, 16.0).center().a11y_hidden().child(
+        rune::icon(&rune_theme_opencode::icons::CHEVRON_DOWN, 14.0)
+            .color(p.icon_muted)
+            .icon_rotation(if folded { -std::f32::consts::FRAC_PI_2 } else { 0.0 })
+            .mirror_in_rtl(),
+    )
+}
+
 /// Non-hover-changing header label in `color`.
 pub(crate) fn label(name: String, color: Color, lead: bool) -> El {
     heading(name, color, None, lead)

@@ -195,7 +195,7 @@ pub fn view(s: &App, p: &Pal, cx: &Cx<App>) -> Vec<El> {
             [
                 ("nle-sample-1", t!("navigation.status.working"), "dev", None, "now", 2, p.accent),
                 ("nle-sample-2", t!("navigation.status.approval"), "sidebar-tests", None, "2m", 0, p.v1_icon_warning),
-                ("nle-sample-3", t!("navigation.status.unread"), "dev", Some("devbox"), "14m", 0, p.bg_accent),
+                ("nle-sample-3", t!("navigation.status.unread"), "dev", Some("devbox"), "14m", 0, p.success),
                 ("nle-sample-4", t!("navigation.status.failed"), "redirects", None, "3h", 0, p.danger),
             ]
             .map(|(key, title, branch, server, age, subagents, dot)| {

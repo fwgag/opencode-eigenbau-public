@@ -528,11 +528,11 @@ pub(super) fn cache_bytes() -> usize {
     ui::cache_bytes().saturating_add(super::rhythm::cache_bytes())
 }
 
-/// Lightweight memo stamp for [`reply_meta`]: avoids formatting duration, tokens/sec, and
+/// Lightweight memo stamp for [`reply_meta`]: avoids formatting duration, age, and
 /// sent-time tooltip strings into a temporary `Vec` on every settled footer's memo hit.
 pub(super) fn reply_meta_stamp<S: TimelineHost>(s: &S, t: &Transcript, message: usize) -> u64 {
     let facts = ui::turn_footer_facts(t, message);
-    let model_name = facts.model.map(|m| s.model_name(m));
+    let model_name = facts.model.map(|m| (s.model_name(m), s.reply_fast(m)));
     let now_min = facts
         .duration
         .filter(|&(done, _)| done > 0)
@@ -546,7 +546,7 @@ pub(super) fn reply_meta<S: TimelineHost>(
     message: usize,
 ) -> Vec<(String, bool, Option<String>)> {
     let facts = ui::turn_footer_facts(t, message);
-    let model_name = facts.model.map(|m| s.model_name(m));
+    let model_name = facts.model.map(|m| (s.model_name(m), s.reply_fast(m)));
     let now_min = facts
         .duration
         .filter(|&(done, _)| done > 0)

@@ -228,7 +228,8 @@ pub fn app(s: &App, cx: &mut Cx<App>) -> El {
             .font(tip_font)
             .help_look()
             .keycaps(opencode_ui::keycap::fill(p, opencode_ui::keycap::Tone::Row), p.muted, tip_key_font, true)
-            .keycap_shape(15.0, 4.0, 3.5, 2.5, 6.0),
+            // Personal patch: plain keys, close together.
+            .keycap_shape(15.0, 1.0, 0.0, 1.0, 6.0),
     );
     // A quote's source stays lit in the timeline while its comment is written.
     cx.mark_texts(crate::quote::marks(s));

@@ -96,7 +96,6 @@ fn trigger_account(model: &Model) -> Option<&'static str> {
 
 /// Composer trigger for the model preset menu (`ModelPresetControl`).
 pub fn trigger<S: PickerHost>(s: &S, p: &Pal, chevron: bool) -> El {
-    let open = s.pickers().open() == Some(Kind::Model);
     let sel = s.selection().model;
     let pk = s.pickers();
     let item = current_model(s).filter(|_| pk.is_model_available(&sel));
@@ -122,8 +121,14 @@ pub fn trigger<S: PickerHost>(s: &S, p: &Pal, chevron: bool) -> El {
             .child(text("·").key("preset-account-dot").font(BUTTON).color(p.faint))
             .child(text(account).key("preset-account").font(BUTTON).color(p.faint).shrink().truncate_fade());
     }
+    trigger_with_words(s, p, chevron, words, &current)
+}
+
+/// Keep the preset menu's focus and gesture handling for a host-provided label.
+pub fn trigger_with_words<S: PickerHost>(s: &S, p: &Pal, chevron: bool, words: El, current: &str) -> El {
+    let open = s.pickers().open() == Some(Kind::Model);
     let button = crate::chrome::ghost_with(p, Kind::Model.key(), words, chevron, open);
-    let mut button = crate::view::apply_trigger_label(button, Kind::Model.choose_label(), &current)
+    let mut button = crate::view::apply_trigger_label(button, Kind::Model.choose_label(), current)
         .has_popup(if s.picker_uses_drawer(Kind::Model) {
             rune::HasPopup::Dialog
         } else {

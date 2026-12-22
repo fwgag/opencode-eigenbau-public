@@ -72,3 +72,35 @@ pub(super) fn guides(p: &Pal, nesting: Nesting, depth: usize, next_depth: usize,
         })
     })
 }
+
+/// Personal patch: a compact row hangs on a tree line under the first letter of its parent's title.
+const TREE_STEP: f32 = 24.0;
+
+pub(super) fn tree_start(depth: usize) -> f32 {
+    8.0 + depth as f32 * TREE_STEP
+}
+
+/// The lines of one compact row: the outer levels that run past it, then its own, which comes
+/// down to the row's middle, turns to the title, and runs on only while a sibling follows.
+pub(super) fn tree_guides(p: &Pal, depth: usize, rails: u32, mid: f32) -> Vec<El> {
+    let x = |level: usize| 14.0 + (level - 1) as f32 * TREE_STEP;
+    let on = |level: usize| rails >> level.min(30) & 1 == 1;
+    let ink = p.q.border_strong;
+    let mut out = Vec::new();
+    if depth == 0 {
+        return out;
+    }
+    for level in 1..depth {
+        if on(level) {
+            out.push(el().key(format!("tree-pass-{level}")).pin(Some(x(level)), Some(-super::ROW_GAP), None, Some(0.0)).w(1.0).fill(ink));
+        }
+    }
+    let down = el().key("tree-down");
+    out.push(if on(depth) {
+        down.pin(Some(x(depth)), Some(-super::ROW_GAP), None, Some(0.0)).w(1.0).fill(ink)
+    } else {
+        down.pin(Some(x(depth)), Some(-super::ROW_GAP), None, None).size(1.0, super::ROW_GAP + mid + 1.0).fill(ink)
+    });
+    out.push(el().key("tree-across").pin(Some(x(depth)), Some(mid), None, None).size(11.0, 1.0).fill(ink));
+    out
+}

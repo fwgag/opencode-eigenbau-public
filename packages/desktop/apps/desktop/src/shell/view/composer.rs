@@ -8,6 +8,7 @@ use opencode_i18n::t;
 
 mod dock;
 mod keys;
+mod lists;
 mod toolbar;
 pub(super) mod touch;
 

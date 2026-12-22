@@ -134,7 +134,10 @@ fn open_page_menu(
     groups.push(vec![
         Item::new("back", t!("rune.browser.menu.back")).enabled(can_back),
         Item::new("forward", t!("rune.browser.menu.forward")).enabled(can_forward),
-        Item::new("reload", t!("rune.browser.menu.reload")),
+        // Personal patch: the keys of the page reload.
+        Item::new("reload", t!("rune.browser.menu.reload"))
+            .keycaps(opencode_ui::keymap::BROWSER_RELOAD_PAGE.keycaps())
+            .shortcut(opencode_ui::keymap::BROWSER_RELOAD_PAGE.label()),
         Item::new("hard-reload", t!("rune.browser.menu.hardReload")),
     ]);
 

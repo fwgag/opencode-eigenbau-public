@@ -137,6 +137,10 @@ pub struct NavSession {
     pub request_since: Option<i64>,
     pub run_since: Option<i64>,
     pub activity: i64,
+    /// Personal patch: the session's own last activity, for the age a row shows. `activity` holds a
+    /// session outside the loaded Recent page behind that page's oldest row, which is right for
+    /// the order but not for the age.
+    pub shown_at: i64,
     pub archived: bool,
     pub hidden: bool,
     pub hidden_at: Option<i64>,
@@ -162,6 +166,7 @@ impl Clone for NavSession {
             request_since: self.request_since,
             run_since: self.run_since,
             activity: self.activity,
+            shown_at: self.shown_at,
             archived: self.archived,
             hidden: self.hidden,
             hidden_at: self.hidden_at,
@@ -215,6 +220,10 @@ pub struct ViewInput {
     pub sessions: SharedSlice<Rc<NavSession>>,
     pub drafts: SharedSlice<NavDraft>,
     pub pins: SharedSlice<String>,
+    /// Personal patch: own projects and each fork's source key (`own_projects`, `forks`).
+    pub own_projects: Rc<super::own_projects::Doc>,
+    pub project_filter: Option<super::tab_filter::ProjectFilter>,
+    pub forks: Rc<HashMap<String, String>>,
     pub selected: Option<String>,
     pub now: i64,
     pub servers: SharedSlice<NavServer>,
@@ -237,6 +246,7 @@ impl ViewInput {
     /// moved for an unrelated field (e.g. `session.usage.updated` bumping `SessionInfo.cost`).
     pub fn same_as(&self, other: &Self) -> bool {
         self.now == other.now
+            && self.project_filter == other.project_filter
             && self.selected == other.selected
             && self.sessions.len() == other.sessions.len()
             && Rc::ptr_eq(&self.projects, &other.projects)
@@ -247,6 +257,8 @@ impl ViewInput {
             && rc_eq(&self.subagents, &other.subagents)
             && (Rc::ptr_eq(&self.user_sections, &other.user_sections) || self.user_sections == other.user_sections)
             && (Rc::ptr_eq(&self.group_order, &other.group_order) || self.group_order == other.group_order)
+            && rc_eq(&self.own_projects, &other.own_projects)
+            && rc_eq(&self.forks, &other.forks)
             && (self.sessions.ptr_eq(&other.sessions)
                 || self.sessions.iter().zip(other.sessions.iter()).all(|(a, b)| Rc::ptr_eq(a, b)))
     }
@@ -307,6 +319,8 @@ pub enum SectionHeading {
     Server { name: String },
     /// A person's own section (`tabs::sections`), drawn with side tabs' header.
     User { id: String, name: String },
+    /// Personal patch: an own project (`own_projects`), by its name.
+    Own { name: String },
     Running,
     Hidden,
 }
@@ -371,8 +385,12 @@ pub struct SubagentMore {
     pub parent_key: String,
     pub parent_uid: String,
     pub count: usize,
+    /// Personal patch: the most urgent state among the subagents the row gathers.
+    pub status: Status,
     pub depth: usize,
     pub expanded: bool,
+    /// Personal patch: bit `k` is set while the tree line of level `k` runs on below this row.
+    pub rails: u32,
 }
 
 impl SubagentMore {
@@ -395,6 +413,8 @@ pub struct SessionRow {
     /// How many times the row jumped within its section while shown (`view_model::carry_epochs`):
     /// each jump mounts it under a new key, so it fades out of its old slot and into its new one.
     pub epoch: u32,
+    /// Personal patch: bit `k` is set while the tree line of level `k` runs on below this row.
+    pub rails: u32,
 }
 
 impl SessionRow {

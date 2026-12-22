@@ -15,7 +15,7 @@ use opencode_ui::palette::Pal;
 use rune::{Color, El, Key, KeyEvent, Mods, Tx, col, el, icon, row, text};
 use rune_theme_opencode::icons as ic;
 
-use super::row::{Design, LINE_GAP, ROW_GAP, Shown, TWO_LINE_H, render_row, render_section_rows};
+use super::row::{Design, ROW_GAP, Shown, render_row, render_section_rows};
 use super::view_model::{HiddenMark, ListView, NavLine, Row, Section, SectionHeading, SectionKind};
 use super::DeferredFocus;
 use crate::view::{UI, UI_MED, UI_SMALL};
@@ -194,7 +194,7 @@ fn push_section_stops(out: &mut Vec<FocusStop>, sec: &Section, shelf: bool) {
             && !sr.more.is_empty()
         {
             let mut mores = sr.more.clone();
-            mores.sort_unstable_by(|a, b| b.depth.cmp(&a.depth));
+            mores.sort_by(|a, b| b.depth.cmp(&a.depth));
             for m in mores {
                 push(&|| r.vkey(&sec.id), m.element_key(), false);
             }
@@ -291,6 +291,9 @@ pub fn view(s: &App, p: &Pal) -> El {
             }))
             .child(search.on_press(App::open_session_search))
             .child(automations.on_press(|s: &mut App, tx: &mut Tx| crate::automations::toggle(s, tx)))
+            // Personal patch: the tab filters, as in the titlebar (`navigation::tab_filter`).
+            .child(action_btn(p, super::tab_filter::PROJECTS_KEY, &ic::FOLDER, "Projekte", false).on_press(|s: &mut App, tx: &mut Tx| super::tab_filter::open_projects(s, tx)))
+            .child(action_btn(p, super::tab_filter::GROUPS_KEY, &crate::view::sidebar::TAB_GROUPS, "Gruppen", false).on_press(|s: &mut App, tx: &mut Tx| super::tab_filter::open_groups(s, tx)))
     });
 
     let shelf_idx = settings.running_tray().then_some(list_view.shelf_idx).flatten();
@@ -517,6 +520,16 @@ pub fn view(s: &App, p: &Pal) -> El {
                             Some(SectionHeading::User { id, name }) => user_header(s, p, section, id, name),
                             _ => render_section_header(s, p, section, options),
                         };
+                        // Personal patch: a section's header is a place a dragged row can go.
+                        let el = if super::section_drag::on(s) && (section.kind == SectionKind::User || section.id == super::folds::REST) {
+                            let rect_key = format!("head:{}", section.id);
+                            el.on_layout_tx(move |s: &mut App, rect: [f32; 4], tx: &mut Tx| {
+                                tx.live_only();
+                                super::section_drag::note_rect(s, &rect_key, rect);
+                            })
+                        } else {
+                            el
+                        };
                         header = Some(el.focus_return("nav-sessions-panes"));
                         y += header_h;
                     }
@@ -653,11 +666,10 @@ fn row_height(r: &Row, design: Design) -> f32 {
     match r {
         Row::Draft(_) => 28.0,
         Row::Session(sr) => {
-            let base = if sr.hidden_until_reply {
-                if design.two_line() { TWO_LINE_H + LINE_GAP + 16.0 } else { TWO_LINE_H }
-            } else {
-                design.height()
-            };
+            // Personal patch: a top-level row carries a head line, a nested one is a single line
+            // (`row::render_session_row`), whatever Show on row says.
+            let _ = design;
+            let base = if sr.depth == 0 { super::row::HEAD_HEIGHT } else { 28.0 };
             base + sr.more.len() as f32 * (ROW_GAP + 28.0)
         }
     }

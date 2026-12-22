@@ -90,6 +90,7 @@ pub(crate) fn end_slot(p: &Pal, status: Option<TabItemStatus>, hover_hide: bool)
 }
 
 /// The remove ✕ of a section a person made.
+#[allow(dead_code)]
 fn remove_button(p: &Pal, id: &str) -> El {
     let id = id.to_owned();
     row()
@@ -107,8 +108,27 @@ fn remove_button(p: &Pal, id: &str) -> El {
         .child(icon(&ic::XMARK_SMALL, 14.0).color(p.icon_muted))
 }
 
+/// Personal patch: a section's +, a new session that joins it.
+fn new_in_button(p: &Pal, id: &str) -> El {
+    let id = id.to_owned();
+    row()
+        .key("new")
+        .role("button")
+        .label_static(t!("command.session.new"))
+        .help(t!("command.session.new"))
+        .size(super::row::SLOT, super::row::SLOT)
+        .center()
+        .radius(4.0)
+        .focus_inset(p)
+        .hover(p.hover)
+        .press(p.pressed)
+        .on_press(move |s: &mut App, tx: &mut Tx| sec::sessions::new_in(s, &id, tx))
+        .child(icon(&ic::PLUS, 14.0).color(p.icon_muted))
+}
+
 /// End slot for a removable section: swaps `status` for the remove ✕ on hover, or lays them
 /// side-by-side when `hover_none()` keeps ✕ permanently visible.
+#[allow(dead_code)]
 fn removable_end_slot(p: &Pal, id: &str, status: Option<TabItemStatus>) -> El {
     action_end_slot(p, status, remove_button(p, id))
 }
@@ -296,11 +316,13 @@ pub(crate) fn recent(s: &App, p: &Pal, key: &str, id: &str, name: &str, collapse
     rune::memo(key, ver, || {
         let head = section_head::motion(row().key(key).role("button").label(if collapsed { format!("{name} ({count})") } else { name.to_owned() }).expanded(!collapsed)
             .w_full().h(H).center_y().radius(section_head::RADIUS).focus_inset(p));
-        let slot = removable_end_slot(p, id, shown_status);
+        // Personal patch: the end slot starts a session in the section; its menu removes it.
+        let slot = action_end_slot(p, shown_status, new_in_button(p, id));
         let id: Rc<str> = Rc::from(id);
         let (toggle_id, rename_id, menu_id) = (Rc::clone(&id), Rc::clone(&id), id);
         head.hover(p.hover).pl(section_head::PAD_START).pr(section_head::PAD_END).gap(section_head::GAP)
-            .child(section_head::heading(name.to_owned(), section_head::heading_ink(p), Some(p.muted), false))
+            .child(section_head::small_heading(p, name.to_owned()))
+            .child(section_head::fold_mark(p, collapsed))
             .children(section_head::folded_count(s, p, collapsed, count))
             .child(el().grow(1.0))
             .child(section_head::tail(slot))

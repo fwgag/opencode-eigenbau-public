@@ -132,39 +132,13 @@ pub(crate) fn tile(pal: &Palette, body: Body<'_>, size: f32) -> El {
     lift(pal, surface, size).a11y_hidden()
 }
 
-/// Crisp `1..=9` soft-candy keycap shown immediately while Mod is held.
+/// The `1..=9` digit shown immediately while Mod is held.
+///
+/// Personal patch: plain quiet text in the tile's place, as every other key hint reads.
 pub fn shortcut(pal: &Palette, label: &str, size: f32) -> El {
-    let radius = size * RADIUS;
-    let font = TextStyle::new(size * 11.0 / 16.0, 600.0).lh(size).features("\"tnum\"");
-    if pal.forced {
-        return el()
-            .size(size, size)
-            .radius(radius)
-            .center()
-            .fill(pal.bg)
-            .box_shadow(Shadow { spread: 1.0, color: pal.ring, inset: true, ..Shadow::default() })
-            .child(text(label).key("avatar-label").font(font).color(pal.ink).a11y_hidden())
-            .a11y_hidden();
-    }
-    let dark = pal.dark;
-    let fill = if dark { w(0.10) } else { b(0.045) };
-    let dome_peak = if dark { w(0.32) } else { w(0.92) };
-    let (rim_hi, rim_lo) = if dark { (w(0.24), w(0.06)) } else { (b(0.09), b(0.18)) };
-    let digit_ink = if dark { w(0.94) } else { b(0.80) };
-    let ring = el().key("ring").absolute(0.0, 0.0).size(size, size).radius(radius).border_gradient(0.5, rim_hi, rim_lo);
-    let mut surface = el()
-        .size(size, size)
-        .radius(radius)
-        .center()
-        .fill(fill)
-        .child(dome_layer(size, radius, dome_peak))
-        .child(text(label).key("avatar-label").font(font).color(digit_ink).a11y_hidden())
-        .child(ring);
-    if !dark {
-        let k = size / 16.0;
-        surface = surface.box_shadow(Shadow { y: 0.5 * k, blur: 1.0 * k, color: b(0.10), ..Shadow::default() });
-    }
-    surface.a11y_hidden()
+    let font = TextStyle::new(size * 11.0 / 16.0, 440.0).lh(size).features("\"tnum\"");
+    let ink = if pal.forced { pal.ink } else if pal.dark { w(0.6) } else { b(0.55) };
+    el().size(size, size).center().child(text(label).key("avatar-label").font(font).color(ink).a11y_hidden()).a11y_hidden()
 }
 
 /// `a` at `aa` over `b` at `ba` in straight-alpha sRGB.

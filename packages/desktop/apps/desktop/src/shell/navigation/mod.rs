@@ -5,14 +5,21 @@
 pub mod archive;
 pub mod customize;
 pub mod drafts;
+pub mod folds;
+pub mod forks;
 pub mod hide;
 pub mod layout_editor;
 pub mod list;
 pub mod model;
+pub mod own_pending;
+pub mod own_projects;
 pub(crate) mod pin_drag;
 pub(crate) mod row;
+pub(crate) use row::own_logo;
 pub(crate) mod row_actions;
+pub(crate) mod section_drag;
 pub mod source;
+pub mod tab_filter;
 pub(crate) mod subagents;
 pub mod tabs;
 pub mod view_model;
@@ -145,7 +152,14 @@ pub(crate) enum DeferredFocus {
 #[derive(Default)]
 pub struct NavState {
     pub collapsed: model::Shared<HashSet<String>>,
+    pub tab_filter: Option<tab_filter::TabFilter>,
+    pub own_projects: own_projects::Doc,
+    pub own_pending: own_pending::Doc,
     pub subagents: Vec<(String, model::SubagentView)>,
+    /// Personal patch: drafts started from a section's +, each with its section's id.
+    pub section_drafts: Vec<(String, String)>,
+    /// Whether `--sections FILE` was looked at (`folds::harness`).
+    pub(crate) sections_arg: bool,
     pub layout_editor: Option<RowLayout>,
     pub(crate) reply_prune_stamp: std::cell::Cell<Option<ReplyPruneStamp>>,
     pub(crate) session_cache: std::cell::RefCell<source::SessionCache>,
@@ -297,7 +311,7 @@ fn section_rc_bytes(sec: &Rc<model::Section>, seen_bytes: &mut HashSet<usize>) -
                 .map_or(0, String::capacity)
                 .saturating_add(name.capacity())
                 .saturating_add(shelf.as_ref().map_or(0, |l| source::rc_str_bytes(&l.first_uid, seen_bytes))),
-            model::SectionHeading::Server { name } => name.capacity(),
+            model::SectionHeading::Server { name } | model::SectionHeading::Own { name } => name.capacity(),
             model::SectionHeading::User { id, name } => id.capacity().saturating_add(name.capacity()),
             model::SectionHeading::Status(_)
             | model::SectionHeading::Date(_)
@@ -406,6 +420,59 @@ impl NavState {
     }
 }
 
+/// Personal patch: the server and id of the listed session row `uid`.
+pub(crate) fn row_session(s: &App, uid: &str) -> Option<(opencode_kit::servers::ServerKey, String)> {
+    let (_, view) = cached_view(s);
+    let found = view.sections.iter().flat_map(|sec| sec.rows.iter()).find_map(|r| match r {
+        model::Row::Session(sr) if sr.uid() == uid => Some((sr.session.server.clone(), sr.session.id.as_str().to_owned())),
+        _ => None,
+    });
+    found
+}
+
+/// Personal patch: folds or unfolds the list's section `id`, as a press on its header does.
+pub(crate) fn fold_section(s: &mut App, id: &str, fold: bool) {
+    let c = &mut state_mut(s).collapsed;
+    let changed = if fold { c.insert(id.to_owned()) } else { c.remove(id) };
+    if changed {
+        folds::save(s, id);
+    }
+}
+
+/// Personal patch: the rows under the listed session `uid`. Unfolding opens them, then its row
+/// of subagents; folding goes back the same steps. With nothing left to fold, a fork or a
+/// subagent hands over to the session above it, which folds the rows it stood in.
+pub(crate) fn fold_rows(s: &mut App, uid: &str, unfold: bool, tx: &mut rune::Tx) {
+    let (input, view) = cached_view(s);
+    let rows = || view.sections.iter().flat_map(|sec| sec.rows.iter()).filter_map(|r| match r {
+        model::Row::Session(sr) => Some(sr),
+        model::Row::Draft(_) => None,
+    });
+    let Some(sr) = rows().find(|sr| sr.uid() == uid) else { return };
+    let key = sr.session.key.to_string();
+    if unfold {
+        if sr.subagents.is_some() {
+            subagents::unfold(s, &key);
+        }
+        return;
+    }
+    if sr.subagents.is_some() && subagents::fold(s, &key) {
+        return;
+    }
+    let subagent = sr.session.parent_id.is_some();
+    let above = match sr.session.parent_id.as_deref() {
+        Some(parent) => Some(nav_key(&sr.session.server, parent)),
+        None => input.forks.get(&key).cloned(),
+    };
+    let Some((above, above_uid)) = above.and_then(|key| rows().find(|sr| *sr.session.key == *key).map(|sr| (key, sr.uid().to_owned()))) else { return };
+    s.nav_select_uid(&above_uid, tx);
+    if subagent {
+        subagents::set_subagents(s, &above, false);
+    } else {
+        subagents::set_family(s, &above, false);
+    }
+}
+
 fn focus_in_panes(tx: &rune::Tx) -> bool {
     tx.focused().is_none_or(|f| {
         f == "nav-sessions-panes"
@@ -439,6 +506,8 @@ impl Feature<App> for NewNavigationFeature {
         builder.register_slot(&NEW_NAV);
         builder.register_slot(&pin_drag::PIN_DRAG);
         builder.register_slot(&pin_drag::PIN_LIVE);
+        builder.register_slot(&section_drag::SECTION_DRAG);
+        builder.register_slot(&section_drag::SECTION_LIVE);
         list::group_drag::register(builder);
         builder.register_overlay(
             OverlayRegistration::<App>::new(layout_editor::OVERLAY_ID).with_is_open(|s| state(s).layout_editor.is_some())
@@ -462,7 +531,8 @@ impl Feature<App> for NewNavigationFeature {
                     changed = true;
                 }
             }
-            changed |= pin_drag::poll(s) | list::group_drag::poll(s);
+            changed |= folds::harness(s);
+            changed |= pin_drag::poll(s) | list::group_drag::poll(s) | section_drag::poll(s);
             changed | archive::poll(s, now, tx)
         });
     }

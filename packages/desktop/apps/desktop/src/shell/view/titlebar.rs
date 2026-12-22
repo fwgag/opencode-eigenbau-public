@@ -147,17 +147,21 @@ pub(super) fn titlebar(s: &App, p: &Pal, cx: &mut Cx<App>) -> Option<El> {
         }
         return Some(built.build(&crate::palette::kit(p)).window_drag_thresholded());
     }
+    let bar = bar.leading(toggle_button(s, p, false, false));
     // `-me-0.5`: the first tab's avatar 10 from Search, past the row's gap and the tab's own inset (#63108).
     let settings_open = s.settings_open();
     let route = rune::Tracked::untracked(&s.route);
     let home_open = *route == Route::Home && *s.gestures.home_open && !settings_open;
     let auto_open = *route == Route::Automations && !settings_open;
+    let (projects_on, groups_on) = crate::shell::navigation::tab_filter::buttons_on(s);
     let nav_ver = (
         (p.theme, p.generation, p.dark, p.forced, p.readable, opencode_ui::readability::stamp()),
         opencode_i18n::locale().id(),
         crate::keymap::overrides::version(),
         home_open,
         auto_open,
+        // Personal patch: the tab filter's two buttons and Settings.
+        (projects_on, groups_on, settings_open),
     );
     let nav = rune::memo("titlebar-nav", nav_ver, || {
         row()
@@ -168,6 +172,14 @@ pub(super) fn titlebar(s: &App, p: &Pal, cx: &mut Cx<App>) -> Option<El> {
             .child(home_button(p, home_open))
             .child(search_button(p))
             .child(automations_button(p, auto_open))
+            .child(projects_button(p, projects_on))
+            .child(groups_button(p, groups_on))
+            .child(own_settings_button(p, settings_open))
+            .child(nav_button(p, "own-walk", "Walk", &OWN_WALK, false).help("Walk")
+                .on_press(|s: &mut App, tx: &mut Tx| s.run_command("modellwahl.walk", tx)))
+            .child(nav_button(p, "own-sleep", "Sleep", &OWN_SLEEP, false).help("Sleep")
+                .on_press(|s: &mut App, tx: &mut Tx| s.run_command("modellwahl.sleep", tx)))
+            .child(own_usage_button(p))
     });
     let pinned_bar = super::sidebar::pinned_area::horizontal(s, p);
     let (visible_indices, sections) = crate::shell::navigation::tabs::horizontal_strip_indices(s);
@@ -235,6 +247,78 @@ fn automations_button(p: &Pal, open: bool) -> El {
         .help(t!("automations.title"))
         .matched(NAV_AUTOMATIONS).matched_crop().motion(GLIDE)
         .on_press(|s: &mut App, tx: &mut Tx| crate::automations::toggle(s, tx))
+}
+
+/// Personal patch: two layers, the glyph of the manual groups' tab filter.
+pub(crate) static TAB_GROUPS: Icon = Icon {
+    name: "tab-filter-groups",
+    view: 16.0,
+    body: r#"<path d="M8 2.5L14 5.5L8 8.5L2 5.5L8 2.5ZM2.5 8.5L8 11.25L13.5 8.5M2.5 11L8 13.75L13.5 11" stroke-linecap="round" stroke-linejoin="round" stroke="currentColor"/>"#,
+};
+
+pub(crate) static OWN_WALK: Icon = Icon {
+    name: "own-walk",
+    view: 16.0,
+    body: r#"<path d="M10 2.4a1.2 1.2 0 1 1-2.4 0 1.2 1.2 0 1 1 2.4 0ZM3 8l1-2.3 4-1.1 2.2 2.9 2.7.7M8 4.6 6.7 9l3.5 2.1 1 3.4M6.7 9l-1.1 3.1-2.8 2.2" stroke-linecap="round" stroke-linejoin="round" stroke="currentColor"/>"#,
+};
+
+pub(crate) static OWN_SLEEP: Icon = Icon {
+    name: "own-sleep",
+    view: 16.0,
+    body: r#"<path d="M7.3 1.7A6.4 6.4 0 1 0 14.3 9 5.6 5.6 0 0 1 7.3 1.7Z" stroke-linejoin="round" stroke="currentColor"/>"#,
+};
+
+/// Personal patch: three bars, the glyph of the plans' usage.
+pub(crate) static OWN_USAGE: Icon = Icon {
+    name: "own-usage",
+    view: 16.0,
+    body: r#"<path d="M4 13V9.5M8 13V3M12 13V6.5" stroke-linecap="round" stroke-linejoin="round" stroke="currentColor"/>"#,
+};
+
+/// Rounded eight-tooth gear shared by both navigation layouts.
+pub(crate) static OWN_GEAR: Icon = Icon {
+    name: "own-settings-gear",
+    view: 24.0,
+    body: r#"<path fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" d="
+        M10.3 2.6 Q10.4 2 11 2 H13 Q13.6 2 13.7 2.6 L14 3.75 Q14.1 4.15 14.6 4.35 L15.57 4.75 Q16.05 4.97 16.42 4.74 L17.45 4.15
+        Q17.94 3.8 18.36 4.22 L19.78 5.64 Q20.2 6.06 19.85 6.56 L19.25 7.58 Q19.04 7.93 19.25 8.43 L19.65 9.4 Q19.83 9.89 20.26 10 L21.4 10.3
+        Q22 10.4 22 11 V13 Q22 13.6 21.4 13.7 L20.25 14 Q19.85 14.1 19.65 14.6 L19.25 15.57 Q19.03 16.05 19.26 16.42 L19.85 17.45
+        Q20.2 17.94 19.78 18.36 L18.36 19.78 Q17.94 20.2 17.44 19.85 L16.42 19.25 Q16.07 19.04 15.57 19.25 L14.6 19.65 Q14.11 19.83 14 20.26 L13.7 21.4
+        Q13.6 22 13 22 H11 Q10.4 22 10.3 21.4 L10 20.25 Q9.9 19.85 9.4 19.65 L8.43 19.25 Q7.95 19.03 7.58 19.26 L6.56 19.85
+        Q6.06 20.2 5.64 19.78 L4.22 18.36 Q3.8 17.94 4.15 17.44 L4.75 16.42 Q4.96 16.07 4.75 15.57 L4.35 14.6 Q4.17 14.11 3.74 14 L2.6 13.7
+        Q2 13.6 2 13 V11 Q2 10.4 2.6 10.3 L3.75 10 Q4.15 9.9 4.35 9.4 L4.75 8.43 Q4.97 7.95 4.74 7.58 L4.15 6.56
+        Q3.8 6.06 4.22 5.64 L5.64 4.22 Q6.06 3.8 6.56 4.15 L7.58 4.75 Q7.93 4.96 8.43 4.75 L9.4 4.35 Q9.89 4.17 10 3.74 Z
+        M15.4 12 A3.4 3.4 0 1 1 8.6 12 A3.4 3.4 0 1 1 15.4 12Z"/>"#,
+};
+
+/// Personal patch: Settings beside the tab filters; the sidebar has it in its footer.
+fn own_settings_button(p: &Pal, open: bool) -> El {
+    nav_button(p, "own-settings", "Einstellungen", &OWN_GEAR, open)
+        .help("Einstellungen")
+        .on_press(|s: &mut App, tx: &mut Tx| s.run_command("settings", tx))
+}
+
+/// Personal patch: the plans' usage, a popover of the own plugin (`modellwahl.usage`).
+fn own_usage_button(p: &Pal) -> El {
+    nav_button(p, "own-usage", "Nutzung", &OWN_USAGE, false)
+        .help("Nutzung")
+        .on_press(|s: &mut App, tx: &mut Tx| s.run_command("modellwahl.usage", tx))
+}
+
+/// Personal patch: the tab filter by project (`navigation::tab_filter`).
+fn projects_button(p: &Pal, on: bool) -> El {
+    use crate::shell::navigation::tab_filter;
+    nav_button(p, tab_filter::PROJECTS_KEY, "Projekte", &ic::FOLDER, on)
+        .help("Projekte")
+        .on_press(|s: &mut App, tx: &mut Tx| tab_filter::open_projects(s, tx))
+}
+
+/// Personal patch: the tab filter by manual group (`navigation::tab_filter`).
+fn groups_button(p: &Pal, on: bool) -> El {
+    use crate::shell::navigation::tab_filter;
+    nav_button(p, tab_filter::GROUPS_KEY, "Gruppen", &TAB_GROUPS, on)
+        .help("Gruppen")
+        .on_press(|s: &mut App, tx: &mut Tx| tab_filter::open_groups(s, tx))
 }
 
 fn home_button(p: &Pal, open: bool) -> El {

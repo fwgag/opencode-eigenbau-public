@@ -383,7 +383,7 @@ fn status_mark(p: &Pal, st: NarrowTabStatus) -> El {
     let mark = match st {
         NarrowTabStatus::Busy => tab_busy_glyph(&kit(p), 14.0),
         NarrowTabStatus::Attention => dot(p.warning),
-        NarrowTabStatus::Unread => dot(p.bg_accent),
+        NarrowTabStatus::Unread => dot(p.success),
         NarrowTabStatus::Failed => dot(p.danger),
     };
     row().key("status").size(20.0, 20.0).center().child(mark)

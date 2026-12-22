@@ -184,7 +184,13 @@ fn hydrate_store(s: &mut App, store: Store) {
             s.composer_ext.pickers.clear_items_cache();
         }
         Store::Pins => crate::tabs::pins::restore(s),
-        Store::Sections => crate::tabs::sections::restore(s),
+        Store::Sections => {
+            crate::tabs::sections::restore(s);
+            // Personal patch: the own projects and pending marks load beside the sections.
+            crate::shell::navigation::own_projects::restore(s);
+            crate::shell::navigation::own_pending::restore(s);
+            crate::shell::navigation::folds::restore(s);
+        }
         Store::NavSubagents => crate::shell::navigation::subagents::restore(s),
         Store::OpenIn => s.load_open_in(),
         Store::WrapPrefs => {

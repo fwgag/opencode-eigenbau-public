@@ -13,11 +13,11 @@ use std::rc::Rc;
 use opencode_ui::video_overlay::{self, speed, Effect, Event as OverlayEvent, Overlay};
 use opencode_ui::virtual_key::format_index_key;
 use rune_markdown::{Event, Tag};
-use rune::{Direction, El, Player, PlayerState, Tx, col, el, icon, text};
+use rune::{Color, El, Player, PlayerState, SurfaceFit, TextStyle, Tx, col, el, icon, text};
 
 use crate::media::{
-    ClipFace, ClipKind, ClipSlots, PLAY_ICON, ReplyMediaLoad, failed_clip_button, inline_play_pill,
-    parse::{format_reference_defs, has_visible_markdown, markdown_parser, middle_truncate},
+    ClipFace, ClipKind, ClipSlots, PLAY_ICON, Poster, ReplyMediaLoad, failed_clip_button, format_clock,
+    parse::{format_reference_defs, has_visible_markdown, markdown_parser},
 };
 use crate::{TimelineHost, palette::Pal};
 
@@ -48,10 +48,13 @@ struct Presentation {
     length: Option<f64>,
     shown: bool,
     inspecting: bool,
-    compact: bool,
+    fit: u8,
     speed: speed::State,
     rate: f32,
     accessible_second: Option<u64>,
+    /// Personal patch: what the sound button shows.
+    muted: bool,
+    sound: Option<bool>,
 }
 
 struct Clip {
@@ -93,7 +96,8 @@ impl Clip {
         let next = Presentation {
             face: ClipFace::of(&self.player), size: self.player.natural_size(), length: self.player.duration(),
             speed: self.speed.get(), rate: self.player.rate(),
-            inspecting: self.track.dragging(), shown: self.shown(), compact: self.track.compact(&self.player),
+            muted: self.player.muted(), sound: self.player.has_sound(),
+            inspecting: self.track.dragging(), shown: self.shown(), fit: self.track.fit(&self.player),
             accessible_second: tx.assistive_technology().then(|| self.track.position(&self.player) as u64),
         };
         let last = self.reported.replace(Some(next));
@@ -123,6 +127,8 @@ impl Clips {
         self.slots.pause_prefix(session, key_prefix, |c| &c.player);
     }
 
+    pub(crate) fn invalidate(&self) { self.slots.invalidate(); }
+
     pub(crate) fn finish_loading(&self, key: &crate::media::ClipKey, token: u64, href: String, source: Option<String>) -> bool {
         self.slots.finish_loading(key, token, href, source)
     }
@@ -150,7 +156,8 @@ impl Clips {
         let loading = self.slots.is_loading(&key, path);
         let click_path = path.to_owned();
         let click_folder = folder_hint.map(str::to_owned);
-        gallery_play_tile(p, index, display_path, name, loading, size).on_press(move |s: &mut S, tx: &mut Tx| {
+        let poster = s.reply_video_poster(session, path, folder_hint, Some(lookup));
+        gallery_play_tile(index, display_path, loading, size, poster.as_ref()).on_press(move |s: &mut S, tx: &mut Tx| {
             let Some(token) = s.media_store_mut().videos.slots.begin_loading(key.clone(), click_path.clone()) else {
                 tx.live_only();
                 return;
@@ -214,20 +221,17 @@ impl Clips {
         }
         let loading = self.slots.is_loading(&key, href);
         let play = opencode_i18n::t!("rune.video.playInline");
-        let shown_path = middle_truncate(display_path, 56);
         let click_href = href.clone();
-        inline_play_pill(
-            p,
-            format!("clip-play-{at}"),
-            None,
-            false,
-            format!("{play}: {display_path}"),
-            display_path.clone(),
-            &PLAY_ICON,
-            play.to_owned(),
-            shown_path,
-            loading,
-        )
+        // Personal patch: the tile the movie plays in, showing its first picture until it does.
+        let poster = s.reply_video_poster(session, href, None, None);
+        let ratio = poster.as_ref().map_or(16.0 / 9.0, Poster::aspect).clamp(9.0 / 16.0, 3.0);
+        el().key(format!("clip-play-{at}"))
+            .w_full().max_w(420.0 * ratio).aspect_ratio(ratio).self_center()
+            .radius(10.0).clip_rounded(10.0).continuous_corners()
+            .box_shadow(Pal::ring_in(p.border_muted))
+            .role("button").focusable(true).cursor(rune::Cursor::Pointer)
+            .label(format!("{play}: {display_path}")).help(display_path.clone())
+            .child(poster_face(poster.as_ref(), loading))
         .on_press(move |s: &mut S, tx: &mut Tx| {
             let Some(token) = s.media_store_mut().videos.slots.begin_loading(key.clone(), click_href.clone()) else {
                 tx.live_only();
@@ -248,46 +252,44 @@ impl Clips {
     }
 }
 
-#[inline(never)]
-fn gallery_play_tile(p: &Pal, index: usize, display_path: &str, name: &str, loading: bool, size: (f32, f32)) -> El {
-    let play = opencode_i18n::t!("rune.video.playInline");
-    let shown_path = middle_truncate(display_path, 48);
+const CHIP: TextStyle = TextStyle::new(11.0, 550.0).lh(16.0);
+
+/// Personal patch: what a movie shows before it plays, filling its tile: its first picture once
+/// there is one, on a quiet dark ground until then, the round play button, and its length.
+fn poster_face(poster: Option<&Poster>, loading: bool) -> El {
     let badge = if loading {
-        rune_kit::Loader::new().size(16.0).color(p.text).build(&crate::palette::kit(p))
+        el().size(20.0, 20.0).radius(10.0).border(2.0, Color::WHITE.alpha(0.7))
     } else {
-        icon(&PLAY_ICON, 16.0).color(p.text)
+        icon(&PLAY_ICON, 24.0).color(Color::WHITE)
     };
+    let mut face = el().key("poster").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).center().fill(Color::BLACK.alpha(0.86));
+    if let Some(poster) = poster {
+        face = face.child(el().key("picture").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
+            .pixels_fit(poster.image.pixels(), SurfaceFit::Fill).inert());
+    }
+    face = face.child(el().key("play").size(56.0, 56.0).radius(28.0).fill(Color::BLACK.alpha(0.45)).center()
+        .box_shadow(Pal::ring_in(Color::WHITE.alpha(0.18))).inert().child(badge));
+    if let Some(poster) = poster.filter(|poster| poster.length >= 0.5) {
+        face = face.child(el().key("length").pin(None, None, Some(8.0), Some(8.0)).h(20.0).px(6.0).center()
+            .radius(5.0).fill(Color::BLACK.alpha(0.55)).inert()
+            .child(text(format_clock(poster.length.round() as u64)).font(CHIP.features("'tnum' 1")).color(Color::WHITE)));
+    }
+    face
+}
+
+#[inline(never)]
+fn gallery_play_tile(index: usize, display_path: &str, loading: bool, size: (f32, f32), poster: Option<&Poster>) -> El {
+    let play = opencode_i18n::t!("rune.video.playInline");
     let mut key_buf = [0u8; 32];
-    col()
+    el()
         .key(format_index_key(b"gallery-clip-play-", index, &mut key_buf))
         .size(size.0, size.1)
-        .center()
-        .gap(6.0)
-        .px(12.0)
-        .fill(p.layer2)
-        .hover(p.hover)
-        .press(p.pressed)
-        .border(1.0, p.border_muted)
         .role("button")
         .focusable(true)
+        .cursor(rune::Cursor::Pointer)
         .label(format!("{play}: {display_path}"))
         .help(display_path.to_owned())
-        .child(el().size(36.0, 36.0).radius(18.0).fill(p.layer3).center().child(badge))
-        .child(
-            text(name.to_owned())
-                .font(crate::style::UI)
-                .color(p.text)
-                .max_w((size.0 - 24.0).max(40.0))
-                .truncate_fade(),
-        )
-        .child(
-            text(shown_path)
-                .font(crate::style::UI_SMALL)
-                .color(p.muted)
-                .dir(Direction::Ltr)
-                .max_w((size.0 - 24.0).max(40.0))
-                .truncate_fade(),
-        )
+        .child(poster_face(poster, loading))
 }
 
 pub(crate) fn reply<S: TimelineHost>(s: &S, p: &Pal, session: &str, row_key: &str, src: &str, streaming: bool, render: impl Fn(Range<usize>, &str) -> El) -> Option<El> {

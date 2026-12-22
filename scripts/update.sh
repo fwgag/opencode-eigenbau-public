@@ -44,8 +44,8 @@ branch="opencode-$tag"
 if git -c merge.conflictStyle=zdiff3 -c merge.renameLimit=20000 merge --no-ff --quiet -m "OpenCode $tag" upstream; then
   echo "OpenCode $tag ist ohne Konflikte auf dem Zweig $branch zusammengeführt."
 else
-  echo
-  echo "Konflikte in $(git diff --name-only --diff-filter=U | wc -l | tr -d ' ') Dateien:"
-  git diff --name-only --diff-filter=U
+  files=$(git diff --name-only --diff-filter=U)
+  [ -n "$files" ] || exit 1
+  printf '\nKonflikte in %s Dateien auf dem Zweig %s:\n%s\n' "$(wc -l <<< "$files" | tr -d ' ')" "$branch" "$files"
   exit 2
 fi

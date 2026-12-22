@@ -15,15 +15,15 @@ use crate::metrics_cache::StampCache;
 use crate::palette::Pal;
 
 /// Label typography for [`Size::Md`] (`18×18`): 11 pt weight 530, tabular/lining figures.
-pub const LABEL_MD: TextStyle = TextStyle::new(11.0, 530.0)
-    .lh(11.0)
-    .tracking(0.05)
+pub const LABEL_MD: TextStyle = TextStyle::new(12.0, 440.0)
+    .lh(16.0)
+    .tracking(0.0)
     .features("\"tnum\", \"lnum\"");
 
 /// Label typography for [`Size::Sm`] (`15×15`): 10 pt weight 530, tabular/lining figures.
-pub const LABEL_SM: TextStyle = TextStyle::new(10.0, 530.0)
-    .lh(10.0)
-    .tracking(0.05)
+pub const LABEL_SM: TextStyle = TextStyle::new(11.0, 440.0)
+    .lh(14.0)
+    .tracking(0.0)
     .features("\"tnum\", \"lnum\"");
 
 /// How far horizontal optical centering leans from a glyph's ink bounds toward its centre of mass
@@ -181,8 +181,9 @@ impl Size {
     #[inline]
     pub const fn metrics(self) -> (f32, f32, f32, f32, TextStyle) {
         match self {
-            Self::Sm => (15.0, 4.0, 3.5, 2.5, LABEL_SM),
-            Self::Md => (18.0, 5.0, 4.0, 3.0, LABEL_MD),
+            // Personal patch: plain keys sit 1 pt apart, as in a macOS menu.
+            Self::Sm => (15.0, 0.0, 0.0, 1.0, LABEL_SM),
+            Self::Md => (18.0, 0.0, 0.0, 1.0, LABEL_MD),
         }
     }
 
@@ -223,20 +224,18 @@ pub enum Tone {
 /// single neutral hue temperature and caps brighten cleanly over hovered surfaces.
 #[inline]
 pub fn fill(p: &Pal, tone: Tone) -> Color {
-    match tone {
-        Tone::Row => p.text.alpha(if p.dark { 0.082 } else { 0.062 }),
-        Tone::Selected => p.text.alpha(if p.dark { 0.135 } else { 0.098 }),
-        Tone::Quiet => p.text.alpha(if p.dark { 0.05 } else { 0.04 }),
-        Tone::Outline => Color::TRANSPARENT,
-    }
+    // Personal patch: keys are plain text on every surface.
+    let _ = (p, tone);
+    Color::TRANSPARENT
 }
 
 /// Foreground glyph ink for `tone`.
 #[inline]
 pub fn ink(p: &Pal, tone: Tone) -> Color {
     match tone {
-        Tone::Row | Tone::Outline => p.muted,
-        Tone::Selected => p.text,
+        Tone::Row => p.muted,
+        // A lit row's keys and the picked digit read in the text's ink.
+        Tone::Selected | Tone::Outline => p.text,
         Tone::Quiet => p.faint,
     }
 }
@@ -378,49 +377,29 @@ fn fallback_offset(upper: &str, ratio: f32) -> (f32, f32) {
     (0.0, dy * ratio)
 }
 
-/// Renders a single keycap (`"⌘"`, `"`"`, `"Esc"`, `"Ctrl"`).
-pub fn cap(p: &Pal, label: &str, size: Size, tone: Tone) -> El {
-    let (side, pad, radius, _, font) = size.metrics();
-    let (glyph, dx, dy, single) = if let &[byte] = label.as_bytes()
-        && byte.is_ascii()
-    {
-        let buf = [byte.to_ascii_uppercase()];
-        // A single ASCII byte is always valid UTF-8.
-        let upper = std::str::from_utf8(&buf).unwrap_or(label);
-        let (dx, dy) = optical_offset(upper, font);
-        (text(upper), dx, dy, true)
-    } else if label.is_empty() {
-        (text(""), 0.0, 0.0, true)
-    } else if label.is_ascii() && label.len() <= 32 {
-        let mut buf = [0u8; 32];
-        for (dst, &src) in buf.iter_mut().zip(label.as_bytes()) {
-            *dst = src.to_ascii_uppercase();
-        }
-        // All bytes are ASCII, so UTF-8 validation always succeeds.
-        let upper = std::str::from_utf8(&buf[..label.len()]).unwrap_or(label);
-        (text(upper), 0.0, 0.0, false)
-    } else if label.is_ascii() {
-        (text(label.to_ascii_uppercase()), 0.0, 0.0, false)
+/// Personal patch: a key's label as it reads in a macOS menu. One letter is upper case; a word
+/// (`Esc`, `Tab`, `Ctrl`) keeps its case.
+fn plain_label(label: &str) -> std::borrow::Cow<'_, str> {
+    if is_at_most_one_char(label) && label.chars().any(char::is_lowercase) {
+        std::borrow::Cow::Owned(label.to_uppercase())
     } else {
-        let upper = label.to_uppercase();
-        let (dx, dy) = optical_offset(&upper, font);
-        let single = is_at_most_one_char(&upper);
-        (text(upper), dx, dy, single)
-    };
-    let glyph = glyph.font(font).color(ink(p, tone)).offset(dx, dy);
-    let box_el = if single {
-        row().w(side).h(side)
-    } else {
-        row().h(side).min_w(side).px(pad)
-    };
-    let box_el = box_el.center().radius(radius).fill(fill(p, tone)).child(glyph);
-    if tone == Tone::Outline {
-        box_el.box_shadow(Pal::ring_in(p.q.border_strong))
-    } else if p.forced {
-        box_el.box_shadow(Pal::ring_in(p.border))
-    } else {
-        box_el
+        std::borrow::Cow::Borrowed(label)
     }
+}
+
+/// Side padding of a word key, so two words in a chord read apart.
+const WORD_PAD: f32 = 2.0;
+
+/// Renders a single key (`"⌘"`, `"`"`, `"Esc"`, `"Ctrl"`).
+///
+/// Personal patch: quiet text as in a macOS menu, with no box and no fill. The key stays as tall
+/// as the keycap it replaces, so rows keep their height.
+pub fn cap(p: &Pal, label: &str, size: Size, tone: Tone) -> El {
+    let (side, _, _, _, font) = size.metrics();
+    let shown = plain_label(label);
+    let word = !is_at_most_one_char(&shown);
+    let glyph = text(shown.into_owned()).font(font).color(ink(p, tone));
+    row().h(side).px(if word { WORD_PAD } else { 0.0 }).center().child(glyph)
 }
 
 /// Renders a left-to-right chord of keycaps (`["⌥", "⌘", "B"]`, `["Ctrl", "Shift", "P"]`).
@@ -442,34 +421,16 @@ fn chord_inner(size: Size, next: &mut dyn FnMut() -> Option<El>) -> El {
     r
 }
 
-/// Exact laid-out width in points of a single [`cap`].
+/// Exact laid-out width in points of a single [`cap`], rounded up so a row that reserves it
+/// never clips the key.
 pub fn cap_width(label: &str, size: Size) -> f32 {
-    let (side, pad, _, _, font) = size.metrics();
-    if label.is_ascii() {
-        if label.len() <= 1 {
-            return side;
-        }
-        let mut buf = [0u8; 32];
-        if label.len() <= buf.len() {
-            for (dst, &src) in buf.iter_mut().zip(label.as_bytes()) {
-                *dst = src.to_ascii_uppercase();
-            }
-            // All bytes are ASCII, so UTF-8 validation always succeeds.
-            let upper = std::str::from_utf8(&buf[..label.len()]).unwrap_or(label);
-            return (rune::text::measure(upper, &[], font, None).0 + 2.0 * pad).max(side);
-        }
-    } else if let Some(ch) = single_char(label) {
-        let mut up = ch.to_uppercase();
-        if up.next().is_some() && up.next().is_none() {
-            return side;
-        }
+    let font = size.font();
+    let shown = plain_label(label);
+    if shown.is_empty() {
+        return 0.0;
     }
-    let upper = label.to_uppercase();
-    if is_at_most_one_char(&upper) {
-        side
-    } else {
-        (rune::text::measure(&upper, &[], font, None).0 + 2.0 * pad).max(side)
-    }
+    let pad = if is_at_most_one_char(&shown) { 0.0 } else { 2.0 * WORD_PAD };
+    (rune::text::measure(&shown, &[], font, None).0 + pad).ceil()
 }
 
 /// Exact laid-out width in points of [`chord`], used by palette and composer truncation math.

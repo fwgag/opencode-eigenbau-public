@@ -3,8 +3,11 @@
 pub use opencode_feature_files::*;
 
 pub(crate) mod pdf;
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) mod poster;
 pub(crate) mod pose;
 pub(crate) mod reply;
+pub(crate) mod tool_paths;
 pub(crate) mod split;
 
 pub(crate) use self::pose::{
@@ -134,6 +137,10 @@ impl FilesHost for App {
                 .or_else(|| key.is_sidecar().then(crate::servers::runtime::own_server).flatten().map(|s| s.base))?
         };
         Some((base, dir))
+    }
+
+    fn session_tool_paths(&self, sid: &str, codes: &[String]) -> Vec<String> {
+        tool_paths::named(self, sid, codes, &self.home_directory())
     }
 
     fn session_physical_directory(&self, sid: &str) -> Option<String> {
@@ -610,6 +617,8 @@ impl Feature<App> for FilesFeature {
         #[cfg(not(all(target_arch = "wasm32", rune_wasm_split)))]
         builder.register_slot(&FILES);
         builder.register_slot(&pdf::PDF_PREVIEWS);
+        #[cfg(not(target_arch = "wasm32"))]
+        builder.register_slot(&poster::POSTERS);
         builder.register_overlay(
             opencode_kernel::OverlayRegistration::<App>::new("overlay.files.video")
                 .with_render(crate::overlays::layer::MEDIA_LIGHTBOX, |s, cx| {

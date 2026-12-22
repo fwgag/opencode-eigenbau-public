@@ -19,8 +19,11 @@ pub async fn execute_job(server: &Server, job: FilesJob) -> FilesReply {
             let exists = code_paths::execute_check_code_path(server, &directory, &target).await;
             FilesReply::CodePathChecked { session_id, server_base, directory, doc_path, code, exists }
         }
-        FilesJob::ResolveCodeLink { session_id, server_base, directory, path, code, lines } => {
-            let target = code_paths::execute_resolve_code_link(server, &directory, &path).await;
+        FilesJob::ResolveCodeLink { session_id, server_base, directory, path, code, lines, known } => {
+            let mut target = code_paths::execute_resolve_code_link(server, &directory, &path).await;
+            if target.is_none() {
+                target = code_paths::tool_path(server, &directory, &path, &known).await;
+            }
             FilesReply::CodeLinkResolved { session_id, server_base, directory, code, lines, target }
         }
     }

@@ -43,7 +43,26 @@ pub enum Seg {
         code: Range<usize>,
         /// Its closing fence hasn't come yet.
         open: bool,
+        /// Personal patch: the fence's language, `ui` for an outline.
+        lang: &'static str,
     },
+}
+
+/// Personal patch: the fences a plugin draws in a reply's place of a code block: a live page, a
+/// chart and an image. `ui-html` starts with `ui`, so a scan for an outline's fence finds it;
+/// the scans below and `text_scan_bytes` know the other names too.
+pub const PAGE_LANGS: [&str; 3] = ["ui-html", "plotly", "inline-image"];
+
+/// How such a fence or an outline's opens: after its three marks.
+const FENCE_NAMES: [&str; 3] = ["ui", "plotly", "inline-image"];
+const FENCE_MARKS: [&str; 6] = ["```ui", "~~~ui", "```plotly", "~~~plotly", "```inline-image", "~~~inline-image"];
+
+fn has_fence_mark(body: &str) -> bool {
+    FENCE_MARKS.iter().any(|mark| body.contains(mark))
+}
+
+fn page_lang(lang: &str) -> Option<&'static str> {
+    PAGE_LANGS.iter().copied().find(|page| lang.eq_ignore_ascii_case(page))
 }
 
 /// Space around an outline, as Markdown spaces a code block (rune-kit's `margins`).
@@ -59,13 +78,14 @@ fn may_open_ui(line: &str) -> bool {
     let t = line.trim_start_matches(' ');
     let Some(c) = t.chars().next().filter(|c| matches!(c, '`' | '~')) else { return false };
     let n = t.chars().take_while(|&x| x == c).count();
-    n >= 3 && "ui".starts_with(t[n..].trim_end())
+    let rest = t[n..].trim_end();
+    n >= 3 && FENCE_NAMES.iter().any(|name| name.starts_with(rest))
 }
 
 /// Whether `body` contains a ```` ```ui ```` / `~~~ui` outline or (while `streaming`) ends on an
 /// incomplete line that may yet open one.
 pub fn may_have_ui(body: &str, streaming: bool) -> bool {
-    if body.contains("```ui") || body.contains("~~~ui") {
+    if has_fence_mark(body) {
         return true;
     }
     if streaming && !body.ends_with('\n') {
@@ -80,13 +100,13 @@ pub fn may_have_ui(body: &str, streaming: bool) -> bool {
 pub fn split(body: &str, streaming: bool) -> Option<Vec<Seg>> {
     let tail_at = if streaming && !body.ends_with('\n') { body.rfind('\n').map_or(0, |i| i + 1) } else { body.len() };
     let tail_opens = may_open_ui(&body[tail_at..]);
-    if !tail_opens && !body.contains("```ui") && !body.contains("~~~ui") {
+    if !tail_opens && !has_fence_mark(body) {
         return None;
     }
     let blocks = rune_parts::parse_note(body, streaming);
     let in_fence = matches!(blocks.last(), Some(rune_parts::Block::Ui { open: true, .. } | rune_parts::Block::Fence { open: true, .. }));
     let held = tail_opens && !in_fence;
-    if !held && !blocks.iter().any(|b| matches!(b, rune_parts::Block::Ui { .. })) {
+    if !held && !blocks.iter().any(|b| matches!(b, rune_parts::Block::Ui { .. }) || matches!(b, rune_parts::Block::Fence { lang, .. } if page_lang(lang).is_some())) {
         return None;
     }
     let starts = line_starts(body);
@@ -95,7 +115,11 @@ pub fn split(body: &str, streaming: bool) -> Option<Vec<Seg>> {
     let mut out = Vec::new();
     let mut at = 0;
     for b in blocks {
-        let rune_parts::Block::Ui { line, src, nodes, open } = b else { continue };
+        let (line, src, nodes, open, lang) = match b {
+            rune_parts::Block::Ui { line, src, nodes, open } => (line, src, nodes, open, "ui"),
+            rune_parts::Block::Fence { line, lang, body, open } if page_lang(&lang).is_some() => (line, body, Vec::new(), open, page_lang(&lang).unwrap_or("ui-html")),
+            _ => continue,
+        };
         let fence = start(line - 1);
         if !body[at..fence].trim().is_empty() {
             out.push(Seg::Md(at..fence));
@@ -103,7 +127,7 @@ pub fn split(body: &str, streaming: bool) -> Option<Vec<Seg>> {
         let rows = src.split_inclusive('\n').count();
         let close = if open { body.len() } else { start(line + rows + 1) };
         let src_at = start(line);
-        out.push(Seg::Ui { at: fence..close, src_at, line, nodes, code: src_at..(src_at + src.len()).min(body.len()), open });
+        out.push(Seg::Ui { at: fence..close, src_at, line, nodes, code: src_at..(src_at + src.len()).min(body.len()), open, lang });
         at = close;
     }
     if at < end && !body[at..end].trim().is_empty() {
@@ -209,7 +233,7 @@ pub fn reply_in<S: TimelineHost>(s: &S, p: &Pal, session: &str, scope: &str, hit
                 let el = if i == 0 { el } else { with_u64_key("md-", r.start as u64, |k| el.key(k)) };
                 (el, md_edges(&src[r]))
             }
-            Seg::Ui { at, src_at, line, nodes, code, open } => {
+            Seg::Ui { at, src_at, line, nodes, code, open, lang } => {
                 let marks: Vec<inline::Mark> = hits_in(hits, &at).into_iter().map(|(i, m, on)| (ordinal(i), shift(m, at.start), on)).collect();
                 let lines: Vec<(usize, u64)> = nodes_lines(&nodes);
                 let ui_fade = if animate && (!streaming || (open && i + 1 == count)) { fade } else { 0.0 };
@@ -223,9 +247,14 @@ pub fn reply_in<S: TimelineHost>(s: &S, p: &Pal, session: &str, scope: &str, hit
                 let mut outline_buf = [0u8; 32];
                 let outline_key = format_index_key(b"outline-", line, &mut outline_buf);
                 let outline_key: &str = &outline_key;
-                let outline = rune::memo(outline_key, ver, || inline::outline::<S>(p, hit_row_key, src, src_at, &nodes, width, ui_fade, marks.clone()));
+                let outline = if lang == "ui" {
+                    rune::memo(outline_key, ver, || inline::outline::<S>(p, hit_row_key, src, src_at, &nodes, width, ui_fade, marks.clone()))
+                } else {
+                    // Personal patch: a page's own view is its code, which shows while no plugin draws it.
+                    markdown_styled::<S>(p, &src[at.clone()], ui_fade, false, markdown_style(p, p.text, width), &[], crate::copied::current(s), None, chips, None, links.clone())
+                };
                 // The plugin that renders `ui` blocks places the outline (`ui.genUi`), or keeps the code.
-                let outline = s.code_block(p, "ui", outline_key, &src[code], streaming && open, version, outline).unwrap_or_else(|| markdown_styled::<S>(p, &src[at.clone()], ui_fade, false, markdown_style(p, p.text, width), &[], crate::copied::current(s), None, chips, None, links.clone()));
+                let outline = s.code_block(p, lang, outline_key, &src[code], streaming && open, version, outline).unwrap_or_else(|| markdown_styled::<S>(p, &src[at.clone()], ui_fade, false, markdown_style(p, p.text, width), &[], crate::copied::current(s), None, chips, None, links.clone()));
                 // A pane that gains a sibling while it streams springs to its new width.
                 let slot = with_u64_key("ui-", line as u64, |k| col().key(k)).w_full();
                 let slot = if animate && streaming && open { slot.animate_layout() } else { slot };

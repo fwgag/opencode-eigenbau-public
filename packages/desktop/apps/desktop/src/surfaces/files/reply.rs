@@ -245,7 +245,8 @@ fn media_preview(app: &App, session: Option<&str>, href: &str, allow_audio: bool
 /// Decides on reply display whether a standalone video link shows a click-to-load play control.
 /// **No video in a reply ever loads without a user click** (neither inside-workspace nor
 /// outside-workspace), keeping cloned-repo bytes out of in-process OS demuxers/decoders until
-/// clicked. Returns the real sanitized display path shown on the control with zero disk or
+/// clicked. (Personal patch: the first picture its tile shows before that is taken in the browser
+/// engine's sandboxed processes, never in this one: `poster`.) Returns the real sanitized display path shown on the control with zero disk or
 /// network I/O on display. `http(s)` video links stay ordinary links and open in the browser pane.
 pub(crate) fn video(app: &App, session: &str, href: &str) -> Option<String> {
     media_preview(app, Some(session), href, false).map(|(shown, _)| shown)
@@ -448,6 +449,24 @@ fn try_load_media(app: &App, session: Option<&str>, href: &str, allow_audio: boo
     }
 }
 
+/// Personal patch: the verified local file a tile's first picture is taken from: the one a
+/// press on its Play would play, checked the same way (`try_load_media`). `lookup` is `None` for
+/// a link and the gallery's setting for a name in inline code. Nothing for a file that would
+/// stream or download: only a file on this machine is shown before a press.
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn poster_source(app: &App, session: &str, path: &str, folder: Option<&str>, lookup: Option<bool>) -> Option<String> {
+    let local = |found: Result<MediaResolution, LoadMediaError>| match found {
+        Ok(MediaResolution::Ready(src)) if !src.contains("://") => Some(src),
+        _ => None,
+    };
+    let Some(lookup) = lookup else { return local(try_load_media(app, Some(session), path, false)) };
+    let sid = resolve_session(app, Some(session)).map(str::to_owned);
+    let dir = sid.as_deref().map(|id| super::app_link_directory(app, id));
+    session_view::media::parse::candidate_paths(dir.as_deref(), path, folder, lookup)
+        .into_iter()
+        .find_map(|cand| local(try_load_media(app, sid.as_deref(), &cand, false)))
+}
+
 #[cfg(not(target_arch = "wasm32"))]
 fn spawn_auth_media_load(
     app: &App,
@@ -621,7 +640,24 @@ pub(crate) fn menu(app: &mut App, href: &str, press: PointerPress, tx: &mut Tx) 
     };
     // Verify local fixed drive / MNT_LOCAL and zero reparse points BEFORE touching disk so
     // right-clicking a mapped drive, subst-to-UNC, junction, or autofs link never leaks credentials.
-    let Ok(verified) = browser_policy::verify_local_path(&path) else { return false };
+    let mut verified = browser_policy::verify_local_path(&path).ok().filter(|v| v.is_file || v.is_dir);
+    // Personal patch: code naming a file the session's folder does not hold, which a tool call
+    // of the session named: the menu is that file's.
+    if verified.is_none()
+        && let Some(code) = href.strip_prefix(opencode_ui::style::CODE_LINK)
+        && let Some(sid) = app.active_session_id().map(str::to_owned)
+    {
+        let home = app.home_directory().into_owned();
+        let mut found = super::tool_paths::named(app, &sid, &[code.trim().to_owned()], &home)
+            .into_iter()
+            .filter_map(|p| browser_policy::verify_local_path(&p).ok())
+            .filter(|v| v.is_file || v.is_dir);
+        verified = match (found.next(), found.next()) {
+            (Some(one), None) => Some(one),
+            _ => None,
+        };
+    }
+    let Some(verified) = verified else { return false };
     let is_plain_dir = verified.is_dir
         && !browser_policy::is_macos_bundle(&verified.path)
         && !browser_policy::is_clsid_folder_name(&verified.path);
@@ -630,19 +666,23 @@ pub(crate) fn menu(app: &mut App, href: &str, press: PointerPress, tx: &mut Tx) 
         menu.item(Item::new("manager", t!("plugin.file.open.ariaLabel", app = manager)))
     } else if verified.is_file {
         // Open uses the same in-app routing as a click, even for files outside the project.
-        menu.item(Item::new("open", t!("ui.sessionReview.openFile")))
-            .item(Item::new("manager", t!("plugin.file.view.reveal", app = manager)))
+        menu.item(Item::new("open", t!("rune.link.menu.openFile")))
+            .item(Item::new("manager", t!("rune.link.menu.reveal", app = manager)))
     } else if verified.is_dir {
-        menu.item(Item::new("manager", t!("plugin.file.view.reveal", app = manager)))
+        menu.item(Item::new("manager", t!("rune.link.menu.reveal", app = manager)))
     } else {
         return false;
     };
+    // Personal patch: the path, for a terminal or another app.
+    let menu = menu.item(Item::new("copy", t!("rune.link.menu.copyPath")));
     let reveal_path = verified.path;
+    let copy_path = reveal_path.clone();
     let open_href = href.to_owned();
     popup::open(app, menu, press, tx, move |app, id, tx| match id {
         Some("open") => app.open_reply_link(&open_href, tx),
         Some("manager") if is_plain_dir && app.can_open_in() => app.open_in_at(crate::open_in::FINDER, &reveal_path),
         Some("manager") => crate::open_in::reveal_abs(app, reveal_path),
+        Some("copy") => tx.copy(copy_path),
         _ => {}
     });
     true

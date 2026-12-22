@@ -415,7 +415,6 @@ pub(super) struct TurnFooterFacts<'a> {
     pub(super) narrow: bool,
     pub(super) model: Option<&'a model::ModelRef>,
     pub(super) duration: Option<(i64, i64)>,
-    pub(super) tps: Option<f64>,
 }
 
 #[inline(never)]
@@ -452,32 +451,36 @@ pub(super) fn turn_footer_facts(t: &Transcript, message: usize) -> TurnFooterFac
     let duration = done
         .zip(started.or(first_step))
         .map(|(done, since)| (done, ((done - since).max(0) as f64 / 1000.0).round() as i64));
-    let last = t.messages[message..end]
-        .iter()
-        .rposition(|m| matches!(m, Message::Assistant(_)))
-        .map_or(message, |n| message + n);
-    let tps = t.tokens_per_second(last);
     TurnFooterFacts {
         narrow,
         model,
         duration,
-        tps,
     }
 }
 
-fn capitalize_variant(variant: &str) -> Option<String> {
-    (!variant.is_empty() && variant != "default").then(|| {
-        let mut v = variant.chars();
-        v.next()
-            .map(|c| c.to_uppercase().chain(v).collect())
-            .unwrap_or_default()
-    })
+fn reply_model_label(name: &str, variant: &str, fast: bool) -> String {
+    let name = name.trim();
+    let name = match name.rsplit_once([' ', '-']) {
+        Some((base, speed)) if fast && (speed.eq_ignore_ascii_case("fast") || speed.eq_ignore_ascii_case("ultrafast")) => base,
+        _ => name,
+    };
+    let mut label = match name.split_once([' ', '-']) {
+        Some((prefix, rest)) if !rest.trim().is_empty()
+            && (prefix.eq_ignore_ascii_case("gpt") || prefix.eq_ignore_ascii_case("claude")) =>
+            rest.split([' ', '-']).filter(|s| !s.is_empty()).map(model::capitalize).collect::<Vec<_>>().join(" "),
+        _ => name.to_owned(),
+    };
+    if !variant.is_empty() && variant != "default" {
+        label.push(' ');
+        label.push_str(&model::effort_label(variant));
+    }
+    label
 }
 
 #[inline(never)]
 pub(super) fn hash_reply_meta(
     facts: &TurnFooterFacts<'_>,
-    model_name: Option<String>,
+    model_name: Option<(String, bool)>,
     now_min: Option<i64>,
 ) -> u64 {
     let mut h = DefaultHasher::new();
@@ -497,22 +500,18 @@ pub(super) fn hash_reply_meta(
     } else {
         false.hash(&mut h);
     }
-    facts.tps.map(f64::to_bits).hash(&mut h);
     h.finish()
 }
 
 #[inline(never)]
 pub(super) fn build_reply_meta(
     facts: &TurnFooterFacts<'_>,
-    model_name: Option<String>,
+    model_name: Option<(String, bool)>,
     now_min: Option<i64>,
 ) -> Vec<(String, bool, Option<String>)> {
     let mut items = Vec::new();
-    if let Some(m) = facts.model {
-        items.push((model_name.unwrap_or_default(), false, None));
-        if let Some(variant) = capitalize_variant(&m.variant) {
-            items.push((variant, true, None));
-        }
+    if let (Some(m), Some((name, fast))) = (facts.model, model_name) {
+        items.push((reply_model_label(&name, &m.variant, fast), fast, None));
     }
     if let Some((done, total)) = facts.duration {
         let tip = (done > 0).then(|| sent_time_tooltip(done, now_min.unwrap_or(0)));
@@ -528,20 +527,10 @@ pub(super) fn build_reply_meta(
                 seconds = opencode_i18n::integer(total % 60)
             )
         };
-        items.push((label, false, tip));
-    }
-    // The turn's tokens per second through its last step (`session-timeline-row.tsx:550-564`), to
-    // one decimal ("42.0 tok/s", `message-content.tsx:1204-1213`; the TUI's `toFixed(1)`,
-    // `routes/session/index.tsx:2065-2067`).
-    if let Some(tps) = facts.tps {
-        items.push((
-            opencode_i18n::t!(
-                "ui.message.tokensPerSecond",
-                value = opencode_i18n::fraction_digits(tps, 1, 1)
-            ),
-            false,
-            None,
-        ));
+        items.push((label, false, None));
+        if let Some(now) = now_min && done > 0 {
+            items.push((relative_age(done, now), false, tip));
+        }
     }
     items
 }

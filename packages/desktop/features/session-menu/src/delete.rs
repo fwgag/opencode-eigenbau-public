@@ -28,6 +28,8 @@ pub struct Asked {
     pub session: String,
     pub server: ServerKey,
     pub title: String,
+    /// Personal patch: the sessions forked from it, and from those, loaded on its server.
+    pub forks: Vec<String>,
 }
 
 /// The confirmation.
@@ -203,7 +205,24 @@ pub fn ask_delete_on(host: &mut dyn SessionMenuHost, server: &ServerKey, id: &st
     let title = on_server(host, server, |h| h.session(id).map(crate::title_of))
         .flatten()
         .unwrap_or_else(|| opencode_i18n::t!("command.session.new").to_owned());
-    let asked = Asked { session: id.to_owned(), server: server.clone(), title };
+    let forks = on_server(host, server, |h| {
+        let mut family = vec![id.to_owned()];
+        let mut at = 0;
+        while at < family.len() {
+            let source = family[at].clone();
+            let next: Vec<String> = h
+                .sessions()
+                .iter()
+                .filter(|s| s.parent.is_none() && s.fork_source() == Some(source.as_str()) && !family.iter().any(|f| f == s.id.as_ref()))
+                .map(|s| s.id.to_string())
+                .collect();
+            family.extend(next);
+            at += 1;
+        }
+        family.split_off(1)
+    })
+    .unwrap_or_default();
+    let asked = Asked { session: id.to_owned(), server: server.clone(), title, forks };
     dispatch(host, Event::Ask(asked), &mut Tx::default());
 }
 
@@ -230,6 +249,18 @@ pub fn delete_session(host: &mut dyn SessionMenuHost, tx: &mut Tx) {
     })
     .unwrap_or_default();
     dispatch(host, Event::Confirm { tree }, tx);
+}
+
+/// Personal patch: Delete with its forks. The confirmation closes and the session goes together
+/// with every session forked from it, as one delete that one toast offers back.
+pub fn delete_family(host: &mut dyn SessionMenuHost, tx: &mut Tx) {
+    let Some(asked) = host.menus().asked().cloned() else {
+        return;
+    };
+    dispatch(host, Event::Cancel, tx);
+    let mut targets = vec![(asked.server.clone(), asked.session)];
+    targets.extend(asked.forks.into_iter().map(|id| (asked.server.clone(), id)));
+    host.delete_many(targets, tx);
 }
 
 /// The deadline of the deletes sent.

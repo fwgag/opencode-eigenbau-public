@@ -147,11 +147,11 @@ pub(crate) fn open_bulk_menu(s: &mut App, anchor: PopupAnchor, above: bool, tx: 
     let has_leading = !info.pin_targets.is_empty() || !info.mute_targets.is_empty() || !info.hideable.is_empty();
     if !info.pin_targets.is_empty() {
         let label = if info.all_pinned { t!("sidebar.recent.unpin") } else { t!("sidebar.recent.pin") };
-        menu = menu.item(Item::new("pin", label));
+        menu = menu.item(Item::new("pin", label).bind(opencode_ui::keymap::Bind::SessionPin));
     }
     if !info.mute_targets.is_empty() {
         let label = if info.all_muted { t!("sidebar.recent.unmute") } else { t!("sidebar.recent.mute") };
-        menu = menu.item(Item::new("mute", label));
+        menu = menu.item(Item::new("mute", label).bind(opencode_ui::keymap::Bind::SessionMute));
     }
     if !info.hideable.is_empty() {
         let hide = crate::shell::navigation::hide_menu(t!("rune.navigation.rowAction.hide"), false);
@@ -183,9 +183,12 @@ pub(crate) fn open_bulk_menu(s: &mut App, anchor: PopupAnchor, above: bool, tx: 
     }
 
     if !info.sessions.is_empty() {
-        menu = menu
-            .separator()
-            .item(Item::new("delete", [t!("common.delete"), "\u{2026}"].concat()).danger(true));
+        menu = menu.separator();
+        // Personal patch: Archive beside Delete.
+        if !info.hideable.is_empty() {
+            menu = menu.item(Item::new("archive", t!("common.archive")).bind(opencode_ui::keymap::Bind::SessionArchive));
+        }
+        menu = menu.item(Item::new("delete", [t!("common.delete"), "\u{2026}"].concat()).danger(true).bind(opencode_ui::keymap::Bind::SessionDelete));
     }
 
     tx.instant();
@@ -196,6 +199,7 @@ pub(crate) fn open_bulk_menu(s: &mut App, anchor: PopupAnchor, above: bool, tx: 
         Some("read") => actions::mark_selected_read(s, tx),
         Some("unread") => actions::mark_selected_unread(s, tx),
         Some(hide) if hide.starts_with("hide:") => actions::hide_selected(s, hide, tx),
+        Some("archive") => actions::archive_selected(s, tx),
         Some("unarchive") => actions::unarchive_selected(s, tx),
         Some("close-tabs") => actions::close_selected_tabs(s, tx),
         Some("delete") => actions::confirm_delete_selected(s, tx),

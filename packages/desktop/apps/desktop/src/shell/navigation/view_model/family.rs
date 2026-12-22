@@ -6,51 +6,29 @@ use rustc_hash::{FxHashMap, FxHashSet};
 
 use super::{FamilyRequest, NavSession, Status, ViewInput, nav_key_in};
 
-pub(super) fn family_requests(sessions: &[Rc<NavSession>], subagents: bool) -> FxHashMap<usize, FamilyRequest> {
-    if !sessions.iter().any(|s| matches!(s.status, Status::Approval | Status::Question)) {
-        return FxHashMap::default();
-    }
-    let by_key: FxHashMap<&str, usize> = if !subagents {
-        sessions.iter().enumerate().map(|(i, s)| (&*s.key, i)).collect()
-    } else {
-        FxHashMap::default()
-    };
-    let mut out: FxHashMap<usize, FamilyRequest> = FxHashMap::default();
-    let mut seen: FxHashSet<usize> = FxHashSet::default();
-    let mut pkey = String::new();
-    let mut record = |target: usize, req: FamilyRequest| {
-        out.entry(target)
-            .and_modify(|cur| {
-                if req.since < cur.since {
-                    *cur = req;
+pub(super) fn family_requests(sessions: &[Rc<NavSession>]) -> FxHashMap<usize, FamilyRequest> {
+    sessions.iter().enumerate()
+        .filter(|(_, s)| matches!(s.status, Status::Approval | Status::Question))
+        .map(|(idx, s)| (idx, FamilyRequest { kind: s.status, since: s.request_since.unwrap_or(s.activity) }))
+        .collect()
+}
+
+/// A malformed loop has no root and would disappear entirely. Cut one edge per loop.
+pub(super) fn break_cycles(parents: &mut [Option<usize>]) {
+    let mut visited = vec![None; parents.len()];
+    for start in 0..parents.len() {
+        let mut cur = start;
+        while let Some(parent) = parents[cur] {
+            if let Some(origin) = visited[cur] {
+                if origin == start {
+                    parents[cur] = None;
                 }
-            })
-            .or_insert(req);
-    };
-    for (idx, s) in sessions.iter().enumerate() {
-        if !matches!(s.status, Status::Approval | Status::Question) {
-            continue;
-        }
-        let req = FamilyRequest { kind: s.status, since: s.request_since.unwrap_or(s.activity) };
-        record(idx, req);
-        if !subagents && s.parent_id.is_some() {
-            seen.clear();
-            seen.insert(idx);
-            let mut cur = idx;
-            while let Some(pid) = sessions[cur].parent_id.as_deref() {
-                let Some(&pidx) = by_key.get(nav_key_in(&mut pkey, &sessions[cur].server, pid)) else { break };
-                if !seen.insert(pidx) {
-                    break;
-                }
-                cur = pidx;
-                if sessions[cur].parent_id.is_none() {
-                    record(cur, req);
-                    break;
-                }
+                break;
             }
+            visited[cur] = Some(start);
+            cur = parent;
         }
     }
-    out
 }
 
 #[derive(Clone, Copy, Default)]
@@ -106,8 +84,7 @@ pub(super) fn must_show(
     children: &FxHashMap<usize, Vec<usize>>,
 ) -> Vec<bool> {
     let n = input.sessions.len();
-    // A subagent must show while it, or one below it, needs you or is selected; otherwise it lists
-    // while it or a descendant is running, capped to `SUBAGENT_LIMIT` (`view.ts`, `opencode#68891`).
+    // Keep the entire path to a selection or request visible through folded branches.
     let mut must_show_cache: Vec<Option<bool>> = vec![None; n];
     fn compute_must_show(
         idx: usize,

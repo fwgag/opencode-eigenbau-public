@@ -374,6 +374,7 @@ pub(super) fn item<'a>(
     let mark = meta.mark;
     let unread = mark == Some(TabItemStatus::Unread);
     let muted = meta.muted;
+    let dimmed = meta.dimmed;
     let display_mark = if muted { None } else { mark };
     let is_active = ctx.active_index == Some(index);
     let panel_controls = is_active && !ctx.vertical && !s.settings_open() && !s.narrow();
@@ -429,6 +430,7 @@ pub(super) fn item<'a>(
                 muted,
                 has_draft,
                 unread,
+                dimmed,
             ),
             (
                 face.title.as_ref(),
@@ -509,6 +511,11 @@ pub(super) fn item<'a>(
     }
     let (count, vertical, hover_none) = (ctx.count, ctx.vertical, ctx.hover_none);
     item.decorate(move |slot, density| {
+        // Personal patch: a tab outside the active filter is drawn faint.
+        let slot = match crate::shell::navigation::tab_filter::dim_opacity(dimmed) {
+            Some(strength) => slot.opacity(strength),
+            None => slot,
+        };
         if let Some(ver) = slot_ver {
             let slot_nav_ids = Rc::clone(&nav_ids);
             // Pre-apply `aria_tab` attributes inside the memo so `built.root` matches the

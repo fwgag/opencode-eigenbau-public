@@ -235,6 +235,13 @@ impl Item {
         self
     }
 
+    /// Personal patch: the keys `bind` has in the keymap now, changed ones included; none when
+    /// it is unbound.
+    pub fn bind(self, bind: crate::keymap::Bind) -> Item {
+        let label = bind.label();
+        self.keycaps(bind.keycaps()).shortcut(label)
+    }
+
     /// The keys that do the same, at the row's end ("Ctrl+Shift+N"); none when empty.
     #[inline] pub fn shortcut(self, keys: impl Into<String>) -> Item { self.shortcut_in(keys.into()) }
     #[inline(never)]

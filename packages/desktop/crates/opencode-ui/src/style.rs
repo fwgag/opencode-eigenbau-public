@@ -720,7 +720,8 @@ pub const DOT_BADGE: f32 = 6.0;
 /// attention, danger for a failed turn.
 pub fn dot_color(p: &Pal, dot: Dot) -> Color {
     match dot {
-        Dot::Unread => p.bg_accent,
+        // Personal patch: a finished turn reads in the green the chat marks completed work with.
+        Dot::Unread => p.success,
         Dot::Attention => p.warning,
         Dot::Failed => p.danger,
     }
@@ -733,7 +734,9 @@ pub fn status_dot(p: &Pal, dot: Dot, size: f32) -> El {
         Dot::Attention => "attention",
         Dot::Failed => "failed",
     };
-    el().key(key).size(size, size).radius(size / 2.0).fill(dot_color(p, dot)).a11y_hidden()
+    // Personal patch: the sidebar's marks are squares with eased corners, apart from the ring
+    // of a session at work.
+    el().key(key).size(size, size).radius(1.5).fill(dot_color(p, dot)).a11y_hidden()
 }
 
 /// Desktop's eased fade into clear (`index.css:224-243`, `select-dialog.css:131-148`): `bg` at

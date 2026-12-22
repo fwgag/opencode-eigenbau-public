@@ -28,15 +28,44 @@ struct ToolbarModelMeta {
 }
 
 struct ToolbarMeasured {
-    default_effort: bool,
     agent: Option<String>,
     model_name: String,
-    provider: Option<String>,
-    model_w: [f32; 2],
-    badge: Option<(String, bool)>,
+    current: String,
+    model_w: f32,
+    preset_effort: Option<String>,
+    inline_fast: bool,
     agent_w: Option<f32>,
-    badge_w: f32,
-    effort_w: Option<f32>,
+}
+
+const GAP: f32 = 6.0;
+const BOLT: f32 = 13.0;
+
+fn fast_speed(speed: &str) -> bool {
+    speed.eq_ignore_ascii_case("fast") || speed.eq_ignore_ascii_case("ultrafast")
+}
+
+fn active_fast(id: &str, speed: Option<&str>) -> bool {
+    speed.map_or_else(|| id.ends_with("-fast") || id.ends_with("-ultrafast"), fast_speed)
+}
+
+fn short_name(name: &str, fast: bool) -> String {
+    let name = name.trim();
+    let name = if fast && let Some((base, suffix)) = name.rsplit_once([' ', '-']) && fast_speed(suffix) {
+        base
+    } else {
+        name
+    };
+    if let Some((prefix, rest)) = name.split_once([' ', '-'])
+        && (prefix.eq_ignore_ascii_case("gpt") || prefix.eq_ignore_ascii_case("claude"))
+        && !rest.trim().is_empty()
+    {
+        return rest.split([' ', '-']).filter(|s| !s.is_empty()).map(model::capitalize).collect::<Vec<_>>().join(" ");
+    }
+    name.to_owned()
+}
+
+fn bolt(p: &Pal) -> El {
+    icon(&session_view::activity::tiles::BOLT_SF_F_14, BOLT).color(p.muted).a11y_hidden()
 }
 
 struct PendingToolbarMeta {
@@ -131,43 +160,42 @@ impl ToolbarModelMeta {
         self.measured.get_or_init(|| {
             let model = &self.selected.model;
             let default_effort = model.variant.is_empty() || model.variant == "default";
-            let effort_w = self.has_effort.then(|| {
-                let effort: Cow<'static, str> = if model::is_default_effort(&model.variant) {
-                    Cow::Borrowed(t!("common.default"))
-                } else {
-                    Cow::Owned(model::effort_label(&model.variant))
-                };
-                narrow::text_w(effort.as_ref(), UI)
-            });
             let agent = self.show_agent.then(|| model::capitalize(&self.selected.agent));
-            let model_name = s.composer_ext.pickers.model_name(model);
-            let provider = s.composer_ext.pickers.provider_label(model);
-            let model_w = if self.presets {
-                opencode_pickers::presets::view::trigger_label_w(s, |w| narrow::text_w(w, UI))
-            } else {
-                opencode_pickers::view::model_label_w(
-                    &s.diag.knobs,
-                    model,
-                    provider.as_deref(),
-                    &model_name,
-                    |w| narrow::text_w(w, UI),
-                )
-            };
-            let badge = resolve_badge(s, model, self.badge_stamp);
+            let pk = &s.composer_ext.pickers;
+            let name = pk.model_name(model);
+            let mut current = pk.provider_label(model).map_or_else(|| name.clone(), |v| format!("{v} / {name}"));
+            if let Some((label, _)) = resolve_badge(s, model, self.badge_stamp) {
+                current.push_str(&format!(" {label}"));
+            }
+            // The plugin selects a sibling model. Never infer speed from offered options or a saved preference.
+            let active = pk.speed_of(&model.key());
+            let fast = active_fast(&model.id, active);
+            let inline_fast = fast;
+            let model_name = short_name(&name, fast);
+            let preset_effort = (!default_effort).then(|| model::effort_label(&model.variant));
+            let mut model_w = narrow::text_w(&model_name, UI);
+            if !model.provider.is_empty() {
+                model_w += 16.0 + GAP;
+            }
+            if let Some(label) = &preset_effort {
+                current.push_str(&format!(" {label}"));
+                model_w += GAP + narrow::text_w(label, UI);
+            }
+            if inline_fast {
+                if !name.to_ascii_lowercase().ends_with("fast") {
+                    current.push_str(if model.id.ends_with("-ultrafast") { " Ultrafast" } else { " Fast" });
+                }
+                model_w += GAP + BOLT;
+            }
             let agent_w = agent.as_deref().map(|name| narrow::text_w(name, UI));
-            let badge_w = badge.as_ref().map_or(0.0, |(b, _)| {
-                4.0 + 8.0 + narrow::text_w(b, opencode_pickers::view::TRIGGER_BADGE)
-            });
             ToolbarMeasured {
-                default_effort,
                 agent,
                 model_name,
-                provider,
+                current,
                 model_w,
-                badge,
+                preset_effort,
+                inline_fast,
                 agent_w,
-                badge_w,
-                effort_w,
             }
         })
     }
@@ -306,12 +334,7 @@ fn items_inner(
     let has_mic = crate::dictation::toolbar(s, p).is_some();
     let dictating = crate::dictation::is_active(s) || crate::dictation::has_error(s);
     let shell_w = shell_exit_w(s);
-    let fold_with = |effort_w: Option<f32>| {
-        folds(scope, shell_w, m.agent_w, m.model_w, m.badge_w, effort_w, has_mic, dictating)
-    };
-    let fold = fold_with(m.effort_w.filter(|_| !m.default_effort));
-    let effort_shows =
-        meta.has_effort && fold.effort && (!m.default_effort || fold_with(m.effort_w) == fold);
+    let fold = folds(scope, shell_w, m.agent_w, m.model_w, has_mic, dictating);
     let agent = m.agent.as_deref().and_then(|name| match fold.agent {
         Agent::Name => Some(picker_trigger(s, p, Kind::Agent, name, p.muted, fold.chevrons)),
         Agent::Icon => Some(agent_icon(s, p, name)),
@@ -320,29 +343,24 @@ fn items_inner(
     let hidden = |el: El| crate::add_menu::shell_hidden(s, el);
     let mut out = vec![crate::add_menu::trigger(s, p)];
     out.extend(agent.map(hidden));
-    if meta.presets {
-        out.push(hidden(opencode_pickers::presets::view::trigger(s, p, fold.chevrons).shrink().min_w(0.0)));
-    } else {
-        out.push(hidden(
-            opencode_pickers::view::model_trigger(
-                s,
-                p,
-                model,
-                m.provider.as_deref(),
-                &m.model_name,
-                m.badge.as_ref().map(|(l, d)| (l.as_str(), *d)),
-                fold.chevrons,
-            )
-            .shrink()
-            .min_w(0.0),
-        ));
-        if effort_shows {
-            out.push(hidden(opencode_pickers::view::effort_trigger(s, p, &model.variant, fold.chevrons)));
-        }
-        if let Some(sp) = opencode_pickers::view::speed_trigger(s, p, fold.chevrons) {
-            out.push(hidden(sp));
-        }
+    let mut words = row().key("model-label").shrink().min_w(0.0).center_y().gap(GAP);
+    if !model.provider.is_empty() {
+        words = words.child(crate::shell::navigation::own_logo(p, &model.provider));
     }
+    words = words.child(text(m.model_name.clone()).key("model-name").font(UI.lh(20.0)).color(p.text).shrink().truncate_fade());
+    if let Some(label) = &m.preset_effort {
+        let ink = if p.forced || p.readable { p.muted } else { p.faint };
+        words = words.child(text(label.clone()).key("preset-variant").font(UI.lh(20.0)).color(ink));
+    }
+    if m.inline_fast {
+        words = words.child(bolt(p));
+    }
+    let button = if meta.presets {
+        opencode_pickers::presets::view::trigger_with_words(s, p, false, words, &m.current)
+    } else {
+        opencode_pickers::view::trigger_with_content(s, p, Kind::Model, &m.current, words)
+    };
+    out.push(hidden(button.shrink().min_w(0.0)));
     let actions = (!s.kernel.slots.get(&crate::add_menu::ADD_MENU).shell())
         .then(|| {
             // An open queued prompt's other delivery steers it, whether or not a turn runs
@@ -386,8 +404,7 @@ fn trailing_inner(s: &App, p: &Pal, scope: &str, meta: &ToolbarModelMeta) -> Vec
 fn fold_for_mic(s: &App, scope: &str, dictating: bool, meta: &ToolbarModelMeta) -> narrow::Toolbar {
     let m = meta.measured(s);
     let shell_w = shell_exit_w(s);
-    let eff = m.effort_w.filter(|_| !m.default_effort);
-    folds(scope, shell_w, m.agent_w, m.model_w, m.badge_w, eff, true, dictating)
+    folds(scope, shell_w, m.agent_w, m.model_w, true, dictating)
 }
 
 fn shell_exit_w(s: &App) -> Option<f32> {
@@ -404,14 +421,10 @@ fn folds(
     scope: &str,
     shell_w: Option<f32>,
     agent_w: Option<f32>,
-    // The model's label's `[no_chevron, chevron]` widths (`model_label_w`).
-    model_w: [f32; 2],
-    badge_w: f32,
-    effort_w: Option<f32>,
+    model_w: f32,
     mic: bool,
     dictating: bool,
 ) -> narrow::Toolbar {
-    let model_w = model_w.map(|w| w + badge_w);
     // A ghost button: 11 in, then the chevron 4 after the label and 7 from the end, or 11.
     let chip = |text_w: f32, chevron: bool| 11.0 + text_w + if chevron { 27.0 } else { 11.0 };
     let need = |k: usize| {
@@ -434,11 +447,8 @@ fn folds(
             (Some(_), Agent::Icon) => push(28.0),
             _ => {}
         }
-        let whole = chip(model_w[usize::from(picker_chev)], picker_chev);
+        let whole = chip(model_w, false);
         push(if t.model_whole { whole } else { whole.min(narrow::MODEL_FLOOR) });
-        if let Some(w) = effort_w.filter(|_| t.effort) {
-            push(chip(w, picker_chev));
-        }
         sum + 2.0 * (count - 1) as f32
     };
     // Compare against the 7 fold thresholds inside `layout_with` so continuous pane-resize drags
@@ -454,4 +464,26 @@ fn folds(
 
 fn agent_icon(s: &App, p: &Pal, name: &str) -> El {
     opencode_pickers::view::agent_icon(s, p, name)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{active_fast, short_name};
+
+    #[test]
+    fn compact_model_names() {
+        assert_eq!(short_name("GPT-6.3-Astra", false), "6.3 Astra");
+        assert_eq!(short_name("GPT-6.3 Astra Fast", true), "6.3 Astra");
+        assert_eq!(short_name("Claude Sonnet 5.5", false), "Sonnet 5.5");
+        assert_eq!(short_name("Other Fast", false), "Other Fast");
+    }
+
+    #[test]
+    fn only_selected_speed_lights_the_bolt() {
+        assert!(!active_fast("gpt-6.3-astra", None));
+        assert!(active_fast("gpt-6.3-astra-fast", None));
+        assert!(active_fast("gpt-6.2-astra-ultrafast", None));
+        assert!(active_fast("alias", Some("fast")));
+        assert!(!active_fast("alias-fast", Some("standard")));
+    }
 }

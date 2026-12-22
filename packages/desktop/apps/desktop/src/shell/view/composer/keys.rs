@@ -39,12 +39,38 @@ impl App {
                 true
             }
             Bind::Newline => {
-                self.composer.insert("\n");
-                self.composer_on_change(tx);
+                // Personal patch: a line break continues a Markdown list (`lists`).
+                if !self.continue_prompt_list(tx) {
+                    self.composer.insert("\n");
+                    self.composer_on_change(tx);
+                }
                 true
             }
             _ => false,
         }
+    }
+
+    /// Personal patch: continues or ends a Markdown list at the caret instead of a plain line break.
+    fn continue_prompt_list(&mut self, tx: &mut Tx) -> bool {
+        if self.composer_shell_mode() || self.composer.is_composing() || !super::lists::line_break(&mut self.composer) {
+            return false;
+        }
+        self.composer_on_change(tx);
+        true
+    }
+
+    /// Personal patch: Tab moves the caret's list items a level in, Shift+Tab a level out. Not a
+    /// list line, the shell, an open popup or a composition leave Tab to the focus.
+    fn shift_prompt_list(&mut self, out: bool, tx: &mut Tx) -> bool {
+        if self.composer_shell_mode() || self.composer.is_composing() || self.dock_shown() || crate::keys::covers_input(self) {
+            return false;
+        }
+        match super::lists::shift(&mut self.composer, out) {
+            Some(true) => self.composer_on_change(tx),
+            Some(false) => {}
+            None => return false,
+        }
+        true
     }
 
     fn dispatch_prompt_key(&mut self, ev: &KeyEvent, tx: &mut Tx) -> bool {
@@ -71,7 +97,7 @@ impl App {
                 if !tx.key_repeat() {
                     self.send(tx);
                 }
-            } else {
+            } else if !self.continue_prompt_list(tx) {
                 self.composer.insert("\n");
                 self.composer_on_change(tx);
             }
@@ -87,6 +113,13 @@ impl App {
             || crate::subagents::reply::esc(self, ev, tx)
             || self.queue_edit_key(ev, tx)
             || crate::stop::key(self, ev, tx)
+        {
+            return true;
+        }
+        // Personal patch: Tab and Shift+Tab on a list line, once the suggestions had their turn.
+        if ev.key == Key::Tab
+            && !(ev.mods.cmd || ev.mods.ctrl || ev.mods.alt || ev.mods.logo)
+            && self.shift_prompt_list(ev.mods.shift, tx)
         {
             return true;
         }

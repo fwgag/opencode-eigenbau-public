@@ -496,10 +496,12 @@ pub(super) fn shortcut(p: &Pal, n: usize, picked: bool, keyboard: bool) -> El {
     let ease = feedback(keyboard);
     let (side, _, radius, _, font) = Size::Sm.metrics();
     let label = n.to_string();
-    let (dx, dy) = optical_offset(&label, font);
+    let (dx, dy) = (0.0, 0.0);
+    let _ = optical_offset;
     let layer = |key: &'static str, on: bool| el().key(key).absolute(0.0, 0.0).w_full().h_full().radius(radius).opacity(if on { 1.0 } else { 0.0 }).opacity_motion(ease);
     let fill = layer("fill", !picked).fill(cap_fill(p, Tone::Row));
-    let ring = layer("ring", picked).fill(cap_fill(p, Tone::Selected)).box_shadow(Shadow { spread: 0.75, color: p.q.border_strong, inset: true, ..Shadow::default() });
+    // Personal patch: the digit is plain text; a picked one reads in the text's ink.
+    let ring = layer("ring", picked).fill(cap_fill(p, Tone::Selected));
     let glyph = text(label).font(font).color(cap_ink(p, if picked { Tone::Selected } else { Tone::Row })).offset(dx, dy);
     row().key("shortcut").h(20.0).self_center().center_y().child(row().key("cap").w(side).h(side).center().radius(radius).child(fill).child(ring).child(glyph))
 }

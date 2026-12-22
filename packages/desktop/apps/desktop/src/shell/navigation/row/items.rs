@@ -23,6 +23,11 @@ pub(super) fn status_mark(p: &Pal, st: Status) -> Option<El> {
     }
 }
 
+/// Personal patch: a row's status mark in its 16 pt place, ending where an age's last letter does.
+pub(crate) fn end_mark(mark: El) -> El {
+    rune::row().size(16.0, 16.0).center_y().child(rune::el().grow(1.0)).child(mark)
+}
+
 pub(super) fn session_project<'a>(s: &'a App, sr: &SessionRow) -> Option<std::borrow::Cow<'a, opencode_kit::model::Project>> {
     if sr.session.server != *crate::servers::runtime::active(s) {
         return s

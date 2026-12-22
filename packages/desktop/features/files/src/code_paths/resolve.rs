@@ -313,11 +313,37 @@ async fn machine_file_exists(srv: &Server, path: &str) -> bool {
 /// opencode#65689) and network shares are no; an absolute path is listed in its folder (never
 /// falling back to a workspace basename search); any other is searched for and tagged when the
 /// match came from a suffix/basename substitution rather than an exact path.
+/// Personal patch: the one existing file or folder among `known`, the absolute paths a session's
+/// tool calls named, that ends with the relative `path`. A name that fits several stays text.
+pub(crate) async fn tool_path(srv: &Server, dir: &str, path: &str, known: &[String]) -> Option<ResolvedCodeLink> {
+    let query = strip_parent_prefix(path);
+    if query.is_empty() || query == ".." {
+        return None;
+    }
+    let tail = format!("/{query}");
+    let mut seen: Vec<&str> = Vec::new();
+    let mut hit = None;
+    for candidate in known.iter().filter(|c| c.ends_with(&tail) && is_absolute_link(c)).take(8) {
+        if seen.contains(&candidate.as_str()) {
+            continue;
+        }
+        seen.push(candidate.as_str());
+        if let FsFetch::Ok(Some(kind)) = absolute_path_kind_status(srv, dir, candidate).await {
+            if hit.is_some() {
+                return None;
+            }
+            hit = Some(kind.into_link(candidate.clone()));
+        }
+    }
+    hit
+}
+
 pub(super) async fn resolve_reply_path(
     srv: &Server,
     dir: &str,
     home: &str,
     code: &str,
+    known: &[String],
     missing: &mut MissingParents,
 ) -> ResolveOutcome {
     if browser_policy::is_raw_unc_href(code) {
@@ -351,7 +377,12 @@ pub(super) async fn resolve_reply_path(
         if opencode_kit::path::is_absolute(&path) {
             return ResolveOutcome::Missing;
         }
-        return match resolve_code_link_status(srv, dir, &path, missing).await {
+        let found = resolve_code_link_status(srv, dir, &path, missing).await;
+        // Personal patch: a name the workspace does not hold may be a file a tool call named.
+        if matches!(found, FsFetch::Ok(None) | FsFetch::MissingPath) && tool_path(srv, dir, &path, known).await.is_some() {
+            return ResolveOutcome::Found(ReplyMatch::Exact { outside: true });
+        }
+        return match found {
             FsFetch::Ok(Some(ResolvedCodeLink::File(entry) | ResolvedCodeLink::Directory(entry)))
                 if is_absolute_link(&entry) =>
             {

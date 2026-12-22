@@ -37,7 +37,7 @@ use opencode_ui::popup::{self, Menu};
 use rune::machine::Seq;
 use rune::{El, Key, KeyEvent, PointerPress, PopupAnchor, TextEdit, Tx};
 
-pub use delete::{ask_delete, ask_delete_on, cancel_delete, delete_session, poll_delete, send_delete, send_deletes, undelete};
+pub use delete::{ask_delete, ask_delete_on, cancel_delete, delete_family, delete_session, poll_delete, send_delete, send_deletes, undelete};
 pub use export::{export_session_on, exporting};
 pub use host::{HostAction, HostDeliverer, MenuPick, Offered, SaveFileDone, SessionMarks, SessionMenuHost, TabSummary};
 pub use rename::{begin_rename, finish_rename, poll_rename, rename_session};
@@ -259,6 +259,8 @@ pub fn lines(host: &dyn SessionMenuHost, t: &Target) -> Vec<Line> {
     let known = here.then(|| host.session(&t.id)).flatten();
     let known_elsewhere = !here && host.checkout_known(&t.server, &t.id);
     let draft = tab.is_some_and(|x| x.is_draft);
+    // Personal patch: Archive beside Delete, for a root session not archived.
+    let archive = known.is_some_and(|i| i.parent.is_none() && !i.is_archived()).then(|| item("archive", opencode_i18n::t!("common.archive"), true));
     let read_item = if host.menus().unread_generation == 0 || t.spot == Spot::Header {
         None
     } else if let Some(info) = known {
@@ -319,7 +321,9 @@ pub fn lines(host: &dyn SessionMenuHost, t: &Target) -> Vec<Line> {
             .chain([item("export", asks(opencode_i18n::t!("common.export")), known && !exporting(host, &t.server, &t.id))])
             .chain([Line::Sep])
             .chain(close)
-            .chain([Line::Sep, item("delete", asks(opencode_i18n::t!("common.delete")), known)])
+            .chain([Line::Sep])
+            .chain(archive)
+            .chain([item("delete", asks(opencode_i18n::t!("common.delete")), known)])
             .collect()
         }
         Spot::Row | Spot::Header if known.is_none_or(|i| i.parent.is_some() && t.spot == Spot::Header) => vec![],
@@ -333,8 +337,9 @@ pub fn lines(host: &dyn SessionMenuHost, t: &Target) -> Vec<Line> {
             .chain([
                 item("export", asks(opencode_i18n::t!("common.export")), !exporting(host, &t.server, &t.id)),
                 Line::Sep,
-                item("delete", asks(opencode_i18n::t!("common.delete")), true),
             ])
+            .chain(archive)
+            .chain([item("delete", asks(opencode_i18n::t!("common.delete")), true)])
             .collect()
         }
         Spot::Row => {
@@ -365,16 +370,30 @@ pub fn lines(host: &dyn SessionMenuHost, t: &Target) -> Vec<Line> {
                 }
                 rows
             })
-            .chain([Line::Sep, item("delete", asks(opencode_i18n::t!("common.delete")), true)])
+            .chain([Line::Sep])
+            .chain(archive)
+            .chain([item("delete", asks(opencode_i18n::t!("common.delete")), true)])
             .collect()
         }
+    }
+}
+
+/// Personal patch: a row whose command has keys shows them, as the keymap has them now.
+fn with_keys(id: &str, item: popup::Item) -> popup::Item {
+    match id {
+        "rename" => item.bind(Bind::Rename),
+        "close" => item.bind(Bind::TabClose),
+        "archive" => item.bind(Bind::SessionArchive),
+        "delete" => item.bind(Bind::SessionDelete),
+        "mute-toggle" => item.bind(Bind::SessionMute),
+        _ => item,
     }
 }
 
 /// `lines` as the menu that shows them.
 pub fn menu(lines: &[Line]) -> Menu {
     lines.iter().fold(Menu::new(opencode_i18n::t!("command.category.session")).min_width(160.0), |m, l| match l {
-        Line::Item(i) => m.item(popup::Item::new(i.id, i.title.clone()).enabled(i.enabled).danger(i.danger)),
+        Line::Item(i) => m.item(with_keys(i.id, popup::Item::new(i.id, i.title.clone()).enabled(i.enabled).danger(i.danger))),
         Line::Sep => m.separator(),
         Line::Extra(i) => m.item(i.clone()),
         Line::Sub { id, title, menu } => m.submenu(id.clone(), title.clone(), menu.clone()),
@@ -528,6 +547,7 @@ pub fn run(host: &mut dyn SessionMenuHost, t: &Target, id: &str, tx: &mut Tx) {
             }
         }
         "export" => export::export_session_on(host, &t.server, &t.id),
+        "archive" => host.archive_session(&t.server, &t.id, tx),
         "unarchive" => host.unarchive_session(&t.server, &t.id),
         "duplicate" => host.duplicate_session(&t.server, &t.id, tx),
         "read" | "unread" => {

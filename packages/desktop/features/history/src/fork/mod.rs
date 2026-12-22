@@ -274,6 +274,21 @@ pub fn fork_from(host: &mut dyn ForkHost, session: &str, message_id: &str, tx: &
     fork_target(host, session, Target::Before(message_id.to_owned()), tx)
 }
 
+/// The API cuts strictly before a message. Resolve the successor on press, including
+/// idle markers and notices, without restoring a later prompt in the new composer.
+pub fn fork_after_reply(host: &mut dyn ForkHost, session: &str, id: &str, tx: &mut Tx) -> bool {
+    if !is_root_session(host, session) { return false; }
+    let Some(t) = host.transcript(session) else { return false };
+    let Some(i) = t.hot_index_of(id) else { return false };
+    if !matches!(&t.messages[i], Message::Assistant(a) if a.completed.is_some()) { return false; }
+    let boundary = match t.messages.get(i + 1) {
+        Some(next) => Boundary::Before { message: next.id().to_owned(), draft: SavedDraft::default() },
+        None => Boundary::Full,
+    };
+    let now = host.clock();
+    step_fork(host, Event::Requested { surface: Surface::Inline, session: session.to_owned(), boundary, now }, tx)
+}
+
 /// Forks `session` whole (`Target::Full`) or before one of its prompts (`Target::Before`),
 /// matching `createSessionForkController` (`packages/app/src/session/fork.ts`, `opencode#67731`).
 pub fn fork_target(host: &mut dyn ForkHost, session: &str, target: Target, tx: &mut Tx) -> bool {

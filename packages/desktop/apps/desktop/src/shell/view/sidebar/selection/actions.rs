@@ -131,6 +131,23 @@ pub(crate) fn hide_selected(s: &mut App, picked: &str, tx: &mut Tx) {
     }
 }
 
+/// Personal patch: archives every selected root session not archived; the toast offers them back.
+pub(crate) fn archive_selected(s: &mut App, tx: &mut Tx) {
+    let targets = summary(s).hideable;
+    if targets.is_empty() {
+        return;
+    }
+    clear(s, tx);
+    for target in targets {
+        let id = target.session_id;
+        crate::servers::runtime::with_server(s, &target.server, |s| {
+            if s.session(&id).is_some_and(|i| i.parent.is_none() && !i.is_archived()) {
+                App::archive_session(s, &id, tx);
+            }
+        });
+    }
+}
+
 pub(crate) fn close_selected_tabs(s: &mut App, tx: &mut Tx) {
     let tabs = summary(s).tabs;
     if tabs.is_empty() {

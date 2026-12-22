@@ -96,6 +96,8 @@ pub(super) struct StripDataGateKey {
     vertical: bool,
     hide_avatars: bool,
     locale_id: &'static str,
+    /// Personal patch: what the tab filter reads (`navigation::tab_filter::stamp`).
+    own_stamp: u64,
 }
 
 /// Narrow O(1) gate key covering route, active tab, menu owner, and strip-wide visual chrome so a
@@ -152,6 +154,9 @@ pub(super) struct CachedTabData {
     pub muted: bool,
     pub has_draft_inactive: bool,
     pub multi: bool,
+    /// Personal patch: how faint the tab draws while it is not the open tab
+    /// (`navigation::tab_filter::dim_level`).
+    pub dimmed: u8,
 }
 
 /// Route-independent per-tab metadata and pre-hashed baseline digest shared across tab switches and
@@ -258,6 +263,7 @@ pub(super) fn data_gate_key(
         vertical,
         hide_avatars,
         locale_id,
+        own_stamp: crate::shell::navigation::tab_filter::stamp(s),
     }
 }
 
@@ -568,6 +574,13 @@ pub(super) fn build_cached_strip_data(
             let project = super::active_project(s, info, dir);
             (title_cow, title_cached, session_row, dir, project, project_to_cached(projects_ref, project))
         };
+        // Personal patch: a fork's title leads with its mark (`navigation::forks`).
+        let (title_cow, title_cached) = if crate::shell::navigation::forks::source_of(s, t).is_some() {
+            let marked = [crate::shell::navigation::forks::MARK, title_cow.as_ref()].concat();
+            (Cow::Owned(marked.clone()), CachedTitle::Owned(marked.into_boxed_str()))
+        } else {
+            (title_cow, title_cached)
+        };
         let uid = t.uid_str();
         let multi = sel_on
             && opencode_ui::virtual_key::with_prefixed_key("tab:", uid, |sel_key| {
@@ -581,6 +594,15 @@ pub(super) fn build_cached_strip_data(
             && crate::session_menu::preferences::muted(&t.server, &t.id)
             && mark_closed != Some(TabItemStatus::Busy);
         let has_draft_inactive = !draft && sidebar::pins::session_has_draft(s, &t.server, &t.id, false);
+        let dimmed = if crate::shell::navigation::tab_filter::outside(s, t) {
+            2
+        } else if crate::shell::navigation::tab_filter::active(s).is_some() {
+            0
+        } else {
+            let calls = !draft
+                && matches!(mark_closed, Some(TabItemStatus::Attention | TabItemStatus::Unread | TabItemStatus::Failed));
+            if calls { 0 } else if !draft && mark_closed == Some(TabItemStatus::Busy) { 3 } else { 1 }
+        };
         let hide_av = hide_avatars || bare.get(idx).copied().unwrap_or(false);
         let lbl = vertical
             .then(|| labels.get(idx).and_then(Option::as_deref).filter(|l| !l.is_empty()))
@@ -598,7 +620,7 @@ pub(super) fn build_cached_strip_data(
             title_cow.as_ref(),
             dir,
             project_key,
-            (mark_closed, mark_open, muted, has_draft_inactive, multi),
+            (mark_closed, mark_open, muted, has_draft_inactive, multi, dimmed),
         )
             .hash(&mut h);
         cached_tabs.push(CachedTabData {
@@ -610,6 +632,7 @@ pub(super) fn build_cached_strip_data(
             muted,
             has_draft_inactive,
             multi,
+            dimmed,
         });
         idx += 1;
     }
@@ -659,6 +682,7 @@ pub(super) fn resolve_tab_meta<'a>(
         has_draft: !is_active && cached.has_draft_inactive,
         marked: menu_open || cached.multi,
         routed,
+        dimmed: if is_open { 0 } else { cached.dimmed },
     }
 }
 
@@ -704,7 +728,7 @@ pub(super) fn compute_strip_ver(
             let menu_open = overlay.menu_owner_idx == Some(idx);
             let routed = overlay.routed_idx == Some(idx);
             let mark = if is_open { c.mark_open } else { c.mark_closed };
-            (idx, mark, c.muted, !is_active && c.has_draft_inactive, menu_open || c.multi, menu_open, routed)
+            (idx, mark, c.muted, !is_active && c.has_draft_inactive, menu_open || c.multi, menu_open, routed, if is_open { 0 } else { c.dimmed })
                 .hash(&mut h);
         }
     }

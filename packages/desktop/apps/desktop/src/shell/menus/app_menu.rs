@@ -426,8 +426,8 @@ pub(crate) fn run(s: &mut App, act: Act, tx: &mut Tx) {
         Act::Forward => {
             s.navigate(true, tx);
         }
-        Act::PreviousSession => s.select_adjacent(-1, tx),
-        Act::NextSession => s.select_adjacent(1, tx),
+        Act::PreviousSession => s.select_adjacent_session(-1, tx),
+        Act::NextSession => s.select_adjacent_session(1, tx),
         Act::Minimize => tx.minimize(),
         Act::Maximize => tx.toggle_maximized(),
         Act::ExportLogs => s.export_logs(),

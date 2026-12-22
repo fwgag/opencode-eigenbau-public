@@ -49,8 +49,29 @@ pub fn fold(s: &mut App, id: &str) {
     let key = list_id(id);
     let c = &mut crate::shell::navigation::state_mut(s).collapsed;
     if !c.remove(&key) {
-        c.insert(key);
+        c.insert(key.clone());
     }
+    crate::shell::navigation::folds::save(s, &key);
+}
+
+/// Personal patch: a new session's draft that joins section `id` once it starts.
+pub fn new_in(s: &mut App, id: &str, tx: &mut Tx) {
+    s.new_session(tx);
+    let crate::Route::Draft(draft) = (*s.route).clone() else { return };
+    let drafts = &mut crate::shell::navigation::state_mut(s).section_drafts;
+    drafts.retain(|(d, _)| *d != draft);
+    drafts.push((draft, id.to_owned()));
+    if drafts.len() > 32 {
+        drafts.remove(0);
+    }
+}
+
+/// Draft `draft` became the session of tab `uid`: it joins the section its + started it from.
+pub fn started(s: &mut App, draft: &str, uid: &str) {
+    let drafts = &mut crate::shell::navigation::state_mut(s).section_drafts;
+    let Some(at) = drafts.iter().position(|(d, _)| d == draft) else { return };
+    let (_, id) = drafts.remove(at);
+    add(s, uid, &id);
 }
 
 /// Section `id`'s own id among the Recent sidebar's sections.

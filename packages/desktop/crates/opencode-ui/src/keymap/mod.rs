@@ -134,6 +134,13 @@ pub enum Bind {
     SettingsSearch,
     PromptModeToggle,
     GroupTabs,
+    // Personal patch: the session's own keys.
+    SessionArchive,
+    SessionDelete,
+    SessionMute,
+    SessionPin,
+    RowsUnfold,
+    RowsFold,
 }
 
 /// Surface or context scope in which a shortcut acts, used for conflict detection in Settings ›
@@ -313,8 +320,9 @@ fn table() -> Vec<Binding> {
                 .on(Windows, "ctrl+tab, mod+alt+right")
                 .on(Linux, "ctrl+tab, mod+alt+right"),
         ),
-        row(SessionPrev, "session.previous", key!("command.session.previous"), Session, on("alt+up")),
-        row(SessionNext, "session.next", key!("command.session.next"), Session, on("alt+down")),
+        // Personal patch: the main key with the arrows steps through the sidebar's sessions.
+        row(SessionPrev, "session.previous", key!("command.session.previous"), Session, on("mod+up")),
+        row(SessionNext, "session.next", key!("command.session.next"), Session, on("mod+down")),
         row(UnseenPrev, "session.previous.unseen", key!("command.session.previous.unseen"), Session, on("shift+alt+up")),
         row(UnseenNext, "session.next.unseen", key!("command.session.next.unseen"), Session, on("shift+alt+down")),
         // `use-session-commands.tsx:674-681`.
@@ -418,6 +426,16 @@ fn table() -> Vec<Binding> {
         row(PromptModeToggle, "prompt.mode.toggle", key!("command.prompt.mode.toggle"), Prompt, on("mod+shift+x")),
         // Experimental › Sidebar sections: gather selected side tabs into a new section.
         hidden(GroupTabs, "sidebar.sections.new", key!("rune.sections.new"), Navigation, on("mod+g")),
+        // Personal patch: the session's own keys, on macOS only: off it Ctrl with these letters
+        // selects all, bookmarks, prints. Scoped, so a terminal keeps them; `commands::key` runs
+        // them where they cannot disturb typing.
+        scoped(SessionArchive, "session.archiveNow", key!("common.archive"), Session, on("ctrl+a").on(Windows, "none").on(Linux, "none")),
+        scoped(SessionDelete, "session.delete", key!("command.session.delete"), Session, on("ctrl+d").on(Windows, "none").on(Linux, "none")),
+        scoped(SessionMute, "session.mute", key!("sidebar.recent.mute"), Session, on("ctrl+m").on(Windows, "none").on(Linux, "none")),
+        scoped(SessionPin, "session.pin", key!("sidebar.recent.pin"), Session, on("ctrl+p").on(Windows, "none").on(Linux, "none")),
+        // Personal patch: the rows under the sidebar's current session, or a focused section.
+        scoped(RowsUnfold, "sidebar.rows.unfold", key!("rune.command.rows.unfold"), Navigation, on("mod+right")),
+        scoped(RowsFold, "sidebar.rows.fold", key!("rune.command.rows.fold"), Navigation, on("mod+left")),
     ];
     assert!(rows.iter().enumerate().all(|(i, r)| r.bind as usize == i), "keymap rows follow `Bind`'s order");
     rows
@@ -552,6 +570,12 @@ impl Bind {
             | Self::Background
             | Self::Rename
             | Self::ArchiveSession
+            | Self::SessionArchive
+            | Self::SessionDelete
+            | Self::SessionMute
+            | Self::SessionPin
+            | Self::RowsUnfold
+            | Self::RowsFold
             | Self::Stop
             | Self::FileOpen
             | Self::AddSelection => S::Session,

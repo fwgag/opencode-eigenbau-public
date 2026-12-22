@@ -33,7 +33,10 @@ struct SessionEntry {
     idx: usize,
     depth: usize,
     subagents: Option<SubagentView>,
+    /// Personal patch: the state the row shows in place of its session's own.
+    status: Option<Status>,
     more: Vec<SubagentMore>,
+    rails: u32,
 }
 
 enum SpecEntries {
@@ -64,143 +67,169 @@ struct FlattenCtx<'a> {
     input: &'a ViewInput,
     children: &'a FxHashMap<usize, Vec<usize>>,
     must_show: &'a [bool],
-    listed_below: &'a dyn Fn(usize) -> bool,
+    /// Personal patch: the open session and the sessions above it.
+    open_path: &'a [bool],
+    limit_preview: bool,
     cmp_recent: &'a dyn Fn(&usize, &usize) -> Ordering,
 }
 
 impl FlattenCtx<'_> {
-    fn push_node(&self, cur: usize, depth: usize, under_fold: bool, out: &mut Vec<SessionEntry>) {
+    /// Personal patch: how urgent a state is: a request, a failure, work, then all else.
+    fn rank(status: Status) -> u8 {
+        match status {
+            Status::Approval | Status::Question => 0,
+            Status::Failed => 1,
+            Status::Working => 2,
+            _ => 3,
+        }
+    }
+
+    /// Personal patch: the most urgent state among the sessions under `cur`, down every level,
+    /// where one asks, failed or works.
+    fn below(&self, cur: usize, level: usize) -> Option<Status> {
+        if level > 16 {
+            return None;
+        }
+        let kids = self.children.get(&cur)?;
+        kids.iter()
+            .flat_map(|&kid| [Some(self.input.sessions[kid].status), self.below(kid, level + 1)])
+            .flatten()
+            .filter(|&status| Self::rank(status) < 3)
+            .min_by_key(|&status| Self::rank(status))
+    }
+
+    fn push_node(&self, cur: usize, depth: usize, out: &mut Vec<SessionEntry>) {
         let pos = out.len();
-        out.push(SessionEntry { idx: cur, depth, subagents: None, more: Vec::new() });
-        let parent = &self.input.sessions[cur];
-        let saved = self.input.subagents.get(&*parent.key);
+        out.push(SessionEntry { idx: cur, depth, subagents: None, status: None, more: Vec::new(), rails: 0 });
+        let sessions = &self.input.sessions;
+        let parent = &sessions[cur];
+        // Personal patch: a folded session shows no row under it, and speaks for the sessions
+        // there where one of them is in a more urgent state than its own. Unfolded, its forks
+        // follow it one level in, each with rows of its own, and last one row that counts its
+        // subagents and unfolds them a level further in. Both start folded.
+        let _ = (self.limit_preview, self.must_show, self.open_path);
+        let open = self.input.collapsed.contains(&super::folds::family_id(&parent.key));
+        let fold = if open { SubagentView::All } else { SubagentView::FoldedAll };
         let Some(kids) = self.children.get(&cur) else {
-            if !under_fold && saved.is_some() {
-                out[pos].subagents = Some(SubagentView::FoldedAll);
+            // Children the server has yet to list: the row's toggle asks for them.
+            if self.input.subagents.contains_key(&*parent.key) {
+                out[pos].subagents = Some(fold);
             }
             return;
         };
-        let view = saved.copied().unwrap_or_default();
-        // A folded branch only lists paths to the selection and requests needing input.
-        // Sort only those paths, even for a parent with hundreds of children.
-        if under_fold || view.folded() {
-            if !under_fold {
-                out[pos].subagents = Some(if kids.iter().copied().any(self.listed_below) { view } else { SubagentView::FoldedAll });
-            }
-            let mut forced: Vec<_> = kids.iter().copied().filter(|&c| self.must_show[c]).collect();
-            forced.sort_unstable_by(self.cmp_recent);
-            for child in forced {
-                self.push_node(child, depth + 1, true, out);
-            }
+        out[pos].subagents = Some(fold);
+        if !open {
+            out[pos].status = self.below(cur, 0).filter(|&status| Self::rank(status) < Self::rank(parent.status));
             return;
         }
-        let mut all = kids.clone();
-        all.sort_unstable_by(self.cmp_recent);
-        let expanded = view == SubagentView::All;
-        let filtered: Vec<usize> = all.iter().copied().filter(|&c| (self.listed_below)(c)).collect();
-        let preview = cap_children(&filtered, |c| self.must_show[c]);
-        let kept = if expanded { &all } else { &preview };
-        if kept.is_empty() {
-            // Finished children leave the preview, but remain reachable from their parent.
-            out[pos].subagents = Some(SubagentView::FoldedAll);
+        let (mut forks, mut subs): (Vec<usize>, Vec<usize>) = kids.iter().copied().partition(|&c| sessions[c].parent_id.is_none());
+        forks.sort_unstable_by(self.cmp_recent);
+        // A subagent keeps its place while it works: the order follows when a run or request began.
+        let rank = |c: usize| Self::rank(sessions[c].status);
+        let since = |c: usize| sessions[c].request_since.or(sessions[c].run_since).unwrap_or(i64::MAX);
+        subs.sort_unstable_by(|a, b| {
+            let (ra, rb) = (rank(*a), rank(*b));
+            if ra < 3 || rb < 3 {
+                (ra, since(*a)).cmp(&(rb, since(*b))).then_with(|| sessions[*a].key.cmp(&sessions[*b].key))
+            } else {
+                (self.cmp_recent)(a, b)
+            }
+        });
+        for fork in forks {
+            self.push_node(fork, depth + 1, out);
+        }
+        if subs.is_empty() {
             return;
         }
-        out[pos].subagents = Some(view);
-        for &child in kept {
-            self.push_node(child, depth + 1, false, out);
+        let expanded = self.input.collapsed.contains(&super::folds::subagents_id(&parent.key));
+        // Unfolded, each subagent shows its own state.
+        let status = if expanded {
+            None
+        } else {
+            subs.iter()
+                .flat_map(|&sub| [Some(sessions[sub].status), self.below(sub, 0)])
+                .flatten()
+                .filter(|&status| Self::rank(status) < 3)
+                .min_by_key(|&status| Self::rank(status))
+        };
+        let head = SubagentMore {
+            parent_key: parent.key.to_string(),
+            parent_uid: parent.uid.to_string(),
+            count: subs.len(),
+            status: status.unwrap_or(Status::Idle),
+            depth: depth + 1,
+            expanded,
+            rails: 0,
+        };
+        // The row follows whatever stands last so far: the session itself, or the last row
+        // under its forks.
+        if let Some(last) = out.last_mut() {
+            last.more.push(head);
         }
-        if !preview.is_empty() && preview.len() < all.len() && let Some(last) = out.last_mut() {
-            last.more.push(SubagentMore {
-                parent_key: parent.key.to_string(),
-                parent_uid: parent.uid.to_string(),
-                count: all.len(),
-                depth: depth + 1,
-                expanded,
-            });
+        if expanded {
+            for sub in subs {
+                self.push_node(sub, depth + 2, out);
+            }
         }
     }
 
     fn flatten_roots(&self, roots: Vec<usize>) -> Vec<SessionEntry> {
         if self.children.is_empty() && self.input.subagents.is_empty() {
-            return roots.into_iter().map(|idx| SessionEntry { idx, depth: 0, subagents: None, more: Vec::new() }).collect();
+            return roots.into_iter().map(|idx| SessionEntry { idx, depth: 0, subagents: None, status: None, more: Vec::new(), rails: 0 }).collect();
         }
         let mut out = Vec::with_capacity(roots.len());
-        for root in roots { self.push_node(root, 0, false, &mut out); }
+        for root in roots { self.push_node(root, 0, &mut out); }
+        // Personal patch: walking up from the end, a level's line runs on below a row while a
+        // later row sits on that level before the list returns to a shallower one.
+        let mut open = 0u32;
+        let mark = |depth: usize, open: &mut u32| -> u32 {
+            let d = depth.min(30) as u32;
+            let rails = *open & ((1u32 << (d + 1)) - 1);
+            *open = (*open & ((1u32 << d) - 1)) | (1u32 << d);
+            rails
+        };
+        for entry in out.iter_mut().rev() {
+            for more in entry.more.iter_mut().rev() {
+                more.rails = mark(more.depth, &mut open);
+            }
+            entry.rails = mark(entry.depth, &mut open);
+        }
         out
     }
 }
 
-/// Projects `input` into the list, carrying each row's `epoch` over from `prev`, the list shown
-/// before it. `dropped`: a pinned row was just let go after a drag, and lands where it was dropped.
-pub fn project(input: &ViewInput, settings: &NavigationSettings, prev: Option<&ListView>, dropped: bool) -> ListView {
-    let n = input.sessions.len();
-    let requests = family_requests(&input.sessions, settings.subagents);
-    let needs_you = |idx: usize| requests.contains_key(&idx);
-    let is_hidden = |s: &NavSession| s.hidden || super::hide::is_hidden_until_reply(s, s.hidden_at);
-    let status_of = |idx: usize, s: &NavSession| requests.get(&idx).map_or(s.status, |r| r.kind);
-    let listed = |s: &NavSession| settings.subagents || s.parent_id.is_none();
+fn is_hidden(s: &NavSession) -> bool {
+    s.hidden || super::hide::is_hidden_until_reply(s, s.hidden_at)
+}
 
-    let need_by_key = settings.subagents || !input.pins.is_empty();
-    let by_key: FxHashMap<&str, usize> = if need_by_key {
-        input.sessions.iter().enumerate().map(|(i, s)| (&*s.key, i)).collect()
-    } else {
-        FxHashMap::default()
-    };
+fn eff_archived(s: &NavSession, ancestor: family::AncestorState) -> bool {
+    if s.parent_id.is_none() { s.archived } else { ancestor.archived || (ancestor.missing && s.archived) }
+}
 
-    let ancestors = if settings.subagents {
-        resolve_ancestors(&input.sessions, &by_key, &is_hidden)
-    } else {
-        Vec::new()
-    };
-    let eff_archived = |idx: usize, s: &NavSession| -> bool {
-        if s.parent_id.is_none() || !settings.subagents {
-            s.archived
-        } else {
-            let anc = ancestors[idx];
-            anc.archived || (anc.missing && s.archived)
-        }
-    };
-    let eff_hidden = |idx: usize, s: &NavSession| -> bool {
-        if s.parent_id.is_none() || !settings.subagents {
-            is_hidden(s)
-        } else {
-            is_hidden(s) || ancestors[idx].hidden
-        }
-    };
-    let active = |idx: usize, s: &NavSession| -> bool {
-        if needs_you(idx) {
-            return true;
-        }
-        if settings.subagents && s.parent_id.is_some() && ancestors[idx].missing {
-            return false;
-        }
-        !eff_archived(idx, s) && !eff_hidden(idx, s)
-    };
+// Menu counts and the list share eligibility before applying a project or folding families.
+fn candidates<'a>(input: &'a ViewInput, _settings: &NavigationSettings) -> Candidates<'a> {
+    let by_key: FxHashMap<&str, usize> = input.sessions.iter().enumerate().map(|(i, s)| (&*s.key, i)).collect();
+    let ancestors = resolve_ancestors(&input.sessions, &by_key, &is_hidden);
+    let requests = family_requests(&input.sessions);
 
     let pin_set: FxHashSet<&str> = input.pins.iter().map(String::as_str).collect();
     let selected_key = input.selected.as_deref();
 
-    let mut zones: Vec<Option<Zone>> = Vec::with_capacity(n);
+    let mut zones: Vec<Option<Zone>> = Vec::with_capacity(input.sessions.len());
     let mut base_count = 0usize;
     for (idx, s) in input.sessions.iter().enumerate() {
-        let is_listed = listed(s);
-        let is_active = active(idx, s);
+        let archived = eff_archived(s, ancestors[idx]);
+        let hidden = is_hidden(s) || (s.parent_id.is_some() && ancestors[idx].hidden);
+        let is_active = requests.contains_key(&idx) || (!archived && !hidden);
         let is_sel = selected_key == Some(s.key.as_ref());
-        let orphan_subagent = settings.subagents && s.parent_id.is_some() && ancestors[idx].missing;
         // Hidden for any while (an hour to forever, or until reply): listed only in Hidden, at the
         // bottom. Server-archived sessions aren't read into the list, so they stay out.
-        let in_hidden = !is_active && !orphan_subagent && eff_hidden(idx, s) && !eff_archived(idx, s);
-        if is_listed && !orphan_subagent && (is_active || in_hidden) {
-            base_count += 1;
-        }
-        if !is_listed || (orphan_subagent && !is_sel && !needs_you(idx)) {
+        let in_hidden = !is_active && hidden && !archived;
+        if by_key.get(&*s.key) != Some(&idx) || (!is_sel && !is_active && !in_hidden) {
             zones.push(None);
             continue;
         }
-        if !is_sel && !is_active && !in_hidden {
-            zones.push(None);
-            continue;
-        }
+        base_count += 1;
         let z = if in_hidden {
             Zone::Hidden
         } else if pin_set.contains(&*s.key) && (is_active || is_sel) {
@@ -211,22 +240,61 @@ pub fn project(input: &ViewInput, settings: &NavigationSettings, prev: Option<&L
         zones.push(Some(z));
     }
 
+    Candidates { by_key, ancestors, requests, zones, base_count, pin_set }
+}
+
+struct Candidates<'a> {
+    pin_set: FxHashSet<&'a str>,
+    by_key: FxHashMap<&'a str, usize>,
+    ancestors: Vec<family::AncestorState>,
+    requests: FxHashMap<usize, FamilyRequest>,
+    zones: Vec<Option<Zone>>,
+    base_count: usize,
+}
+
+pub(super) fn project_sessions<'a>(input: &'a ViewInput, settings: &NavigationSettings) -> impl Iterator<Item = &'a NavSession> + use<'a> {
+    input.sessions.iter().zip(candidates(input, settings).zones).filter_map(|(s, zone)| zone.map(|_| s.as_ref()))
+}
+
+/// Projects `input` into the list, carrying each row's `epoch` over from `prev`, the list shown
+/// before it. `dropped`: a pinned row was just let go after a drag, and lands where it was dropped.
+pub fn project(input: &ViewInput, settings: &NavigationSettings, prev: Option<&ListView>, dropped: bool) -> ListView {
+    let n = input.sessions.len();
+    let Candidates { by_key, ancestors, requests, mut zones, mut base_count, pin_set } = candidates(input, settings);
+    let status_of = |idx: usize, s: &NavSession| requests.get(&idx).map_or(s.status, |r| r.kind);
+    let selected_key = input.selected.as_deref();
+    if let Some(filter) = &input.project_filter {
+        for (zone, session) in zones.iter_mut().zip(input.sessions.iter()) {
+            if zone.is_some() && !filter.matches_session(session, &input.own_projects) {
+                *zone = None;
+                base_count -= 1;
+            }
+        }
+    }
+
     let mut parent_idx: Vec<Option<usize>> = vec![None; n];
     let mut children: FxHashMap<usize, Vec<usize>> = FxHashMap::default();
-    if settings.subagents {
-        let mut pkey = String::new();
-        for (idx, s) in input.sessions.iter().enumerate() {
-            let Some(oz) = zones[idx] else { continue };
-            if oz == Zone::Pinned {
-                continue;
+    // Resolve both link types before bucketing. Only roots choose a project, group or shelf.
+    let mut pkey = String::new();
+    for (idx, s) in input.sessions.iter().enumerate() {
+        let Some(zone) = zones[idx] else { continue };
+        let parent_key = match s.parent_id.as_deref() {
+            Some(pid) => nav_key_in(&mut pkey, &s.server, pid),
+            None => {
+                let Some(src) = input.forks.get(&*s.key) else { continue };
+                src.as_str()
             }
-            let Some(pid) = s.parent_id.as_deref() else { continue };
-            let Some(&pidx) = by_key.get(nav_key_in(&mut pkey, &s.server, pid)) else { continue };
-            let Some(pz) = zones[pidx] else { continue };
-            if (pz == Zone::Hidden) == (oz == Zone::Hidden) {
-                parent_idx[idx] = Some(pidx);
-                children.entry(pidx).or_default().push(idx);
-            }
+        };
+        let Some(&parent) = by_key.get(parent_key) else { continue };
+        let Some(parent_zone) = zones[parent] else { continue };
+        if zone == parent_zone || (zone == Zone::Active && parent_zone == Zone::Pinned) {
+            parent_idx[idx] = Some(parent);
+        }
+    }
+    family::break_cycles(&mut parent_idx);
+    for (idx, &parent) in parent_idx.iter().enumerate() {
+        if let Some(parent) = parent {
+            children.entry(parent).or_default().push(idx);
         }
     }
 
@@ -240,12 +308,13 @@ pub fn project(input: &ViewInput, settings: &NavigationSettings, prev: Option<&L
     };
 
     let must_show = family::must_show(input, &requests, &children);
-    let listed_below = |idx: usize| -> bool {
-        let s = &input.sessions[idx];
-        must_show[idx] || status_of(idx, s) == Status::Working || s.running_children > 0
-    };
-
-    let flatten = FlattenCtx { input, children: &children, must_show: &must_show, listed_below: &listed_below, cmp_recent: &cmp_recent };
+    let mut open_path = vec![false; n];
+    let mut at = selected_key.and_then(|key| by_key.get(key).copied());
+    while let Some(idx) = at.filter(|&idx| !open_path[idx]) {
+        open_path[idx] = true;
+        at = parent_idx[idx];
+    }
+    let flatten = FlattenCtx { input, children: &children, must_show: &must_show, open_path: &open_path, limit_preview: settings.subagents, cmp_recent: &cmp_recent };
     let build_entries = |mut list: Vec<usize>, sort: &dyn Fn(&usize, &usize) -> Ordering| -> Vec<SessionEntry> {
         list.sort_unstable_by(sort);
         flatten.flatten_roots(list)
@@ -257,18 +326,6 @@ pub fn project(input: &ViewInput, settings: &NavigationSettings, prev: Option<&L
         if parent_idx[idx].is_some() {
             continue;
         }
-        let s = &input.sessions[idx];
-        if s.parent_id.is_some() {
-            let direct_forced = requests.contains_key(&idx) || selected_key == Some(s.key.as_ref());
-            let locally_hidden = settings.subagents
-                && !eff_archived(idx, s)
-                && is_hidden(s)
-                && !ancestors[idx].missing
-                && !ancestors[idx].hidden;
-            if !must_show[idx] && !direct_forced && !locally_hidden {
-                continue;
-            }
-        }
         match zones[idx] {
             Some(Zone::Active) => placed.push(idx),
             Some(Zone::Hidden) => hidden_list.push(idx),
@@ -278,10 +335,11 @@ pub fn project(input: &ViewInput, settings: &NavigationSettings, prev: Option<&L
 
     let mut pinned_roots: Vec<usize> = Vec::new();
     let mut hidden_pins = Vec::new();
+    let mut seen_pins = FxHashSet::default();
     for k in &input.pins {
         if let Some(&idx) = by_key.get(k.as_str()) {
             match zones[idx] {
-                Some(Zone::Pinned) => pinned_roots.push(idx),
+                Some(Zone::Pinned) if parent_idx[idx].is_none() && seen_pins.insert(idx) => pinned_roots.push(idx),
                 Some(Zone::Hidden) => {
                     let s = &input.sessions[idx];
                     hidden_pins.push((s.server.clone(), s.id.clone()));
@@ -293,7 +351,8 @@ pub fn project(input: &ViewInput, settings: &NavigationSettings, prev: Option<&L
     let pinned_entries = flatten.flatten_roots(pinned_roots);
     let hidden_entries = build_entries(hidden_list, &cmp_recent);
 
-    let draft_rows = build_draft_rows(&input.drafts);
+    let draft_rows = build_draft_rows(input);
+    let empty = base_count == 0 && draft_rows.is_empty();
 
     let mut body_sessions: Vec<usize> = Vec::with_capacity(placed.len());
     let mut shelf_list: Vec<usize> = Vec::new();
@@ -326,8 +385,26 @@ pub fn project(input: &ViewInput, settings: &NavigationSettings, prev: Option<&L
         });
         for (u, list) in input.user_sections.iter().zip(lists) {
             let heading = SectionHeading::User { id: u.id.clone(), name: u.name.clone() };
-            specs.push(Spec::sessions(crate::tabs::sections::sessions::list_id(&u.id), SectionKind::User, Some(heading), build_entries(list, &cmp_recent)));
+            // Personal patch: a section lists its sessions in its own order, the one a drag leaves.
+            let place: FxHashMap<&str, usize> = u.members.iter().enumerate().map(|(at, m)| (m.as_str(), at)).collect();
+            let cmp_place = |&a: &usize, &b: &usize| {
+                let at = |idx: usize| place.get(&*input.sessions[idx].uid).copied().unwrap_or(usize::MAX);
+                at(a).cmp(&at(b)).then_with(|| cmp_recent(&a, &b))
+            };
+            specs.push(Spec::sessions(crate::tabs::sections::sessions::list_id(&u.id), SectionKind::User, Some(heading), build_entries(list, &cmp_place)));
         }
+    }
+
+    // Personal patch: own projects follow the person's sections, each as a section of its own.
+    for name in &input.own_projects.names {
+        let (members, rest): (Vec<usize>, Vec<usize>) =
+            std::mem::take(&mut body_sessions).into_iter().partition(|&idx| input.own_projects.of(&input.sessions[idx].key) == Some(name.as_str()));
+        body_sessions = rest;
+        if members.is_empty() {
+            continue;
+        }
+        let heading = SectionHeading::Own { name: name.clone() };
+        specs.push(Spec::sessions(format!("group:ownproj:{name}"), SectionKind::Group, Some(heading), build_entries(members, &cmp_recent)));
     }
 
     match settings.group_by.effective(input.servers.len()) {
@@ -470,14 +547,15 @@ pub fn project(input: &ViewInput, settings: &NavigationSettings, prev: Option<&L
         let s = &input.sessions[idx];
         Row::Session(SessionRow {
             session: Rc::clone(s),
-            status: status_of(idx, s),
+            status: entry.status.unwrap_or_else(|| status_of(idx, s)),
             depth: entry.depth,
             subagents: entry.subagents,
             pinned: pin_set.contains(&*s.key),
             archived: zones[idx] == Some(Zone::Hidden),
-            hidden_until_reply: !eff_archived(idx, s) && super::hide::is_hidden_until_reply(s, s.hidden_at),
+            hidden_until_reply: !eff_archived(s, ancestors[idx]) && super::hide::is_hidden_until_reply(s, s.hidden_at),
             more: entry.more,
             epoch: 0,
+            rails: entry.rails,
         })
     };
 
@@ -506,7 +584,6 @@ pub fn project(input: &ViewInput, settings: &NavigationSettings, prev: Option<&L
             order.push(r.uid().to_owned());
         }
     }
-    let empty = base_count == 0 && input.drafts.is_empty();
     let shelf_idx = (!empty).then(|| sections.iter().position(|sec| sec.kind == SectionKind::Working)).flatten();
     let (lines_inline, lines_shelf) = if empty {
         let empty_lines: Rc<[NavLine]> = Rc::from([]);
@@ -579,10 +656,12 @@ fn compute_lines_version(sections: &[Rc<Section>], lines: &[NavLine]) -> u64 {
                 1u8.hash(&mut h);
                 if let Row::Session(sr) = &sections[sec as usize].rows[row as usize] {
                     sr.subagents.hash(&mut h);
+                    sr.depth.hash(&mut h);
                     sr.more.len().hash(&mut h);
                     for m in &sr.more {
                         m.expanded.hash(&mut h);
                         m.count.hash(&mut h);
+                        m.status.hash(&mut h);
                         m.depth.hash(&mut h);
                     }
                 }
@@ -615,6 +694,7 @@ pub(super) fn try_patch_selection(
                                 || sr.session.hidden
                                 || sr.hidden_until_reply
                                 || sr.session.parent_id.is_some()
+                                || sr.depth > 0
                                 || sr.subagents.is_some());
                         }
                         _ => {}
@@ -638,8 +718,13 @@ pub(super) fn try_patch_selection(
     })
 }
 
-fn build_draft_rows(drafts: &[NavDraft]) -> Vec<DraftRow> {
-    let mut drafts_sorted: Vec<&NavDraft> = drafts.iter().collect();
+fn build_draft_rows(input: &ViewInput) -> Vec<DraftRow> {
+    // Personal patch: the project filter narrows the drafts too.
+    let mut drafts_sorted: Vec<&NavDraft> = input
+        .drafts
+        .iter()
+        .filter(|d| input.project_filter.as_ref().is_none_or(|f| f.matches_detected(d.project_id.as_deref())))
+        .collect();
     drafts_sorted.sort_unstable_by_key(|&d| (std::cmp::Reverse(d.updated), std::ptr::from_ref(d).addr()));
     drafts_sorted
         .into_iter()
@@ -656,8 +741,8 @@ fn build_draft_rows(drafts: &[NavDraft]) -> Vec<DraftRow> {
 /// `lines_shelf` in O(1) whenever draft row UIDs and virtual keys stay identical (e.g. typing on
 /// line 1 of an active draft). Returns `None` when the `Drafts` section appears, disappears, or
 /// breaks layout invariants so callers fall back cleanly to full [`project`].
-pub(super) fn try_patch_drafts(prev_list: &ListView, next_drafts: &[NavDraft]) -> Option<ListView> {
-    if prev_list.empty || next_drafts.is_empty() {
+pub(super) fn try_patch_drafts(prev_list: &ListView, next_input: &ViewInput) -> Option<ListView> {
+    if prev_list.empty || next_input.drafts.is_empty() {
         return None;
     }
     let prev_sec = prev_list.sections.first()?;
@@ -672,7 +757,10 @@ pub(super) fn try_patch_drafts(prev_list: &ListView, next_drafts: &[NavDraft]) -
     {
         return None;
     }
-    let next_rows = build_draft_rows(next_drafts);
+    let next_rows = build_draft_rows(next_input);
+    if next_rows.is_empty() {
+        return None;
+    }
     let same_slots = prev_sec.rows.len() == next_rows.len()
         && prev_sec
             .rows
@@ -726,6 +814,7 @@ pub(super) fn try_patch_drafts(prev_list: &ListView, next_drafts: &[NavDraft]) -
 
 /// The newest `SUBAGENT_LIMIT` children, plus any that must show, preserving order
 /// (`capChildren`, `packages/app/src/shell/navigation/view.ts`, `opencode#68891`).
+#[allow(dead_code)]
 fn cap_children(children: &[usize], must: impl Fn(usize) -> bool) -> Vec<usize> {
     if children.len() <= SUBAGENT_LIMIT {
         return children.to_vec();

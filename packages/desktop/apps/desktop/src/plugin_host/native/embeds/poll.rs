@@ -23,6 +23,20 @@ pub fn is_embed_tab(app: &App, tab_id: u64) -> bool {
     app.kernel.slots.get(&EMBEDS).is_embed_tab(tab_id)
         || crate::surfaces::files::pdf::is_pdf_tab(app, tab_id)
         || crate::surfaces::mcp_apps::is_mcp_app_tab(app, tab_id)
+        || is_poster_tab(app, tab_id)
+}
+
+/// Personal patch: whether a movie's first picture is taken in `tab_id`.
+fn is_poster_tab(app: &App, tab_id: u64) -> bool {
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        crate::surfaces::files::poster::is_poster_tab(app, tab_id)
+    }
+    #[cfg(target_arch = "wasm32")]
+    {
+        let _ = (app, tab_id);
+        false
+    }
 }
 
 /// Embed tab IDs currently mounted in a visible surface (panel, dialog, popover, slot, or open
@@ -36,6 +50,8 @@ pub fn active_mounted_tab_ids(app: &App) -> Vec<u64> {
                 ids.push(tid);
             }
         }
+        // Personal patch: the engine loads a page only for a tab it is told is shown.
+        ids.extend(crate::surfaces::files::poster::active_tab_ids(app));
         ids
     };
     #[cfg(target_arch = "wasm32")]
@@ -86,6 +102,10 @@ pub fn on_engine_tab_closed(app: &mut App, tab_id: u64) -> bool {
     if crate::surfaces::files::pdf::on_engine_tab_closed(app, tab_id)
         || crate::surfaces::mcp_apps::on_engine_tab_closed(app, tab_id)
     {
+        return true;
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    if crate::surfaces::files::poster::on_engine_tab_closed(app, tab_id) {
         return true;
     }
     let Some(embed_id) = app.kernel.slots.get_mut(&EMBEDS).tab_to_embed.remove(&tab_id) else {
@@ -172,6 +192,8 @@ pub fn reap_plugin(app: &mut App, plugin_id: &str, keep_vm: Option<u64>) {
 pub fn close_all(app: &mut App) {
     crate::surfaces::files::pdf::close_all(app);
     crate::surfaces::mcp_apps::close_all(app);
+    #[cfg(not(target_arch = "wasm32"))]
+    crate::surfaces::files::poster::close_all(app);
     let tabs: Vec<u64> = app.kernel.slots.get(&EMBEDS).tab_to_embed.keys().copied().collect();
     for _tid in tabs {
         #[cfg(not(target_arch = "wasm32"))]

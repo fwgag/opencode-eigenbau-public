@@ -225,6 +225,42 @@ impl App {
         }
     }
 
+    /// Personal patch: Previous and Next session step through the sessions the sidebar's list
+    /// shows that take a prompt. A session with a parent has no composer (`App::has_composer`),
+    /// so subagents are skipped; a fork counts while its group is open, which is when the list
+    /// shows it. From a session the list leaves out, the step starts at its parent or, for a
+    /// fork, at its source. Tabs and the narrow layout keep their own order.
+    pub(crate) fn select_adjacent_session(&mut self, offset: i32, tx: &mut Tx) {
+        if self.nav_surface() != NavSurface::Sessions {
+            return self.select_adjacent(offset, tx);
+        }
+        let input = crate::shell::navigation::cached_or_collect_input(self);
+        let shown = self.nav_order();
+        let no_prompt: FxHashSet<&str> = input.sessions.iter().filter(|s| s.parent_id.is_some()).map(|s| &*s.uid).collect();
+        let order: Vec<&str> = shown.iter().map(String::as_str).filter(|uid| !no_prompt.contains(uid)).collect();
+        let mut current = self.navigation_current();
+        for _ in 0..32 {
+            let Some(cur) = current.as_deref() else { break };
+            if order.contains(&cur) {
+                break;
+            }
+            let Some(session) = input.sessions.iter().find(|s| &*s.uid == cur) else { break };
+            let up = match session.parent_id.as_deref() {
+                Some(parent) => Some(tabs::session_uid(&session.server, parent)),
+                None => input
+                    .forks
+                    .get(&*session.key)
+                    .and_then(|source| input.sessions.iter().find(|s| &*s.key == source.as_str()))
+                    .map(|s| s.uid.to_string()),
+            };
+            let Some(up) = up else { break };
+            current = Some(up);
+        }
+        if let Some(id) = shortcuts::adjacent(&order, current.as_deref(), offset, |_| true) {
+            self.request_navigation(id, false, tx);
+        }
+    }
+
     /// ⌥⇧↑ and ⌥⇧↓, Previous and Next unread session: the nearest tab or list row that way
     /// with a question, permission or unread result, wrapping at the ends. From Home or a
     /// hidden tab, start at the first or last visible match.

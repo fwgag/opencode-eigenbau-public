@@ -73,7 +73,8 @@ impl<'a> ActionRow<'a> {
 fn action_visible(row: &ActionRow<'_>, act: RowAction) -> bool {
     match act {
         RowAction::HideUntilReply => row.hideable || row.unhide,
-        RowAction::Pin | RowAction::MarkRead => true,
+        RowAction::Pin => false, // Pin and unpin via the session context menu.
+        RowAction::MarkRead => true,
     }
 }
 
@@ -144,7 +145,8 @@ pub(crate) fn hide_menu(title: &str, verb: bool) -> Menu {
             m.item(Item::new(format!("hide:{id}"), label))
         })
         .separator()
-        .item(Item::new("hide:reply", reply))
+        // Personal patch: the keys of "hide until reply".
+        .item(Item::new("hide:reply", reply).bind(opencode_ui::keymap::Bind::ArchiveSession))
         .item(Item::new("hide:forever", forever))
 }
 
@@ -273,14 +275,14 @@ pub(super) fn open_session_menu(
     let copy_sub = crate::servers::runtime::with_server(s, server, |s| crate::session_menu::copy::submenu(s, server, id)).flatten();
     let muted = crate::session_menu::preferences::muted(server, id);
     // Rename, Copy and Export first, then everything else.
-    let mut menu = Menu::new(t!("command.category.session")).item(Item::new("rename", t!("common.rename")).enabled(!regenerating));
+    let mut menu = Menu::new(t!("command.category.session")).item(Item::new("rename", t!("common.rename")).enabled(!regenerating).bind(opencode_ui::keymap::Bind::Rename));
     if let Some(crate::session_menu::Line::Sub { id: sid, title, menu: sub }) = copy_sub {
         menu = menu.submenu(sid, title, sub);
     }
     menu = menu
         .item(Item::new("export", format!("{}\u{2026}", t!("common.export"))).enabled(!s.exporting(server, id)))
         .separator()
-        .item(Item::new("pin", if pinned { t!("sidebar.recent.unpin") } else { t!("sidebar.recent.pin") }));
+        .item(Item::new("pin", if pinned { t!("sidebar.recent.unpin") } else { t!("sidebar.recent.pin") }).bind(opencode_ui::keymap::Bind::SessionPin));
     // Rune-only (`pin_drag.rs`): official Recent's pinned rows offer these (`sidebar.recent.moveUp`).
     if let Some((at, count)) = super::pin_drag::position(s, server, id).filter(|&(_, count)| count > 1) {
         menu = menu
@@ -290,16 +292,26 @@ pub(super) fn open_session_menu(
     if !pinned && !archived && !id.is_empty() {
         menu = menu.submenu("sec:add", t!("rune.sections.addTo"), crate::view::sidebar::sections::session_add_to(s, uid));
     }
+    // Personal patch: the own projects' submenu.
+    if !id.is_empty() {
+        let key = super::nav_key(server, id);
+        menu = menu.submenu(super::own_projects::SUB, "Eigenes Projekt", super::own_projects::submenu(s, &key));
+    }
     menu = menu
         .items(read)
-        .items((!id.is_empty()).then(|| Item::new("mute", if muted { t!("sidebar.recent.unmute") } else { t!("sidebar.recent.mute") })));
+        .items((!id.is_empty()).then(|| Item::new("mute", if muted { t!("sidebar.recent.unmute") } else { t!("sidebar.recent.mute") }).bind(opencode_ui::keymap::Bind::SessionMute)));
     if archive_action == ArchiveAction::ShowAgain {
         menu = menu.item(Item::new("unhide", t!("sidebar.recent.unhide")));
     }
     if !archived {
         menu = menu.submenu("hide", t!("rune.navigation.rowAction.hide"), hide_menu(t!("rune.navigation.rowAction.hide"), false));
     }
-    menu = menu.item(Item::new("delete", format!("{}\u{2026}", t!("common.delete"))).danger(true));
+    // Personal patch: Archive beside Delete, for a root session not archived.
+    let archivable = crate::servers::runtime::with_server(s, server, |s| s.session(id).is_some_and(|i| i.parent.is_none() && !i.is_archived())).unwrap_or(false);
+    if archivable {
+        menu = menu.item(Item::new("archive", t!("common.archive")).bind(opencode_ui::keymap::Bind::SessionArchive));
+    }
+    menu = menu.item(Item::new("delete", format!("{}\u{2026}", t!("common.delete"))).danger(true).bind(opencode_ui::keymap::Bind::SessionDelete));
     let (srv, sid, suid) = (server.clone(), id.to_owned(), uid.to_owned());
     s.kernel.slots.get_mut(&crate::session_menu::MENUS).on = Some(target.clone());
     tx.instant();
@@ -325,7 +337,14 @@ pub(super) fn open_session_menu(
             ),
             "unhide" => super::hide::unhide(s, &srv, &sid),
             hide if apply_hide(s, &srv, &sid, activity, hide, tx) => {}
+            own if own.starts_with("ownproj:") => {
+                let key = super::nav_key(&srv, &sid);
+                super::own_projects::run_menu(s, &key, own);
+            }
             section if section.starts_with("sec:") && crate::view::sidebar::sections::run_session_menu(s, &suid, section, tx) => {}
+            "archive" => {
+                crate::servers::runtime::with_server(s, &srv, |s| App::archive_session(s, &sid, tx));
+            }
             "delete" => s.ask_delete_on(&srv, &sid),
             other => crate::session_menu::run(s, &target, other, tx),
         }

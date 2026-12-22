@@ -111,7 +111,9 @@ fn scan_mono_bytes(bytes: &[u8]) -> u16 {
                 flags |= FLAG_TICK;
                 if i + 3 <= len && bytes[i + 1] == b'`' && bytes[i + 2] == b'`' {
                     flags |= FLAG_FENCE;
-                    if i + 5 <= len && bytes[i + 3] == b'u' && bytes[i + 4] == b'i' {
+                    // Personal patch: a plugin's chart and image fences count as an outline's does.
+                    let rest = &bytes[i + 3..];
+                    if rest.starts_with(b"ui") || rest.starts_with(b"plotly") || rest.starts_with(b"inline-image") {
                         flags |= FLAG_UI;
                     }
                 }
@@ -119,7 +121,9 @@ fn scan_mono_bytes(bytes: &[u8]) -> u16 {
             b'~' => {
                 if i + 3 <= len && bytes[i + 1] == b'~' && bytes[i + 2] == b'~' {
                     flags |= FLAG_FENCE;
-                    if i + 5 <= len && bytes[i + 3] == b'u' && bytes[i + 4] == b'i' {
+                    // Personal patch: a plugin's chart and image fences count as an outline's does.
+                    let rest = &bytes[i + 3..];
+                    if rest.starts_with(b"ui") || rest.starts_with(b"plotly") || rest.starts_with(b"inline-image") {
                         flags |= FLAG_UI;
                     }
                 }

@@ -330,6 +330,8 @@ impl App {
     /// Opens a session with explicit [`OpenMode`]: held-key repeats switch the visible route and
     /// timeline immediately while coalescing invisible background HTTP/RPC side effects.
     pub(crate) fn open_mode(&mut self, id: &str, mode: OpenMode, tx: &mut Tx) {
+        // Personal patch: the sidebar unfolds the rows above the session that opens.
+        crate::shell::navigation::subagents::reveal(self, id);
         crate::start_location::cancel_pending_new_session(self);
         crate::tabs::strip_motion::cancel_user_close(
             self,

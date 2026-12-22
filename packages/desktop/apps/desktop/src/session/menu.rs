@@ -53,6 +53,15 @@ impl SessionMenuHost for App {
         App::root_of(self, id)
     }
 
+    // Personal patch: a finished session calls for the person until answered or marked read.
+    fn own_pending(&self, server: &ServerKey, id: &str) -> bool {
+        crate::shell::navigation::own_pending::pending(self, server, id)
+    }
+
+    fn own_done(&mut self, server: &ServerKey, root: &str) {
+        crate::shell::navigation::own_pending::done(self, server, root);
+    }
+
     fn browser_audio(&self, server: &ServerKey, id: &str) -> Option<bool> {
         self.session_browser_audio(server, id)
     }
@@ -158,6 +167,10 @@ impl SessionMenuHost for App {
         crate::undo::offer(self, title, crate::undo::Undoable::Deleted { server, session, hidden, tabs });
     }
 
+    fn delete_many(&mut self, targets: Vec<(ServerKey, String)>, tx: &mut Tx) {
+        self.delete_sessions_bulk(targets, tx);
+    }
+
     fn storage_ready(&self) -> bool {
         crate::storage::is_ready()
     }
@@ -217,6 +230,9 @@ impl SessionMenuHost for App {
             let mut lead = crate::tabs::pins::menu_lines(self, &t.server, &t.id);
             lead.extend(out);
             out = lead;
+            // Personal patch: the own projects' submenu follows the sections'.
+            let key = crate::shell::navigation::nav_key(&t.server, &t.id);
+            out.extend(crate::shell::navigation::own_projects::menu_lines(self, &key));
         }
         out.extend(snooze);
         out
@@ -231,6 +247,15 @@ impl SessionMenuHost for App {
             && crate::tabs::pins::run_menu(self, &t.server.clone(), &t.id.clone(), menu_id, tx)
         {
             return true;
+        }
+        // Personal patch: the own projects' submenu.
+        if let Some(t) = self.tab(uid)
+            && !t.is_draft()
+        {
+            let key = crate::shell::navigation::nav_key(&t.server, &t.id);
+            if crate::shell::navigation::own_projects::run_menu(self, &key, menu_id) {
+                return true;
+            }
         }
         crate::view::sidebar::sections::run_tab_menu(self, uid, menu_id, tx)
     }

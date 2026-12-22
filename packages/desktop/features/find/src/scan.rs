@@ -643,7 +643,7 @@ fn copy_rows(s: &dyn FindHost, key: &CopyKey, copying: Copying, prev: Option<&So
                         continue;
                     }
                     let text_cow = text.as_cow();
-                    let kind = if outlines && text.may_have_fence() && (text_cow.contains("```ui") || text_cow.contains("~~~ui")) { Kind::Outline } else { Kind::Reply };
+                    let kind = if outlines && text.may_have_fence() && (text_cow.contains("```ui") || text_cow.contains("~~~ui") || text_cow.contains("```plotly") || text_cow.contains("~~~plotly") || text_cow.contains("```inline-image") || text_cow.contains("~~~inline-image")) { Kind::Outline } else { Kind::Reply };
                     let tag = a.part_gen(pi).map(std::num::NonZeroU64::get).or_else(|| text.is_settled().then(|| text.content_hash()));
                     push(&mut next, &mut hash, &mut copied_bytes, &a.id, n, kind, &text_cow, tag, last_prompt);
                 }

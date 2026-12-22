@@ -15,8 +15,11 @@ const EMPTY_TEXT: TextStyle = TextStyle::new(12.0, 500.0).lh(16.0);
 /// Visible tab UIDs in exact rendered order (pins, then the open tabs, a folded section's hidden).
 pub fn visible_uids(s: &App) -> Vec<String> {
     let mut out = pins::visible_uids(s);
-    let rest = crate::tabs::sections::visible_uids(s)
-        .unwrap_or_else(|| s.tabs.iter().filter(|t| s.tab_in_strip(t) && !pins::holds(s, t)).map(Tab::uid).collect());
+    // Personal patch: outside the sections' own order, a fork follows its source (`forks`).
+    let rest = crate::tabs::sections::visible_uids(s).unwrap_or_else(|| {
+        let unpinned: Vec<&Tab> = s.tabs.iter().filter(|t| s.tab_in_strip(t) && !pins::holds(s, t)).collect();
+        super::forks::tabs_beside_source(s, unpinned).into_iter().map(Tab::uid).collect()
+    });
     let pinned = out.len();
     out.reserve(rest.len());
     for uid in rest {
@@ -45,5 +48,7 @@ pub fn vertical(s: &App, p: &Pal) -> El {
 /// Ordered horizontal tab indices for top tabs (no breaks between them).
 pub fn horizontal_strip_indices(s: &App) -> (Vec<usize>, tab_strip::Sections) {
     let shown = s.tabs.iter().enumerate().filter(|(_, t)| s.tab_in_strip(t) && !pins::holds(s, t)).map(|(i, _)| i).collect();
+    // Personal patch: a fork follows its source (`forks`).
+    let shown = super::forks::beside_source(s, shown);
     (shown, tab_strip::Sections::default())
 }

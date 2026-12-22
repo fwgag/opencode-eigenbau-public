@@ -415,6 +415,7 @@ fn contents(s: &App, p: &Pal, top: f32, peek_shown: bool, inputs: impl std::hash
             col().key("sidebar-list").w_full().grow(1.0).shrink().min_h(0.0).child(list(s, p))
         }))
         .children(selection::bar(s, p))
+        .child(own_footer(p))
         .children({
             let footers = crate::plugin_host::sidebar_footer_slots(s, p);
             (!footers.is_empty()).then(|| {
@@ -448,6 +449,24 @@ fn native_header(s: &App, p: &Pal, lights_end: f32, header_slots: Vec<El>) -> El
     rune::region_with("sidebar-header", inputs, || build_row(None))
 }
 
+/// Personal patch: the groups filter's glyph, for the Sessions list's actions.
+pub(crate) use super::titlebar::TAB_GROUPS;
+
+/// Personal patch: the sidebar's foot, Settings and the plans' usage (a popover of the own
+/// plugin, `modellwahl.usage-foot`), drawn as the actions above are.
+fn own_footer(p: &Pal) -> El {
+    let button = |key: &'static str, label: &'static str, glyph: &'static Icon| {
+        row().key(key).role("button").label(label).help(label).size(28.0, 28.0).radius(6.0).center()
+            .hover_group_focus().hover(p.hover).press(p.pressed).hover_motion(INSTANT, INSTANT)
+            .child(icon(glyph, 16.0).color(p.faint).group_color(p.text))
+    };
+    row().key("own-footer").w_full().h(28.0).mt(8.0).gap(2.0).center_y()
+        .child(button("own-settings-foot", "Einstellungen", &super::titlebar::OWN_GEAR).on_press(|s: &mut App, tx: &mut Tx| s.run_command("settings", tx)))
+        .child(button("own-walk-foot", "Walk", &super::titlebar::OWN_WALK).on_press(|s: &mut App, tx: &mut Tx| s.run_command("modellwahl.walk-foot", tx)))
+        .child(button("own-sleep-foot", "Sleep", &super::titlebar::OWN_SLEEP).on_press(|s: &mut App, tx: &mut Tx| s.run_command("modellwahl.sleep-foot", tx)))
+        .child(button("own-usage-foot", "Nutzung", &super::titlebar::OWN_USAGE).on_press(|s: &mut App, tx: &mut Tx| s.run_command("modellwahl.usage-foot", tx)))
+}
+
 fn actions(p: &Pal, home: bool, automations_open: bool) -> Vec<El> {
     let new = action_row(p, "new", &ic::EDIT, t!("command.session.new"), crate::keymap::Bind::TabNew.keycaps(), false)
         .matched(super::titlebar::NAV_NEW).matched_crop().motion(GLIDE)
@@ -469,7 +488,12 @@ fn actions(p: &Pal, home: bool, automations_open: bool) -> Vec<El> {
     let automations = action_row(p, "vertical-tabs-automations", &crate::automations::CLOCK, t!("automations.title"), vec![], automations_open)
         .matched(super::titlebar::NAV_AUTOMATIONS).matched_crop().motion(GLIDE)
         .on_press(|s: &mut App, tx: &mut Tx| crate::automations::toggle(s, tx));
-    vec![new, home, search, automations]
+    // Personal patch: the tab filters, as in the titlebar (`navigation::tab_filter`).
+    let projects = action_row(p, crate::shell::navigation::tab_filter::PROJECTS_KEY, &ic::FOLDER, "Projekte", vec![], false)
+        .on_press(|s: &mut App, tx: &mut Tx| crate::shell::navigation::tab_filter::open_projects(s, tx));
+    let groups = action_row(p, crate::shell::navigation::tab_filter::GROUPS_KEY, &TAB_GROUPS, "Gruppen", vec![], false)
+        .on_press(|s: &mut App, tx: &mut Tx| crate::shell::navigation::tab_filter::open_groups(s, tx));
+    vec![new, home, search, automations, projects, groups]
 }
 
 /// The sidebar's list: shares `App::nav_surface` with `App::nav_order` so rendered order and

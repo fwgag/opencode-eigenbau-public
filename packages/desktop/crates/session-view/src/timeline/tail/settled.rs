@@ -33,6 +33,9 @@ pub(super) fn footer<S: TimelineHost>(
         let button = copy_button(s, p, &t.session, t.messages[i].id(), shown, turn);
         let margin = if chip.is_some() { 4.0 } else if label { 0.0 } else { COPY_AT.0 };
         let mut content = row().key("actions").h(COPY).gap(4.0).center_y().child(button.ml(margin));
+        if shown && matches!(&t.messages[i], Message::Assistant(a) if a.completed.is_some()) {
+            content = content.children(s.reply_actions(p, &t.session, t.messages[i].id()));
+        }
         if shown || leaving {
             let meta = reply_meta(s, t, i);
             if !meta.is_empty() { content = content.child(meta_row(p, meta)); }
@@ -110,11 +113,11 @@ pub(super) fn copy_button<S: TimelineHost>(s: &S, p: &Pal, session: &str, id: &s
     }
 }
 
-/// The footer's "Model · 1s", faint, with optional sent-time tooltip on duration (`opencode#67995`).
+/// Model, duration and age; hovering the age reveals the exact timestamp.
 pub(super) fn meta_row(p: &Pal, items: Vec<(String, bool, Option<String>)>) -> El {
     let mut r = row().key("meta").h(COPY).gap(4.0).center_y().a11y_hidden();
-    for (k, (label, variant, tooltip)) in items.into_iter().enumerate() {
-        if k > 0 && !variant {
+    for (k, (label, fast, tooltip)) in items.into_iter().enumerate() {
+        if k > 0 {
             r = r.child(text("\u{00b7}").key(format!("sep{k}")).font(META).color(p.faint));
         }
         let item = text(label).key(format!("item{k}")).font(META).color(p.faint);
@@ -123,6 +126,9 @@ pub(super) fn meta_row(p: &Pal, items: Vec<(String, bool, Option<String>)>) -> E
             None => item,
         };
         r = r.child(item);
+        if fast {
+            r = r.child(rune::icon(&crate::activity::tiles::BOLT_SF_F_14, 12.0).key("fast").color(p.faint).a11y_hidden());
+        }
     }
     crate::style::hover_reveal(r)
 }

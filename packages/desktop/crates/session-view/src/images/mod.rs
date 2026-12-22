@@ -171,6 +171,11 @@ impl MediaStore {
     /// Shared `rune::ImageCache` for this store and the server's page workers so identical
     /// attachment bytes decode once across prefetch and timeline (`MdStore` keeps its own cache
     /// with a version-bumping waker for markdown rows).
+    /// Personal patch: a movie's first picture arrived, so the rows that show movies draw anew.
+    pub fn posters_changed(&self) {
+        self.videos.invalidate();
+    }
+
     pub fn image_cache(&self) -> Arc<ImageCache> {
         self.cache.borrow_mut()
             .get_or_insert_with(|| cache::WindowCache::new(self.waker.clone().unwrap_or_else(|| Arc::new(|| {}))))

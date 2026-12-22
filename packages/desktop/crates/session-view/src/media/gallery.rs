@@ -120,6 +120,8 @@ fn clip_requests<'a>(
 }
 
 struct ResolveItemsCtx<'a> {
+    /// Personal patch: the shape of a movie's first picture, where the host has one.
+    poster_aspect: &'a dyn Fn(&str, Option<&str>) -> Option<f32>,
     store: &'a MediaStore,
     sid: Option<&'a str>,
     dir: Option<&'a str>,
@@ -173,6 +175,8 @@ fn resolve_gallery_items(
                         .store
                         .videos
                         .natural_aspect(ctx.sid, ctx.gallery_key, visuals.len())
+                        // Only the tiles a gallery is likely to show ask for a picture.
+                        .or_else(|| (visuals.len() < 8).then(|| (ctx.poster_aspect)(path.as_str(), folder_hint)).flatten())
                         .unwrap_or(16.0 / 9.0);
                     visuals.push(VisualItem::Video {
                         path: path.clone(),
@@ -609,6 +613,9 @@ pub(crate) fn render_gallery<S: TimelineHost>(
     render_gallery_inner(
         p,
         ResolveItemsCtx {
+            poster_aspect: &|path: &str, hint: Option<&str>| {
+                s.reply_video_poster(session, path, hint, Some(cfg.lookup)).map(|poster| poster.aspect())
+            },
             store,
             sid,
             dir,

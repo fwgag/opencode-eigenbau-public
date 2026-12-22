@@ -302,7 +302,18 @@ impl TerminalSurfaceHost for App {
         for entry in spec.entries {
             menu = match entry {
                 ContextMenuEntry::Item { id, label, enabled } => {
-                    menu.item(crate::popup::Item::new(id, label).enabled(enabled))
+                    // Personal patch: the terminal's own keys for its edit commands.
+                    let bind = match id {
+                        "copy" => Some(opencode_ui::keymap::Bind::TerminalCopy),
+                        "paste" => Some(opencode_ui::keymap::Bind::TerminalPaste),
+                        "select-all" => Some(opencode_ui::keymap::Bind::TerminalSelectAll),
+                        _ => None,
+                    };
+                    let item = crate::popup::Item::new(id, label).enabled(enabled);
+                    menu.item(match bind {
+                        Some(bind) => item.bind(bind),
+                        None => item,
+                    })
                 }
                 ContextMenuEntry::Separator => menu.separator(),
             };

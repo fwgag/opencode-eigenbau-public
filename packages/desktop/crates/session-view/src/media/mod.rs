@@ -66,6 +66,21 @@ pub(crate) fn format_clock(s: u64) -> String {
 
 pub type ClipKey = (String, String, usize);
 
+/// Personal patch: a movie's first picture, with its size in pixels and its length in seconds.
+/// The host takes it outside this process; here it is a picture like any other.
+#[derive(Clone)]
+pub struct Poster {
+    pub image: rune::Image,
+    pub size: (u32, u32),
+    pub length: f64,
+}
+
+impl Poster {
+    pub(crate) fn aspect(&self) -> f32 {
+        self.size.0 as f32 / self.size.1.max(1) as f32
+    }
+}
+
 /// What a clip is, which decides its player: a video's decodes pictures for the element that
 /// shows it, and loads once one does; an audio clip's has no element and no video track, so it
 /// plays on its own (`rune::Player::audio`).

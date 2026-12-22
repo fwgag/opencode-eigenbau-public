@@ -160,7 +160,7 @@ pub fn menu(s: &App, at: &MenuAt) -> Option<Menu> {
     let selected = at.message.as_deref().and_then(|m| crate::quote::selected_in(s, m));
     if let Some(selected) = selected.as_deref() {
         menu = menu
-            .item(Item::new(COPY_SELECTION, opencode_i18n::t!("ui.message.copy")).icon(&ic::OUTLINE_COPY))
+            .item(Item::new(COPY_SELECTION, opencode_i18n::t!("ui.message.copy")).icon(&ic::OUTLINE_COPY).bind(opencode_ui::keymap::Bind::CopySelection))
             .item(Item::new(QUOTE_SELECTION, opencode_i18n::t!("rune.message.quote")).icon(&crate::quote::OUTLINE_QUOTE).enabled(crate::quote::can_quote(s, selected)));
         any = true;
     }

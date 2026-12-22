@@ -73,7 +73,18 @@ pub fn confirm<H: SessionMenuHost + 'static>(s: &H, p: &Pal, cx: &Cx<H>) -> Vec<
         .key("delete-cancel")
         .autofocus();
     // The semantic danger surface remains visible at rest in dark mode.
-    let delete = button(t!("session.delete.button"), ButtonVariant::Danger)
+    // Personal patch: a session with forks asks whether they go too.
+    let forks = asked.forks.len();
+    let own_label = if forks == 0 { t!("session.delete.button").to_owned() } else { "Nur diese löschen".to_owned() };
+    let family = (forks > 0).then(|| {
+        let label = if forks == 1 { "Mit 1 Fork löschen".to_owned() } else { format!("Mit {forks} Forks löschen") };
+        let all = button(label, ButtonVariant::Danger)
+            .on_press(|s: &mut H, tx: &mut Tx| { crate::delete_family(s, tx); tx.animated(); })
+            .build(k)
+            .key("delete-family");
+        opencode_ui::widgets::danger_surface(p, all)
+    });
+    let delete = button(own_label, ButtonVariant::Danger)
         .on_press(|s: &mut H, tx: &mut Tx| { crate::delete_session(s, tx); tx.animated(); })
         .build(k)
         .key("delete-confirm");
@@ -98,7 +109,7 @@ pub fn confirm<H: SessionMenuHost + 'static>(s: &H, p: &Pal, cx: &Cx<H>) -> Vec<
                 .child(text(t!("session.delete.title")).font(TITLE).color(p.text))
                 .child(text(t!("session.delete.confirm", name = name)).font(BODY).color(p.muted).wrap().w_full()),
         )
-        .child(row().key("delete-footer").w_full().padding(16.0).gap(8.0).child(spacer()).child(cancel).child(delete));
+        .child(row().key("delete-footer").w_full().padding(16.0).gap(8.0).child(spacer()).child(cancel).child(delete).children(family));
     opencode_ui::widgets::sized_modal("delete", p, DialogSize::Normal, Fit::Content, dialog_window(cx, s.zoom()), card)
 }
 

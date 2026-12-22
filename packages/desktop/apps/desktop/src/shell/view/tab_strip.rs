@@ -132,6 +132,8 @@ pub(super) struct TabMeta<'a> {
     pub has_draft: bool,
     pub marked: bool,
     pub routed: bool,
+    /// Personal patch: outside the active tab filter (`navigation::tab_filter`).
+    pub dimmed: u8,
 }
 
 #[inline]
@@ -148,7 +150,11 @@ fn compute_tab_meta<'a>(
     marks_snap: Option<&crate::session::meta::status::MarksSnapshot<'_>>,
 ) -> TabMeta<'a> {
     let draft = t.is_draft();
-    let face = tab_face(s, t);
+    let mut face = tab_face(s, t);
+    // Personal patch: a fork's title leads with its mark (`navigation::forks`).
+    if crate::shell::navigation::forks::source_of(s, t).is_some() {
+        face.title = Cow::Owned([crate::shell::navigation::forks::MARK, face.title.as_ref()].concat());
+    }
     let multi = ctx.sel_on
         && with_prefixed_key("tab:", uid, |sel_key| super::sidebar::selection::is_selected(s, sel_key));
     let menu_open = menu_matches_tab(ctx.menu_on, t);
@@ -163,7 +169,8 @@ fn compute_tab_meta<'a>(
     let has_draft = !draft && super::sidebar::pins::session_has_draft(s, &t.server, &t.id, is_active);
     let routed =
         !draft && ctx.routed_session.is_some_and(|(server, root)| *server == t.server && root == t.id);
-    TabMeta { face, mark, muted, has_draft, marked, routed }
+    let dimmed = crate::shell::navigation::tab_filter::dim_level(s, t);
+    TabMeta { face, mark, muted, has_draft, marked, routed, dimmed }
 }
 
 /// Checks whether a cross-window drag is hovering over `tab_drag` without cloning an idle
@@ -303,7 +310,9 @@ fn strip(
         ren.spot == Spot::Tab
             && indices.iter().filter_map(|&i| tabs_ref.get(i)).any(|t| t.id == ren.id && t.server == ren.server)
     });
-    let can_memo_strip = !dragging_any && sections.breaks.is_empty() && !renaming_any;
+    // Personal patch: a filtered strip dims tabs by state the strip's cache does not key on.
+    let can_memo_strip = !dragging_any && sections.breaks.is_empty() && !renaming_any
+        && crate::shell::navigation::tab_filter::active(s).is_none();
     let pal_key = (p.theme, p.generation, p.dark, p.forced, p.readable, opencode_ui::readability::stamp());
     let icons_ver = cache::cell_ver(&s.appearance_state.icons);
     let scale_bits = session_view::scroller::device_scale().to_bits();

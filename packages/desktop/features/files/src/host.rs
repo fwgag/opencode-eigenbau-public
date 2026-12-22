@@ -82,6 +82,8 @@ pub enum FilesJob {
         path: String,
         code: String,
         lines: Option<(u32, u32)>,
+        /// Personal patch: where the session's tool calls named a file of this name.
+        known: Vec<String>,
     },
 }
 
@@ -132,6 +134,11 @@ pub trait FilesHost: opencode_kernel::AppEnv + opencode_kernel::AppFeedback {
     fn files_mut(&mut self) -> &mut FilesPane;
     /// Marks files pane state dirty when interior-mutable state (reply link answers) changed.
     fn touch_files(&self) {}
+    /// Personal patch: the absolute paths session `sid`'s tool calls named that end with one of
+    /// the paths `codes` name, for a file a reply names without saying where it lies.
+    fn session_tool_paths(&self, _sid: &str, _codes: &[String]) -> Vec<String> {
+        Vec::new()
+    }
 
     /// Working directory of session `sid`, if loaded.
     fn session_directory(&self, sid: &str) -> Option<&str>;

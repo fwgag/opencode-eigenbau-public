@@ -116,6 +116,18 @@ pub(crate) fn is_active(s: &App) -> bool {
     enabled(s) && s.kernel.slots.get(&SIDEBAR_SELECTION).state.is_active()
 }
 
+/// Personal patch: a session key (`archive`, `delete`, `mute`, `pin`) on the selection.
+pub(crate) fn run_key(s: &mut App, what: &str, tx: &mut Tx) -> bool {
+    match what {
+        "archive" => actions::archive_selected(s, tx),
+        "delete" => actions::confirm_delete_selected(s, tx),
+        "mute" => actions::toggle_mute_selected(s, tx),
+        "pin" => actions::toggle_pin_selected(s, tx),
+        _ => return false,
+    }
+    true
+}
+
 /// Whether the bulk delete confirmation modal is open.
 pub(crate) fn confirming_delete(s: &App) -> bool {
     s.kernel.slots.get(&SIDEBAR_SELECTION).confirm_delete.is_some()

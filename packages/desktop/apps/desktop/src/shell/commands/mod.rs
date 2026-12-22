@@ -218,6 +218,9 @@ pub fn run_bind(s: &mut App, bind: Bind, tx: &mut Tx) -> bool {
 /// - Among un-overridden default `.keybind(...)` commands, the first matching command decides; if
 ///   it is disabled, no second default command fires for the same key.
 pub fn key(s: &mut App, ev: &KeyEvent, tx: &mut Tx) -> bool {
+    if own_session_key(s, ev, tx) {
+        return true;
+    }
     if let Some(handled) = crate::shortcuts::match_before_plugins(s, ev, tx) {
         return handled;
     }
@@ -233,6 +236,120 @@ pub fn key(s: &mut App, ev: &KeyEvent, tx: &mut Tx) -> bool {
         return true;
     }
     false
+}
+
+/// Personal patch: the session's own keys (Archive, Delete, Mute, Pin; ⌃F forks on macOS). They
+/// act on the sidebar's selection, else on its focused row, else on the open session, and only
+/// where they cannot disturb typing: with no dialog open and the focus on nothing, on a row or
+/// a tab, or in an empty composer. A composer with text keeps its cursor keys.
+fn own_session_key(s: &mut App, ev: &KeyEvent, tx: &mut Tx) -> bool {
+    use crate::session_menu::preferences;
+    use crate::tabs::pins;
+    use crate::view::sidebar::selection;
+    #[derive(Clone, Copy)]
+    enum Own {
+        Archive,
+        Delete,
+        Mute,
+        Pin,
+        Fork,
+        Unfold,
+        Fold,
+    }
+    let bound = [
+        (Bind::SessionArchive, Own::Archive),
+        (Bind::SessionDelete, Own::Delete),
+        (Bind::SessionMute, Own::Mute),
+        (Bind::SessionPin, Own::Pin),
+        (Bind::RowsUnfold, Own::Unfold),
+        (Bind::RowsFold, Own::Fold),
+    ]
+    .into_iter()
+    .find(|(b, _)| b.matches_tx(ev, tx))
+    .map(|(_, own)| own);
+    let fork = cfg!(target_os = "macos")
+        && ev.mods.ctrl
+        && !(ev.mods.cmd || ev.mods.alt || ev.mods.shift || ev.mods.logo)
+        && matches!(&ev.key, rune::Key::Text(c) if c.as_str() == "f");
+    let Some(own) = bound.or(fork.then_some(Own::Fork)) else { return false };
+    if s.settings_open() || !s.kernel.overlays.is_empty() {
+        return false;
+    }
+    let focused: Option<String> = tx.focused().map(|k| k.to_string());
+    let free = match focused.as_deref() {
+        None => true,
+        // The arrows move the caret in a prompt with text, whatever key they come with.
+        Some("prompt") => s.composer.text.is_empty() || (ev.mods.cmd && !matches!(own, Own::Unfold | Own::Fold)),
+        Some(k) => k.starts_with("nav-row-") || k.starts_with("t-ses_") || k.starts_with("nav-sec-hdr-"),
+    };
+    if !free {
+        return false;
+    }
+    if tx.key_repeat() {
+        return true;
+    }
+    if matches!(own, Own::Unfold | Own::Fold) {
+        tx.instant();
+        let unfold = matches!(own, Own::Unfold);
+        if let Some(section) = focused.as_deref().and_then(|k| k.strip_prefix("nav-sec-hdr-")) {
+            crate::shell::navigation::fold_section(s, section, !unfold);
+        } else {
+            let row = focused.as_deref().and_then(|k| k.strip_prefix("nav-row-")).map(str::to_owned);
+            let uid = row.or_else(|| s.nav_current());
+            if let Some(uid) = uid {
+                crate::shell::navigation::fold_rows(s, &uid, unfold, tx);
+            }
+        }
+        return true;
+    }
+    if selection::is_active(s) {
+        return match own {
+            Own::Archive => selection::run_key(s, "archive", tx),
+            Own::Delete => selection::run_key(s, "delete", tx),
+            Own::Mute => selection::run_key(s, "mute", tx),
+            Own::Pin => selection::run_key(s, "pin", tx),
+            Own::Fork | Own::Unfold | Own::Fold => false,
+        };
+    }
+    let row = focused.as_deref().and_then(|k| k.strip_prefix("nav-row-")).and_then(|uid| crate::shell::navigation::row_session(s, uid));
+    let open = s.active_session_id().map(|id| (crate::servers::runtime::active(s).clone(), id.to_owned()));
+    let Some((server, id)) = row.or(open) else { return false };
+    let before = (*s.route).clone();
+    match own {
+        Own::Archive => {
+            crate::servers::runtime::with_server(s, &server, |s| {
+                if s.session(&id).is_some_and(|i| i.parent.is_none() && !i.is_archived()) {
+                    App::archive_session(s, &id, tx);
+                }
+            });
+        }
+        Own::Delete => {
+            let root = crate::servers::runtime::with_server(s, &server, |s| s.session(&id).is_some_and(|i| i.parent.is_none())).unwrap_or(false);
+            if root {
+                tx.instant();
+                s.ask_delete_on(&server, &id);
+            }
+        }
+        Own::Mute => {
+            let muted = preferences::muted(&server, &id);
+            preferences::update(s, preferences::Kind::Muted, &server, &id, !muted);
+            tx.instant();
+        }
+        Own::Pin => {
+            let pin = pins::PinRef::new(server, id);
+            pins::update(s, |doc| if doc.is_pinned(&pin) { doc.unpin(&pin) } else { doc.pin(pin) });
+            tx.instant();
+        }
+        Own::Unfold | Own::Fold => {}
+        Own::Fork => {
+            if let Some(entry) = s.kernel.commands.get("session.fork").copied().filter(|e| e.is_enabled(s)) {
+                (entry.run)(s, tx);
+            }
+            return true;
+        }
+    }
+    crate::shell::navigation::archive::animate_unless_switched(s, &before, tx);
+    true
 }
 
 fn is_live(s: &App) -> bool {
@@ -327,13 +444,13 @@ pub fn register_shell_commands(b: &mut KernelBuilder<App>) {
     );
     b.add_command(
         CommandEntry::<App>::from_key("next-tab", opencode_i18n::key!("command.session.next"), order::NEXT_TAB, |s, tx| {
-            s.select_adjacent(1, tx);
+            s.select_adjacent_session(1, tx);
         })
         .bind_id(Bind::SessionNext.id()),
     );
     b.add_command(
         CommandEntry::<App>::from_key("previous-tab", opencode_i18n::key!("command.session.previous"), order::PREVIOUS_TAB, |s, tx| {
-            s.select_adjacent(-1, tx);
+            s.select_adjacent_session(-1, tx);
         })
         .bind_id(Bind::SessionPrev.id()),
     );

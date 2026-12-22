@@ -325,6 +325,16 @@ impl session_view::TimelineHost for App {
     fn session_revert(&self, session: &str) -> Option<&str> {
         self.session_untracked(session).and_then(opencode_kit::model::SessionInfo::revert)
     }
+    fn reply_actions(&self, p: &palette::Pal, session: &str, id: &str) -> Option<rune::El> {
+        Some(crate::fork::reply_actions(self, p, session, id))
+    }
+    fn reply_fast(&self, model: &opencode_kit::model::ModelRef) -> bool {
+        let _paused = rune::tracked::Paused::new();
+        self.composer_ext.pickers.speed_of(&model.key()).map_or_else(
+            || model.id.ends_with("-fast") || model.id.ends_with("-ultrafast"),
+            |speed| speed.eq_ignore_ascii_case("fast") || speed.eq_ignore_ascii_case("ultrafast"),
+        )
+    }
     fn session_fork(&self, session: &str) -> Option<(i64, Option<usize>)> {
         let info = self.session_untracked(session).filter(|i| i.parent.is_none())?;
         let source_id = info.fork_source()?;
@@ -476,7 +486,15 @@ impl session_view::TimelineHost for App {
         state::code_links_version(self, session)
     }
     fn reply_media_version(&self, session: &str) -> u64 {
-        crate::files::reply::media_version(self, session) ^ crate::session::media::version(self, session).rotate_left(32)
+        let version = crate::files::reply::media_version(self, session) ^ crate::session::media::version(self, session).rotate_left(32);
+        // Personal patch: a movie's first picture brings its true shape, so its gallery lays out anew.
+        #[cfg(not(target_arch = "wasm32"))]
+        let version = version ^ crate::files::poster::version(self).rotate_left(48);
+        version
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    fn reply_video_poster(&self, session: &str, path: &str, folder: Option<&str>, lookup: Option<bool>) -> Option<session_view::media::Poster> {
+        crate::files::poster::poster(self, session, path, folder, lookup)
     }
     fn reply_media_width(&self) -> f32 {
         let width = self.content_width();

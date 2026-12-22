@@ -21,7 +21,8 @@ pub use validation::{validate_embed_url, validate_inline_html};
 /// Upper bound for inline HTML or `data:text/html` payloads (4 MiB).
 pub const MAX_INLINE_HTML_BYTES: usize = 4 * 1024 * 1024;
 /// Maximum concurrent live embeds a single plugin may hold in one window.
-pub const MAX_EMBEDS_PER_PLUGIN: usize = 16;
+// Personal patch: the own plugin draws pages, charts and images of one reply side by side.
+pub const MAX_EMBEDS_PER_PLUGIN: usize = 32;
 
 /// Validated embed navigation target.
 #[derive(Clone, Debug, PartialEq, Eq)]

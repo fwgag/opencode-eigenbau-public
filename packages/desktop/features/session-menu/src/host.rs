@@ -230,6 +230,10 @@ pub trait SessionMenuHost: opencode_kernel::AppEnv + opencode_kernel::AppOverlay
     fn offer_delete_undo(&mut self, title: &str, server: ServerKey, session: String, hidden: Vec<SessionInfo>) {
         let _ = (title, server, session, hidden);
     }
+    /// Personal patch: deletes several sessions at once, offered back by one toast.
+    fn delete_many(&mut self, targets: Vec<(ServerKey, String)>, tx: &mut Tx) {
+        let _ = (targets, tx);
+    }
 
     /// Whether persistent storage is hydrated and ready to read/write.
     fn storage_ready(&self) -> bool {
@@ -246,6 +250,17 @@ pub trait SessionMenuHost: opencode_kernel::AppEnv + opencode_kernel::AppOverlay
     }
     /// Notifies peer windows that shared unread or preference state changed.
     fn touch_peers(&mut self) {}
+
+    /// Personal patch: whether root session `id` ended a run the person has neither answered
+    /// nor marked read; it then counts as marked unread.
+    fn own_pending(&self, server: &ServerKey, id: &str) -> bool {
+        let _ = (server, id);
+        false
+    }
+    /// Personal patch: the person marked root session `root` read.
+    fn own_done(&mut self, server: &ServerKey, root: &str) {
+        let _ = (server, root);
+    }
 
     /// Blurs competing text editors (composer, home search) when inline or dialog rename takes focus.
     fn on_rename_focus_taken(&mut self) {}

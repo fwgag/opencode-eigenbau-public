@@ -8,8 +8,10 @@ use crate::media::{format_clock, toggle_player};
 use crate::{TimelineHost, style::UI_SMALL};
 
 const INSET: f32 = 14.0;
-const MID: f32 = 35.0;
-const GRIP: f32 = 12.0;
+/// Personal patch: the line lies low in a strip just tall enough to catch the pointer, and
+/// shows its grip only under it.
+const MID: f32 = 16.5;
+const GRIP: f32 = 11.0;
 const STAMP_W: f32 = 64.0;
 const FRAME_W: f32 = 124.0;
 const FRAME_H: f32 = 78.0;
@@ -95,7 +97,7 @@ impl Default for Track {
             state: Cell::default(), width: Cell::default(), rail: Live::new([0.0; 4]), fill: Live::new([0.0; 4]),
             grip: Live::new([0.0; 4]), marker: Live::new([0.0; 2]), peek_offset: Live::new([0.0; 2]),
             peek_alpha: Live::new(0.0), seconds: Cell::default(), pointed_second: Cell::default(),
-            time: LiveText::new("0:00 / –:––"), stamp: LiveText::new("0:00"),
+            time: LiveText::new("0:00"), stamp: LiveText::new("0:00"),
         }
     }
 }
@@ -107,9 +109,16 @@ impl Track {
         match self.state.get() { Scrub::Dragging { resume, .. } => resume, _ => player.is_playing() }
     }
 
-    pub(super) fn compact(&self, player: &Player) -> bool {
+    /// Personal patch: what the row has room for: all of it (0), the time without the length
+    /// (1), or neither the length nor the speed (2). A longer movie's times are wider.
+    pub(super) fn fit(&self, player: &Player) -> u8 {
         let width = self.width.get();
-        width > 0.0 && width < if player.duration().is_some_and(|s| s >= 3600.0) { 344.0 } else { 317.0 }
+        let wider = match player.duration() {
+            Some(s) if s >= 3600.0 => 40.0,
+            Some(s) if s >= 600.0 => 16.0,
+            _ => 0.0,
+        };
+        if width <= 0.0 || width >= 226.0 + wider { 0 } else if width >= 186.0 + wider / 2.0 { 1 } else { 2 }
     }
 
     pub(super) fn position(&self, player: &Player) -> f64 {
@@ -124,12 +133,9 @@ impl Track {
     pub(super) fn sync(&self, player: &Player) {
         let at = self.position(player);
         let duration = player.duration();
-        let seconds = (at as u64, duration.map(|v| v as u64), self.compact(player));
+        let seconds = (at as u64, duration.map(|v| v as u64), false);
         if self.seconds.replace(Some(seconds)) != Some(seconds) {
-            let elapsed = format_clock(seconds.0);
-            self.time.set(if seconds.2 { elapsed } else {
-                format!("{elapsed} / {}", seconds.1.map_or_else(|| "–:––".into(), format_clock))
-            });
+            self.time.set(format_clock(seconds.0));
         }
 
         let width = self.width.get();
@@ -140,7 +146,7 @@ impl Track {
             Scrub::Pointing(target) => Some((target, STAMP_W)),
             Scrub::Dragging { preview, .. } => Some((preview.at(), frame_box(player)[0])),
         };
-        let (thick, grip) = if point.is_some() { (4.0, GRIP) } else { (3.0, 8.0) };
+        let (thick, grip) = if point.is_some() { (3.0, GRIP) } else { (3.0, 0.0) };
         self.rail.set([INSET, MID - thick / 2.0, span, thick]);
         self.fill.set([INSET, MID - thick / 2.0, x(at), thick]);
         self.grip.set([INSET + x(at) - grip / 2.0, MID - grip / 2.0, grip, grip]);
@@ -211,11 +217,11 @@ pub(super) fn view<S: TimelineHost>(c: &Rc<Clip>, name: &str) -> El {
     };
     // A message row may spring its children into place; the rail belongs to the
     // pointer, so never add that row motion to its live rects.
-    let mut slider = el().key("seek").w_full().h(44.0).instant_changes().role("slider").focusable(true)
+    let mut slider = el().key("seek").w_full().h(22.0).instant_changes().role("slider").focusable(true)
         .label(format!("{}: {name}", opencode_i18n::t!("rune.video.seek")))
         .range_value(t.position(&c.player), 0.0, c.player.duration().unwrap_or_default()).range_step(1.0)
         .focus_ring(1.0, -3.0, Color::WHITE.alpha(0.8))
-        .child(line("rail", Color::WHITE.alpha(0.28), &t.rail, 2.0))
+        .child(line("rail", Color::WHITE.alpha(0.32), &t.rail, 2.0))
         .child(line("elapsed", Color::WHITE, &t.fill, 2.0))
         .child(line("thumb", Color::WHITE, &t.grip, GRIP / 2.0));
     if !t.dragging() {
@@ -231,9 +237,9 @@ pub(super) fn view<S: TimelineHost>(c: &Rc<Clip>, name: &str) -> El {
     let keyboard = c.clone();
     slider.child(peek(c))
         .on_layout_tx(move |s: &mut S, [_, _, w, _], tx| {
-            let compact = layout.track.compact(&layout.player);
+            let fit = layout.track.fit(&layout.player);
             layout.track.width.set(w); layout.track.sync(&layout.player);
-            if compact != layout.track.compact(&layout.player) { layout.refresh(s, tx); } else { tx.live_only(); }
+            if fit != layout.track.fit(&layout.player) { layout.refresh(s, tx); } else { tx.live_only(); }
         })
         .on_pointer_move_any(move |p, tx| {
             if !crate::style::hover_none() && !hover.track.dragging() && let Some(at) = hover.track.time_at(p.x, &hover.player) {

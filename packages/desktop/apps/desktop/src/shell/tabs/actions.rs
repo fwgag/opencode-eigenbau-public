@@ -554,6 +554,9 @@ impl App {
         let Route::Draft(draft) = (*self.route).clone() else { return None };
         let idx = self.tabs.iter().position(|t| t.id == draft)?;
         self.tabs[idx] = Tab::session(id, "", directory);
+        // Personal patch: a draft started from a section's + joins that section.
+        let uid = self.tabs[idx].uid();
+        crate::tabs::sections::sessions::started(self, &draft, &uid);
         crate::view::sidebar::rows::start_at_top(self, tx);
         self.promote_draft_blobs(&draft, id);
         self.forget_draft_history(&draft);

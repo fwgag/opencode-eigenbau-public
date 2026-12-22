@@ -198,7 +198,9 @@ pub fn ready(host: &dyn SessionMenuHost) -> bool {
 
 /// Whether `(server, id)` is manually marked unread.
 pub fn manual(host: &dyn SessionMenuHost, server: &ServerKey, id: &str) -> bool {
-    host.menus().unread_generation != 0 && MANUAL.with_borrow(|state| state.has(server.as_str(), id))
+    (host.menus().unread_generation != 0 && MANUAL.with_borrow(|state| state.has(server.as_str(), id)))
+        // Personal patch: an unanswered finished run counts as marked unread.
+        || host.own_pending(server, id)
 }
 
 /// Sets or clears the local manual-unread mark for `(server, root)`.
@@ -216,6 +218,9 @@ pub fn set(host: &mut dyn SessionMenuHost, server: &ServerKey, root: &str, on: b
 pub fn read(host: &mut dyn SessionMenuHost, id: &str) {
     let root = host.root_of(id).to_owned();
     let server = host.active_server();
+    // Personal patch: the run counts as answered; the mark's change wakes the views that cache it.
+    host.own_done(&server, &root);
+    set(host, &server, &root, true);
     set(host, &server, &root, false);
     host.mark_viewed(&root);
 }

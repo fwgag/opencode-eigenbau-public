@@ -188,6 +188,15 @@ fn prompt_field_face(p: &Pal, spec: PromptFieldSpec<'_>) -> El {
         .key("prompt")
         .label_static(opencode_i18n::t!("ui.promptInput.label"))
         .landmark_entry();
+    // Personal patch: list lines draw indented, a `-` item with a bullet.
+    if !spec.shell {
+        let marks = super::list_marks::marks(&spec.edit.text);
+        if !marks.is_empty() {
+            // A list line that wraps goes on under its text, not at the field's edge.
+            let wraps = super::list_marks::wraps(&spec.edit.text, spec.prompt_font);
+            prompt = prompt.replace_ranges(marks).line_layouts(wraps);
+        }
+    }
     if spec.assistive {
         if !spec.shell {
             prompt = prompt

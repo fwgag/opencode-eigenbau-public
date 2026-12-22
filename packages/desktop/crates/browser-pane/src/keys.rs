@@ -6,7 +6,7 @@ use rune::{Key, KeyEvent, Keybind, Tx};
 
 /// The app's tab keys: Alt+↑/↓ (with Shift, unread ones) and Ctrl+Tab.
 static TAB_KEYS: LazyLock<Keybind> =
-    LazyLock::new(|| Keybind::new("alt+up, alt+down, shift+alt+up, shift+alt+down, ctrl+tab, ctrl+shift+tab"));
+    LazyLock::new(|| Keybind::new("mod+up, mod+down, alt+up, alt+down, shift+alt+up, shift+alt+down, ctrl+tab, ctrl+shift+tab"));
 
 static ZOOM_IN_KEYS: LazyLock<Keybind> = LazyLock::new(|| Keybind::new("mod+=, mod+plus, mod+shift+=, mod+shift+plus"));
 static ZOOM_OUT_KEYS: LazyLock<Keybind> = LazyLock::new(|| Keybind::new("mod+-, mod+shift+-, mod+_"));

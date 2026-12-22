@@ -13,6 +13,50 @@ use crate::{App, Route, Source};
 
 pub(crate) static FORK: opencode_kernel::Slot<ForkState> = opencode_kernel::Slot::new();
 
+pub(crate) fn reply_actions(app: &App, p: &session_view::palette::Pal, session: &str, id: &str) -> rune::El {
+    use opencode_kit::model::{Message, Part, TextPhase};
+    use opencode_ui::focus::FocusExt as _;
+    use rune::{icon, row};
+    use rune_theme_opencode::icons as ic;
+    use session_view::style::INSTANT;
+    use session_view::working::{COPY, COPY_GLYPH};
+
+    let button = |key: &'static str, label: &'static str, glyph| {
+        row().key(key).role("button").label_static(label).help(label).help_above()
+            .size(COPY, COPY).center().radius(4.0)
+            .focus_inset(p).hover(p.hover).press(p.pressed).hover_motion(INSTANT, INSTANT)
+            .child(icon(glyph, COPY_GLYPH).color(p.icon_muted).a11y_hidden())
+    };
+    let mut actions = row().key("reply-actions").h(COPY).gap(4.0).center_y();
+    if app.session_untracked(session).is_some_and(|info| info.parent.is_none()) {
+        let (session, id) = (session.to_owned(), id.to_owned());
+        actions = actions.child(button("fork", opencode_i18n::t!("ui.message.forkMessage"), &ic::FORK)
+            .on_press(move |s: &mut App, tx: &mut Tx| {
+                s.unpack_all_cold(&session);
+                fork_after_reply(s, &session, &id, tx);
+            }));
+    }
+    let (session, id) = (session.to_owned(), id.to_owned());
+    actions.child(button("sidechat", "Seitenchat", &ic::LAYOUT_RIGHT)
+        .on_press(move |s: &mut App, tx: &mut Tx| {
+            let Some(t) = s.transcripts.get(session.as_str()) else { return };
+            let Some(index) = t.hot_index_of(&id) else { return };
+            let Message::Assistant(a) = &t.messages[index] else { return };
+            let last_tool = a.parts.iter().rposition(|part| matches!(part, Part::Tool(_)));
+            let text = a.parts.iter().enumerate().filter_map(|(i, part)| match part {
+                Part::Text { text } if !text.is_blank() => match a.text_phase(i) {
+                    Some(TextPhase::Commentary) => None,
+                    None if last_tool.is_some_and(|tool| i < tool) => None,
+                    _ => Some(text.as_cow()),
+                },
+                _ => None,
+            }).collect::<Vec<_>>().join("\n\n");
+            if text.is_empty() { return; }
+            let payload = serde_json::json!({"session": session, "message": id, "text": text}).to_string();
+            crate::plugin_host::run_slash(s, "modellwahl.sidechat", &payload, tx);
+        }))
+}
+
 impl ForkHost for App {
     fn fork(&self) -> &ForkState {
         self.kernel.slots.get(&FORK)

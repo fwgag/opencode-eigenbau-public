@@ -173,7 +173,8 @@ impl<'a> PinDetails<'a> {
         };
         let draft = draft.filter(|_| !keep_status).map(|d| fade_for_actions(d, always_show, hover_actions));
         let status_slot = |m: El, h: f32| {
-            let slot = el().key("status").size(SLOT_W, h).center().child(m);
+            // Personal patch: the mark ends where an age does, as on Recent's rows.
+            let slot = row().key("status").size(SLOT_W, h).pr(AGE_INSET).center_y().child(el().grow(1.0)).child(m);
             if keep_status { slot.mr(actions_in) } else { fade_for_actions(slot, always_show, hover_actions) }
         };
         let age_slot = |a: &str| {

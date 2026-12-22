@@ -216,7 +216,8 @@ pub fn menu_lines(s: &App, server: &ServerKey, session_id: &str) -> Vec<Line> {
     let pin_item = Item::new(
         if pinned { "pin:unpin" } else { "pin:pin" },
         if pinned { t!("sidebar.recent.unpin") } else { t!("sidebar.recent.pin") },
-    );
+    )
+    .bind(opencode_ui::keymap::Bind::SessionPin);
     let mut sub = Menu::new(t!("tabs.groups.addToGroup"))
         .min_width(164.0)
         .item(Item::new("pin:group-new", t!("tabs.groups.new")).icon(&rune_theme_opencode::icons::PLUS));

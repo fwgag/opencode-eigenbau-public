@@ -327,6 +327,31 @@ impl App {
         }
     }
 
+    /// The header button switches navigation modes. A sidebar collapsed by shortcut
+    /// can still be reopened from its peek without changing the navigation mode.
+    pub(crate) fn toggle_session_layout(&mut self, tx: &mut Tx) {
+        use crate::settings::new_navigation::{NavMode, SidebarSort};
+
+        if self.narrow() {
+            return;
+        }
+        if self.shows_sidebar() && !*self.sidebar_open {
+            self.toggle_sidebar(tx);
+            return;
+        }
+        let mode = if self.shows_sidebar() { NavMode::Tabs } else { NavMode::Sessions };
+        if mode == NavMode::Sessions {
+            *self.sidebar_open = true;
+        }
+        self.change_settings(|x| {
+            x.new_navigation.mode = mode;
+            if mode == NavMode::Sessions {
+                x.new_navigation.sidebar_sort = SidebarSort::Recent;
+            }
+        });
+        self.sync_tab_layout(tx);
+    }
+
     /// Reconciles the shell layout with Settings' Layout and Tab position, and starts the switch.
     /// It ends a tab drag, a rename and the peek first, so nothing is mid-gesture while the tabs fly.
     pub fn sync_tab_layout(&mut self, tx: &mut Tx) {

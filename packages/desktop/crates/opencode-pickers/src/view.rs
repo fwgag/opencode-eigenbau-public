@@ -377,6 +377,13 @@ pub fn model_label_w(
     [base + go(false), base + go(true)]
 }
 
+/// Host-provided toolbar content with the native picker anchor and press handling.
+pub fn trigger_with_content<S: PickerHost>(s: &S, p: &Pal, kind: Kind, current: &str, content: El) -> El {
+    let open = kind != Kind::Model && s.pickers().open() == Some(kind);
+    let button = crate::chrome::ghost_with(p, kind.key(), content, false, open);
+    wrap(s, p, kind, current, button)
+}
+
 #[inline(never)]
 fn wrap_button_face(
     p: &Pal,
@@ -583,7 +590,8 @@ pub fn effort_trigger<S: PickerHost>(s: &S, p: &Pal, variant: &str, chevron: boo
     } else {
         effort_label(variant)
     };
-    let button = trigger(s, p, Kind::Effort, &label, p.muted, chevron);
+    let ink = if p.forced || p.readable { p.muted } else { p.faint };
+    let button = trigger(s, p, Kind::Effort, &label, ink, chevron);
     let shown = opencode_ui::style::hover_none()
         || !default
         || s.pickers().open() == Some(Kind::Effort);

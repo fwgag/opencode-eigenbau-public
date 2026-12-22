@@ -867,5 +867,13 @@
   "rune.command.prompt.newline": "Insert newline",
   "rune.command.prompt.submit": "Send prompt",
   "rune.settings.followUp.unbound": "Choose whether to queue follow-ups or steer the current turn.",
-  "rune.settings.shortcuts.promptNeedsModifier": "Use a modifier key, Enter, or a function key for prompt shortcuts."
+  "rune.settings.shortcuts.promptNeedsModifier": "Use a modifier key, Enter, or a function key for prompt shortcuts.",
+  "rune.sections.none": "No section",
+  "rune.command.rows.unfold": "Unfold rows below",
+  "rune.command.rows.fold": "Fold rows below",
+  "rune.link.menu.openFile": "Open",
+  "rune.link.menu.reveal": "Show in {{app}}",
+  "rune.link.menu.copyPath": "Copy path",
+  "rune.video.mute": "Mute",
+  "rune.video.unmute": "Unmute"
 }

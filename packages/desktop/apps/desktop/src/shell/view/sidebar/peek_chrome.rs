@@ -141,7 +141,7 @@ fn can_peek(s: &App) -> bool {
 /// `SIDEBAR_SPRING` frames; the travelling toggle (`handoff == true`, `sidebar-toggle.tsx:121-128`)
 /// crossfades the icons and keeps its `bg_base` unread ring inside the fading outline layer.
 pub(crate) fn toggle_button(s: &App, p: &Pal, open: bool, handoff: bool) -> El {
-    let unread = !open && !s.tabs.is_empty() && {
+    let unread = !open && s.shows_sidebar() && !s.tabs.is_empty() && {
         let current = s.current_tab_str();
         let mut snap = None;
         s.tabs.iter().any(|t| {
@@ -167,7 +167,6 @@ pub(crate) fn toggle_button(s: &App, p: &Pal, open: bool, handoff: bool) -> El {
         .role("button")
         .label(if unread { t!("command.sidebar.toggle.unread") } else { t!("command.sidebar.toggle") })
         .help(t!("command.sidebar.toggle"))
-        .help_keys(crate::keymap::Bind::Sidebar.keycaps())
         .size(28.0, 28.0)
         .radius(6.0)
         .focus_inset(p)
@@ -175,7 +174,7 @@ pub(crate) fn toggle_button(s: &App, p: &Pal, open: bool, handoff: bool) -> El {
         .hover(p.hover)
         .press(p.pressed)
         .on_press(|s: &mut App, tx: &mut Tx| {
-            s.toggle_sidebar(tx);
+            s.toggle_session_layout(tx);
         });
     if handoff {
         let icon_fade: rune::Anim = if opencode_ui::style::settled_software() {

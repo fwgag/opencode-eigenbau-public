@@ -21,15 +21,15 @@ use super::syntax::{file_link, is_absolute_link, strip_parent_prefix};
 use super::{FAILED_FOR, FOUND_FOR, MISSING_FOR, MISSING_LOCATION_FOR, MediaProbe, ReplyMatch};
 
 pub(super) enum Resolver {
-    Reply { server: Server, dir: String, home: String },
+    Reply { server: Server, dir: String, home: String, known: Vec<String> },
     Media { server: Option<Server>, dir: String, probes: Vec<(String, MediaProbe)> },
 }
 
 impl Resolver {
     async fn resolve(&self, code: &str, missing: &mut MissingParents) -> ResolveOutcome {
         match self {
-            Self::Reply { server, dir, home } => {
-                super::resolve::resolve_reply_path(server, dir, home, code, missing).await
+            Self::Reply { server, dir, home, known } => {
+                super::resolve::resolve_reply_path(server, dir, home, code, known, missing).await
             }
             Self::Media { server, dir, probes } => {
                 let Some((_, probe)) = probes.iter().find(|(k, _)| k == code) else {
