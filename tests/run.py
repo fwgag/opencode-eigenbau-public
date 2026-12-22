@@ -3,7 +3,8 @@
 
 Startet die App je Prüfung unsichtbar mit erfundenen Sitzungen, spielt Tasten und Klicks ein und liest danach,
 was auf dem Bildschirm steht. Im Zielordner bleibt je Prüfung ein Bild zum Ansehen. Echte Daten berührt sie nicht.
-Rechtsklick-Menüs, Dateilinks, Videos und Webansichten lassen sich so nicht prüfen."""
+Rechtsklick-Menüs, Dateilinks, Videos und Webansichten lassen sich so nicht prüfen.
+Bilder im Chat zeichnet das eigene Plugin. EIGENBAU_PLUGIN nennt dessen Ordner, wenn er woanders liegt."""
 import json
 import os
 import pathlib
@@ -101,6 +102,16 @@ CASES = {
     "liste-widerrufen": (None, "draft", [*FOUR, key("z", **CMD), write("X")], lambda s: s.prompt("1. eins", "2. zwei", "3. dreiX", "4. vier")),
 }
 
+# Bilder im Chat: eigene Testdaten, dazu nur die visuals.js des eigenen Plugins.
+PLUGIN = pathlib.Path(os.environ.get("EIGENBAU_PLUGIN") or pathlib.Path.home() / "AI/System/opencode/modellwahl/plugin")
+PICTURE = "inline-image-picture"
+PICTURES = {
+    "bild-oeffnen": (None, LIST, [tap(PICTURE)], lambda s: s.has("image-viewer") + s.label("image-viewer", "test.png")),
+    "bild-schliessen": (None, LIST, [tap(PICTURE), key("Escape")], lambda s: s.has(PICTURE) + [
+        "Der Bildbetrachter ist noch offen"] * ("image-viewer" in s.keys)),
+}
+CASES.update(PICTURES)
+
 
 def levels(s):
     """Wartende Zeilen sind am hellsten, arbeitende gedämpft, ruhende am dunkelsten."""
@@ -127,6 +138,11 @@ def run(app, out, name):
             "--snap", out / f"{name}.png", "--tree", tree]
     if sections:
         args += ["--sections", out / f"sections-{sections}.json"]
+    if name in PICTURES:
+        if not (PLUGIN / "visuals.js").exists():
+            return [f"Plugin fehlt in {PLUGIN}"]
+        args[args.index("--fixture") + 1] = fixture.picture(out / name, PLUGIN)
+        args += ["--plugin-dir", out / name / "plugin"]
     env = dict(os.environ, HOME=str(root), RUNE_DIRS_ROOT=str(root))
     try:
         done = subprocess.run([app / "Contents/MacOS/OpenCode", *args], cwd=out, env=env, capture_output=True, text=True, timeout=120)
