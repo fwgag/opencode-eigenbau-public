@@ -1,0 +1,350 @@
+diff --git a/packages/desktop/crates/opencode-i18n/locales/rune/de.json b/packages/desktop/crates/opencode-i18n/locales/rune/de.json
+index e6f7046..3eeb660 100644
+--- a/packages/desktop/crates/opencode-i18n/locales/rune/de.json
++++ b/packages/desktop/crates/opencode-i18n/locales/rune/de.json
+@@ -589,5 +589,7 @@
+   "rune.command.rows.fold": "Unterzeilen einklappen",
+   "rune.link.menu.openFile": "Öffnen",
+   "rune.link.menu.reveal": "Im {{app}} zeigen",
+-  "rune.link.menu.copyPath": "Pfad kopieren"
++  "rune.link.menu.copyPath": "Pfad kopieren",
++  "rune.video.mute": "Ton aus",
++  "rune.video.unmute": "Ton an"
+ }
+diff --git a/packages/desktop/crates/opencode-i18n/locales/rune/en.json b/packages/desktop/crates/opencode-i18n/locales/rune/en.json
+index eb797f5..9a840dc 100644
+--- a/packages/desktop/crates/opencode-i18n/locales/rune/en.json
++++ b/packages/desktop/crates/opencode-i18n/locales/rune/en.json
+@@ -873,5 +873,7 @@
+   "rune.command.rows.fold": "Fold rows below",
+   "rune.link.menu.openFile": "Open",
+   "rune.link.menu.reveal": "Show in {{app}}",
+-  "rune.link.menu.copyPath": "Copy path"
++  "rune.link.menu.copyPath": "Copy path",
++  "rune.video.mute": "Mute",
++  "rune.video.unmute": "Unmute"
+ }
+diff --git a/packages/desktop/crates/session-view/src/video.rs b/packages/desktop/crates/session-view/src/video.rs
+index da718fb..f295d84 100644
+--- a/packages/desktop/crates/session-view/src/video.rs
++++ b/packages/desktop/crates/session-view/src/video.rs
+@@ -48,10 +48,13 @@ struct Presentation {
+     length: Option<f64>,
+     shown: bool,
+     inspecting: bool,
+-    compact: bool,
++    fit: u8,
+     speed: speed::State,
+     rate: f32,
+     accessible_second: Option<u64>,
++    /// Personal patch: what the sound button shows.
++    muted: bool,
++    sound: Option<bool>,
+ }
+ 
+ struct Clip {
+@@ -93,7 +96,8 @@ impl Clip {
+         let next = Presentation {
+             face: ClipFace::of(&self.player), size: self.player.natural_size(), length: self.player.duration(),
+             speed: self.speed.get(), rate: self.player.rate(),
+-            inspecting: self.track.dragging(), shown: self.shown(), compact: self.track.compact(&self.player),
++            muted: self.player.muted(), sound: self.player.has_sound(),
++            inspecting: self.track.dragging(), shown: self.shown(), fit: self.track.fit(&self.player),
+             accessible_second: tx.assistive_technology().then(|| self.track.position(&self.player) as u64),
+         };
+         let last = self.reported.replace(Some(next));
+@@ -252,10 +256,11 @@ impl Clips {
+ fn gallery_play_tile(p: &Pal, index: usize, display_path: &str, name: &str, loading: bool, size: (f32, f32)) -> El {
+     let play = opencode_i18n::t!("rune.video.playInline");
+     let shown_path = middle_truncate(display_path, 48);
++    // Personal patch: the round play button a movie shows before it starts.
+     let badge = if loading {
+-        rune_kit::Loader::new().size(16.0).color(p.text).build(&crate::palette::kit(p))
++        rune_kit::Loader::new().size(20.0).color(rune::Color::WHITE).build(&crate::palette::kit(p))
+     } else {
+-        icon(&PLAY_ICON, 16.0).color(p.text)
++        icon(&PLAY_ICON, 24.0).color(rune::Color::WHITE)
+     };
+     let mut key_buf = [0u8; 32];
+     col()
+@@ -272,7 +277,8 @@ fn gallery_play_tile(p: &Pal, index: usize, display_path: &str, name: &str, load
+         .focusable(true)
+         .label(format!("{play}: {display_path}"))
+         .help(display_path.to_owned())
+-        .child(el().size(36.0, 36.0).radius(18.0).fill(p.layer3).center().child(badge))
++        .child(el().size(56.0, 56.0).radius(28.0).fill(rune::Color::BLACK.alpha(0.5)).center()
++            .box_shadow(Pal::ring_in(rune::Color::WHITE.alpha(0.18))).child(badge))
+         .child(
+             text(name.to_owned())
+                 .font(crate::style::UI)
+diff --git a/packages/desktop/crates/session-view/src/video/seek.rs b/packages/desktop/crates/session-view/src/video/seek.rs
+index 2bbdb1f..b950faf 100644
+--- a/packages/desktop/crates/session-view/src/video/seek.rs
++++ b/packages/desktop/crates/session-view/src/video/seek.rs
+@@ -8,8 +8,10 @@ use crate::media::{format_clock, toggle_player};
+ use crate::{TimelineHost, style::UI_SMALL};
+ 
+ const INSET: f32 = 14.0;
+-const MID: f32 = 35.0;
+-const GRIP: f32 = 12.0;
++/// Personal patch: the line lies low in a strip just tall enough to catch the pointer, and
++/// shows its grip only under it.
++const MID: f32 = 16.5;
++const GRIP: f32 = 11.0;
+ const STAMP_W: f32 = 64.0;
+ const FRAME_W: f32 = 124.0;
+ const FRAME_H: f32 = 78.0;
+@@ -95,7 +97,7 @@ impl Default for Track {
+             state: Cell::default(), width: Cell::default(), rail: Live::new([0.0; 4]), fill: Live::new([0.0; 4]),
+             grip: Live::new([0.0; 4]), marker: Live::new([0.0; 2]), peek_offset: Live::new([0.0; 2]),
+             peek_alpha: Live::new(0.0), seconds: Cell::default(), pointed_second: Cell::default(),
+-            time: LiveText::new("0:00 / –:––"), stamp: LiveText::new("0:00"),
++            time: LiveText::new("0:00"), stamp: LiveText::new("0:00"),
+         }
+     }
+ }
+@@ -107,9 +109,16 @@ impl Track {
+         match self.state.get() { Scrub::Dragging { resume, .. } => resume, _ => player.is_playing() }
+     }
+ 
+-    pub(super) fn compact(&self, player: &Player) -> bool {
++    /// Personal patch: what the row has room for: all of it (0), the time without the length
++    /// (1), or neither the length nor the speed (2). A longer movie's times are wider.
++    pub(super) fn fit(&self, player: &Player) -> u8 {
+         let width = self.width.get();
+-        width > 0.0 && width < if player.duration().is_some_and(|s| s >= 3600.0) { 344.0 } else { 317.0 }
++        let wider = match player.duration() {
++            Some(s) if s >= 3600.0 => 40.0,
++            Some(s) if s >= 600.0 => 16.0,
++            _ => 0.0,
++        };
++        if width <= 0.0 || width >= 226.0 + wider { 0 } else if width >= 186.0 + wider / 2.0 { 1 } else { 2 }
+     }
+ 
+     pub(super) fn position(&self, player: &Player) -> f64 {
+@@ -124,12 +133,9 @@ impl Track {
+     pub(super) fn sync(&self, player: &Player) {
+         let at = self.position(player);
+         let duration = player.duration();
+-        let seconds = (at as u64, duration.map(|v| v as u64), self.compact(player));
++        let seconds = (at as u64, duration.map(|v| v as u64), false);
+         if self.seconds.replace(Some(seconds)) != Some(seconds) {
+-            let elapsed = format_clock(seconds.0);
+-            self.time.set(if seconds.2 { elapsed } else {
+-                format!("{elapsed} / {}", seconds.1.map_or_else(|| "–:––".into(), format_clock))
+-            });
++            self.time.set(format_clock(seconds.0));
+         }
+ 
+         let width = self.width.get();
+@@ -140,7 +146,7 @@ impl Track {
+             Scrub::Pointing(target) => Some((target, STAMP_W)),
+             Scrub::Dragging { preview, .. } => Some((preview.at(), frame_box(player)[0])),
+         };
+-        let (thick, grip) = if point.is_some() { (4.0, GRIP) } else { (3.0, 8.0) };
++        let (thick, grip) = if point.is_some() { (3.0, GRIP) } else { (3.0, 0.0) };
+         self.rail.set([INSET, MID - thick / 2.0, span, thick]);
+         self.fill.set([INSET, MID - thick / 2.0, x(at), thick]);
+         self.grip.set([INSET + x(at) - grip / 2.0, MID - grip / 2.0, grip, grip]);
+@@ -211,11 +217,11 @@ pub(super) fn view<S: TimelineHost>(c: &Rc<Clip>, name: &str) -> El {
+     };
+     // A message row may spring its children into place; the rail belongs to the
+     // pointer, so never add that row motion to its live rects.
+-    let mut slider = el().key("seek").w_full().h(44.0).instant_changes().role("slider").focusable(true)
++    let mut slider = el().key("seek").w_full().h(22.0).instant_changes().role("slider").focusable(true)
+         .label(format!("{}: {name}", opencode_i18n::t!("rune.video.seek")))
+         .range_value(t.position(&c.player), 0.0, c.player.duration().unwrap_or_default()).range_step(1.0)
+         .focus_ring(1.0, -3.0, Color::WHITE.alpha(0.8))
+-        .child(line("rail", Color::WHITE.alpha(0.28), &t.rail, 2.0))
++        .child(line("rail", Color::WHITE.alpha(0.32), &t.rail, 2.0))
+         .child(line("elapsed", Color::WHITE, &t.fill, 2.0))
+         .child(line("thumb", Color::WHITE, &t.grip, GRIP / 2.0));
+     if !t.dragging() {
+@@ -231,9 +237,9 @@ pub(super) fn view<S: TimelineHost>(c: &Rc<Clip>, name: &str) -> El {
+     let keyboard = c.clone();
+     slider.child(peek(c))
+         .on_layout_tx(move |s: &mut S, [_, _, w, _], tx| {
+-            let compact = layout.track.compact(&layout.player);
++            let fit = layout.track.fit(&layout.player);
+             layout.track.width.set(w); layout.track.sync(&layout.player);
+-            if compact != layout.track.compact(&layout.player) { layout.refresh(s, tx); } else { tx.live_only(); }
++            if fit != layout.track.fit(&layout.player) { layout.refresh(s, tx); } else { tx.live_only(); }
+         })
+         .on_pointer_move_any(move |p, tx| {
+             if !crate::style::hover_none() && !hover.track.dragging() && let Some(at) = hover.track.time_at(p.x, &hover.player) {
+diff --git a/packages/desktop/crates/session-view/src/video/transport.rs b/packages/desktop/crates/session-view/src/video/transport.rs
+index 60ceada..fffdc50 100644
+--- a/packages/desktop/crates/session-view/src/video/transport.rs
++++ b/packages/desktop/crates/session-view/src/video/transport.rs
+@@ -4,99 +4,115 @@
+ use std::rc::Rc;
+ 
+ use opencode_ui::video_overlay::{Event, speed};
+-use rune::{Align, Color, El, Icon, SurfaceFit, TextStyle, Tx, col, el, icon, row, text};
++use rune::{Align, Color, El, Icon, SurfaceFit, TextStyle, Tx, el, icon, row, text};
+ 
+ use super::{Clip, seek};
+-use crate::media::{PAUSE_ICON, PLAY_ICON, format_clock, toggle_player};
++use crate::media::{format_clock, toggle_player};
+ use crate::{TimelineHost, palette::Pal, style::{INSTANT, UI_SMALL}};
+ 
+-const SKIP: f64 = 15.0;
+-const HUD_HEIGHT: f32 = 88.0;
++/// Personal patch: the controls lie on the picture itself, over a soft shade along its lower
++/// edge: a thin line to seek on, and under it one row of play, sound and the time, then the speed
++/// and full screen.
++const HUD_HEIGHT: f32 = 84.0;
++const ROW: f32 = 30.0;
+ /// Auto-hide fade-out for the floating video transport once pointer activity settles.
+ const HUD_HIDE: rune::Anim = rune::Anim::new(rune::Curve::tween(0.15, rune::Easing::EASE));
+-const BACK: Icon = Icon { name: "movie-back-15", view: 24.0, body: r#"<path d="M3.7 10.4a8.55 8.55 0 1 0 8.3-6.2H9.3m2.9-2.8L9.3 4.2l2.9 2.9" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"/>"# };
+-const AHEAD: Icon = Icon { name: "movie-forward-15", view: 24.0, body: r#"<path d="M20.3 10.4a8.55 8.55 0 1 1-8.3-6.2h2.7m-2.9-2.8 2.9 2.8-2.9 2.9" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"/>"# };
++const CLOCK: TextStyle = TextStyle::new(12.0, 550.0).lh(16.0);
++const PLAY: Icon = Icon { name: "movie-play", view: 20.0, body: r#"<path d="M6 3.8v12.4c0 .8.9 1.3 1.6.9l9.6-6.2c.6-.4.6-1.4 0-1.8L7.6 2.9C6.9 2.5 6 3 6 3.8z" fill="currentColor"/>"# };
++const PAUSE: Icon = Icon { name: "movie-pause", view: 20.0, body: r#"<rect x="4.6" y="3" width="3.9" height="14" rx="1.2" fill="currentColor"/><rect x="11.5" y="3" width="3.9" height="14" rx="1.2" fill="currentColor"/>"# };
++const SOUND: Icon = Icon { name: "movie-sound", view: 20.0, body: r#"<path d="M3 7.5v5c0 .6.4 1 1 1h2.4l3.9 3.2c.6.5 1.7.1 1.7-.8V4.1c0-.9-1.1-1.3-1.7-.8L6.4 6.5H4c-.6 0-1 .4-1 1z" fill="currentColor"/><path d="M14.2 7a4.2 4.2 0 0 1 0 6M16.4 4.9a7.2 7.2 0 0 1 0 10.2" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="round"/>"# };
++const MUTED: Icon = Icon { name: "movie-muted", view: 20.0, body: r#"<path d="M3 7.5v5c0 .6.4 1 1 1h2.4l3.9 3.2c.6.5 1.7.1 1.7-.8V4.1c0-.9-1.1-1.3-1.7-.8L6.4 6.5H4c-.6 0-1 .4-1 1z" fill="currentColor"/><path d="M14.4 7.9l3.6 4.2M18 7.9l-3.6 4.2" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="round"/>"# };
++const EXPAND: Icon = Icon { name: "movie-expand", view: 20.0, body: r#"<path d="M3.5 8V4.5a1 1 0 0 1 1-1H8M12 3.5h3.5a1 1 0 0 1 1 1V8M16.5 12v3.5a1 1 0 0 1-1 1H12M8 16.5H4.5a1 1 0 0 1-1-1V12" stroke="currentColor" stroke-width="1.7" fill="none" stroke-linecap="round"/>"# };
+ 
+ pub(super) fn material(e: El, radius: f32) -> El {
+     e.radius(radius).continuous_corners().fill(Color::BLACK.alpha(0.78))
+         .box_shadow(Pal::ring_in(Color::WHITE.alpha(0.15)))
+ }
+ 
+-fn skip_glyph(glyph: &'static Icon) -> El {
+-    el().size(26.0, 26.0).center().child(icon(glyph, 26.0).color(Color::WHITE))
+-        .child(text("15").absolute(0.0, 8.5).w(26.0).align(Align::Center)
+-            .font(TextStyle::new(9.0, 620.0).lh(12.0)).color(Color::WHITE).inert())
+-}
+-
+-fn button<S: TimelineHost>(key: &'static str, label: String, content: El, width: f32, c: &Rc<Clip>, delta: Option<f64>) -> El {
+-    let clip = c.clone();
+-    let b = el().key(key).size(width, 44.0).center().role("button").label(label.clone()).help(label)
+-        .focusable(true).focus_ring(1.0, -3.0, Color::WHITE.alpha(0.9)).radius(22.0)
+-        .hover(Color::WHITE.alpha(0.10)).press(Color::WHITE.alpha(0.16)).press_scale(0.96)
+-        .child(content);
+-    if delta.is_some() && c.player.duration().is_none() { return b.disabled(true).opacity(0.35); }
+-    b.on_press(move |s: &mut S, tx: &mut Tx| {
+-        if let Some(by) = delta {
+-            clip.player.seek(clip.player.time() + by);
+-            clip.track.sync(&clip.player);
+-        } else { toggle_player(&clip.player); }
+-        clip.refresh(s, tx);
+-    })
++/// One round control of the row: a white glyph that lights up under the pointer.
++fn face(key: &'static str, label: String, glyph: &'static Icon, size: f32) -> El {
++    el().key(key).size(ROW, ROW).center().role("button").label(label.clone()).help(label)
++        .focusable(true).focus_ring(1.0, -2.0, Color::WHITE.alpha(0.9)).radius(ROW / 2.0)
++        .hover(Color::WHITE.alpha(0.14)).press(Color::WHITE.alpha(0.22)).press_scale(0.96)
++        .child(icon(glyph, size).color(Color::WHITE))
+ }
+ 
+ fn expand<S: TimelineHost>(c: &Rc<Clip>, name: &str) -> El {
+-    let label = opencode_i18n::t!("plugin.file.view.fullscreen");
+     let clip = c.clone();
+     let name = name.to_owned();
+-    el().key("clip-fullscreen").size(40.0, 44.0).center()
+-        .role("button").label_static(label).help(label)
+-        .focusable(true).focus_ring(1.0, -3.0, Color::WHITE.alpha(0.9)).radius(20.0)
+-        .hover(Color::WHITE.alpha(0.10)).press(Color::WHITE.alpha(0.16)).press_scale(0.96)
+-        .child(icon(&rune_theme_opencode::icons::OUTLINE_EXPAND, 20.0).color(Color::WHITE))
++    face("clip-fullscreen", opencode_i18n::t!("plugin.file.view.fullscreen").to_owned(), &EXPAND, 16.0)
+         .on_press(move |s: &mut S, tx: &mut Tx| s.fullscreen_reply_video(&name, clip.clone(), tx))
+ }
+ 
++/// Sound off and on again. A movie without a sound track greys the button.
++fn sound<S: TimelineHost>(c: &Rc<Clip>) -> El {
++    let muted = c.player.muted();
++    let label = if muted { opencode_i18n::t!("rune.video.unmute") } else { opencode_i18n::t!("rune.video.mute") };
++    let clip = c.clone();
++    let b = face("clip-sound", label.to_owned(), if muted { &MUTED } else { &SOUND }, 18.0);
++    if c.player.has_sound() == Some(false) { return b.disabled(true).opacity(0.35); }
++    b.on_press(move |s: &mut S, tx: &mut Tx| {
++        clip.player.set_muted(!clip.player.muted());
++        clip.refresh(s, tx);
++    })
++}
++
+ fn controls<S: TimelineHost>(c: &Rc<Clip>, name: &str) -> El {
+     let playing = c.track.continuing(&c.player);
+     let action = if playing { opencode_i18n::t!("lab.pause") } else { opencode_i18n::t!("lab.play") };
+-    let long = c.player.duration().is_some_and(|d| d >= 3600.0);
+-    let compact = c.track.compact(&c.player);
+-    let time_w = if compact { 52.0 } else if long { 102.0 } else { 75.0 };
+-    let mut readout = col().w(time_w).justify_center()
+-        .child(text("0:00").key("time").w_full().align(Align::End)
+-            .font(UI_SMALL.features("'tnum' 1")).color(Color::WHITE.alpha(0.82)).live_text(&c.track.time));
+-    if compact && let Some(d) = c.player.duration() {
+-        readout.push_child(rune::el::text_fmt(format_args!("/ {}", format_clock(d as u64))).key("total").w_full().align(Align::End)
+-            .font(TextStyle::new(10.0, 480.0).lh(12.0).features("'tnum' 1")).color(Color::WHITE.alpha(0.62)));
+-    }
++    let fit = c.track.fit(&c.player);
+     let clip = c.clone();
+     let speed = speed::control(c.speed.get(), c.player.rate(), move |s: &mut S, event, tx| {
+         clip.speed_event(event);
+         clip.observe(Event::Moved { now: tx.clock() }, tx);
+         clip.refresh(s, tx);
+     });
+-    let buttons = row().key("buttons").pin(Some(0.0), None, Some(0.0), Some(0.0)).h(44.0).center_y();
++    let buttons = row().key("buttons").center_y();
+     let buttons = if c.speed.get() == speed::State::Choosing {
+-        buttons.justify_center().child(speed)
++        // The choices take the row's place, a little taller than it.
++        buttons.pin(Some(12.0), None, Some(10.0), Some(3.0)).h(40.0).justify_center().child(speed)
+     } else {
+-        // Keep the scrubber, speed and expand available even on very narrow portrait tiles.
+-        buttons.px(if compact { 2.0 } else { 8.0 })
+-            .child(row().w(0.0).grow(1.0).min_w(46.0).center_y().child(speed))
+-            .children((!compact).then(|| button::<S>("back-15", opencode_i18n::t!("rune.video.back15").into(), skip_glyph(&BACK), 44.0, c, Some(-SKIP))))
+-            .child(button::<S>("transport", format!("{action}: {name}"), icon(if playing { &PAUSE_ICON } else { &PLAY_ICON }, 25.0).color(Color::WHITE), 52.0, c, None))
+-            .children((!compact).then(|| button::<S>("forward-15", opencode_i18n::t!("rune.video.forward15").into(), skip_glyph(&AHEAD), 44.0, c, Some(SKIP))))
+-            .child(row().w(0.0).grow(1.0).min_w(time_w + 40.0).justify_end().center_y()
+-                .child(readout).child(expand::<S>(c, name)))
++        let toggle = c.clone();
++        let play = face("transport", format!("{action}: {name}"), if playing { &PAUSE } else { &PLAY }, 18.0)
++            .on_press(move |s: &mut S, tx: &mut Tx| {
++                toggle_player(&toggle.player);
++                toggle.refresh(s, tx);
++            });
++        // One line, its figures all as wide: the time so far, then the length, dimmed. A narrow
++        // picture drops the length first, then the speed.
++        let length = c.player.duration().unwrap_or_default();
++        let time_w = if length >= 3600.0 { 50.0 } else if length >= 600.0 { 38.0 } else { 30.0 };
++        let mut clock = row().key("clock").pl(4.0).gap(4.0).center_y()
++            .child(text("0:00").key("time").w(time_w).align(Align::End)
++                .font(CLOCK.features("'tnum' 1")).color(Color::WHITE).live_text(&c.track.time));
++        if fit == 0 && let Some(d) = c.player.duration() {
++            clock.push_child(rune::el::text_fmt(format_args!("/ {}", format_clock(d as u64))).key("total")
++                .font(UI_SMALL.features("'tnum' 1")).color(Color::WHITE.alpha(0.66)));
++        }
++        buttons.pin(Some(12.0), None, Some(10.0), Some(8.0)).h(ROW).gap(2.0)
++            .child(play)
++            .child(sound::<S>(c))
++            .child(clock)
++            .child(el().grow(1.0).min_w(0.0))
++            .children((fit < 2).then(|| speed.h(ROW).w(34.0)))
++            .child(expand::<S>(c, name))
+     };
+     let shown = c.shown();
++    let press = c.clone();
+     let hud = el().key("controls").w_full().h(HUD_HEIGHT)
+         .group_opacity(if shown { 1.0 } else { 0.0 }, 1.0)
+         .opacity_motion(if shown { INSTANT } else { HUD_HIDE })
+-        .child(material(el().key("material").pin(Some(0.0), Some(23.0), Some(0.0), Some(0.0)), 12.0)
+-            .on_background_press(|_: &mut S, tx: &mut Tx| tx.live_only()))
++        // Between the controls the picture is still the picture: a press plays or pauses.
++        .on_background_press(move |s: &mut S, tx: &mut Tx| {
++            if press.speed.get() == speed::State::Choosing { press.speed_event(speed::Event::Cancel); }
++            else { toggle_player(&press.player); }
++            press.refresh(s, tx);
++        })
++        .child(el().key("shade").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
++            .gradient(Color::BLACK.alpha(0.0), Color::BLACK.alpha(0.62)).inert())
+         .child(buttons)
+-        .child(seek::view::<S>(c, name).pin(Some(0.0), Some(0.0), Some(0.0), None));
+-    el().key("hud").pin(Some(10.0), None, Some(10.0), Some(8.0)).h(HUD_HEIGHT)
++        .child(seek::view::<S>(c, name).pin(Some(0.0), Some(22.0), Some(0.0), None));
++    el().key("hud").pin(Some(0.0), None, Some(0.0), Some(0.0)).h(HUD_HEIGHT)
+         .hover_group_focus().hover_motion(INSTANT, HUD_HIDE).child(hud)
+ }
+ 

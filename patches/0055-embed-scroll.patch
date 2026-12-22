@@ -1,0 +1,19 @@
+diff --git a/packages/desktop/apps/desktop/src/plugin_host/native/embeds/view.rs b/packages/desktop/apps/desktop/src/plugin_host/native/embeds/view.rs
+index acb9afb..749af23 100644
+--- a/packages/desktop/apps/desktop/src/plugin_host/native/embeds/view.rs
++++ b/packages/desktop/apps/desktop/src/plugin_host/native/embeds/view.rs
+@@ -83,9 +83,11 @@ pub fn view(a: &mut NodeArgs) -> Result<El, String> {
+                                 embeds.focused_embed_tab = None;
+                             }
+                         });
+-                    if node_key.as_deref().is_some_and(|k| k.starts_with("chart-embed-")) {
+-                        // A fitted chart has no vertical page to scroll. Decline the gesture
+-                        // before Chromium owns it, so Rune scrolls the enclosing chat instead.
++                    if node_key.as_deref().is_some_and(|k| k.contains("-embed-")) {
++                        // Personal patch: an embed a code block draws in the chat (a chart, a
++                        // picture, a preview) is part of the page the wheel scrolls. Decline the
++                        // gesture before Chromium owns it, so Rune scrolls the enclosing chat. A
++                        // sideways gesture or one with a modifier key is meant for the embed.
+                         surface.on_wheel(move |s: &mut App, w: rune::WheelEvent, tx| {
+                             if !w.mods.ctrl && !w.mods.cmd && !w.mods.shift && w.dy.abs() >= w.dx.abs() {
+                                 return false;
