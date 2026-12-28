@@ -673,8 +673,14 @@ pub(crate) fn menu(app: &mut App, href: &str, press: PointerPress, tx: &mut Tx) 
     } else {
         return false;
     };
-    // Personal patch: the path, for a terminal or another app.
+    // Personal patch: copy the path as text or offer a verified local file for pasting.
     let menu = menu.item(Item::new("copy", t!("rune.link.menu.copyPath")));
+    #[cfg(not(target_arch = "wasm32"))]
+    let menu = if verified.is_file && !is_remote_session(app, None) {
+        menu.item(Item::new("copy-file", t!("rune.link.menu.copyFile")))
+    } else {
+        menu
+    };
     let reveal_path = verified.path;
     let copy_path = reveal_path.clone();
     let open_href = href.to_owned();
@@ -683,6 +689,15 @@ pub(crate) fn menu(app: &mut App, href: &str, press: PointerPress, tx: &mut Tx) 
         Some("manager") if is_plain_dir && app.can_open_in() => app.open_in_at(crate::open_in::FINDER, &reveal_path),
         Some("manager") => crate::open_in::reveal_abs(app, reveal_path),
         Some("copy") => tx.copy(copy_path),
+        #[cfg(not(target_arch = "wasm32"))]
+        Some("copy-file") if app.can_reveal_outside() && !is_remote_session(app, None) => {
+            // The target may have changed while the menu was open.
+            if let Ok(file) = browser_policy::verify_local_path(&copy_path)
+                && file.is_file
+            {
+                tx.copy_formats(rune::ClipboardOffer::new().files([std::path::PathBuf::from(file.path)]));
+            }
+        }
         _ => {}
     });
     true

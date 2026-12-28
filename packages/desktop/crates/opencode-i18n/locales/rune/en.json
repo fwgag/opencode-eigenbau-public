@@ -892,6 +892,7 @@
   "rune.link.menu.openFile": "Open",
   "rune.link.menu.reveal": "Show in {{app}}",
   "rune.link.menu.copyPath": "Copy path",
+  "rune.link.menu.copyFile": "Copy file",
   "rune.video.mute": "Mute",
   "rune.video.unmute": "Unmute"
 }

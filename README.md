@@ -87,7 +87,8 @@ Pfade stehen ab `packages/desktop/`, `shell/` steht für `apps/desktop/src/shell
 | Funktion | Code | Prüfung |
 |---|---|---|
 | Unter Antworten: Kopieren, Fork bis zu dieser Antwort, Seitenchat (Plugin), Modell mit Denkstufe, Dauer, relatives Alter. | `apps/desktop/src/session/timeline/fork.rs`, `view/timeline/parts_ui.rs` | `antwort-knoepfe` |
-| Nennt eine Antwort eine Datei nur beim Namen, wird sie über die Werkzeugaufrufe der Sitzung gefunden und verlinkt. Das Menü am Link kann den Pfad kopieren. | `apps/desktop/src/surfaces/files/tool_paths.rs`, `features/files/src/code_paths/` | Hand |
+| In langen Codeblöcken bleibt der Kopierknopf beim Scrollen oben rechts erreichbar, solange die Maus über dem Block steht. | `view/style/wrap.rs` | Hand |
+| Nennt eine Antwort eine Datei nur beim Namen, wird sie über die Werkzeugaufrufe der Sitzung gefunden und verlinkt. Bei geprüften lokalen Dateien bietet das Rechtsklickmenü neben „Pfad kopieren“ auch „Datei kopieren“ an. | `apps/desktop/src/surfaces/files/tool_paths.rs`, `apps/desktop/src/surfaces/files/reply.rs`, `features/files/src/code_paths/` | Hand |
 | Videos zeigen vor dem Abspielen ihr erstes Bild, den Abspielknopf und die Länge. Der App-Prozess dekodiert vor dem Klick kein Video: Das Bild entsteht in der abgeschotteten Browser-Engine, die über einen lokalen Mini-Server genau diese eine Datei lesen darf. | `apps/desktop/src/surfaces/files/poster/` | Hand |
 | Videoplayer mit Verlauf statt schwebender Leiste: Abspielen, Ton, Zeit, Geschwindigkeit, Vollbild. | `view/video/` | Hand |
 | Bilder aus `inline-image`-Blöcken zeichnet das eigene Plugin. Ein Klick öffnet sie im Bildbetrachter der App, Esc schließt ihn. | `visuals.js` im Plugin | `bild-oeffnen`, `bild-schliessen` |

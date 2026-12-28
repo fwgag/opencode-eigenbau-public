@@ -616,6 +616,7 @@
   "rune.link.menu.openFile": "Öffnen",
   "rune.link.menu.reveal": "Im {{app}} zeigen",
   "rune.link.menu.copyPath": "Pfad kopieren",
+  "rune.link.menu.copyFile": "Datei kopieren",
   "rune.video.mute": "Ton aus",
   "rune.video.unmute": "Ton an"
 }

@@ -616,6 +616,9 @@ fn code_card_inner(p: &Pal, card: El, c: &rune_kit::CodeFrame<'_>, m: &CodeCardM
         .key("code-actions")
         .gap(2.0)
         .pin(None, Some(4.0), Some(4.0), None)
+        // Personal patch: keep the toolbar below the chat header, bounded by this code card.
+        .fill(p.code_bg)
+        .sticky_top(crate::style::sticky_top() + 4.0)
         .child(backdrop)
         .children(actions)
         .children(wrap)
