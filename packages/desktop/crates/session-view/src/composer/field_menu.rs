@@ -132,8 +132,10 @@ pub(super) fn pick<S: ComposerHost>(s: &mut S, id: &str, _ctx: &FieldMenuContext
             tx.read_clipboard(|s: &mut S, content, tx| {
                 if !content.text().is_empty() {
                     let e = s.composer_edit_mut();
+                    let start = e.range().0;
                     e.paste(content.text());
                     e.mark_edited();
+                    s.composer_pasted_text(start);
                     tx.animated();
                     s.composer_on_change(tx);
                 }

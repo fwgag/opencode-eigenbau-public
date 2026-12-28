@@ -118,6 +118,7 @@ impl FallbackText {
     #[inline(never)]
     fn apply_inner(self, s: &mut dyn super::ops::ComposerOps, tx: &mut Tx) {
         let edit = s.composer_edit_mut();
+        let start = edit.range().0;
         match self.html.as_deref().filter(|_| edit.is_rich() && !edit.is_secure()) {
             Some(html) if self.own_pills => {
                 edit.paste_html_with_pills(html, &self.text);
@@ -130,6 +131,7 @@ impl FallbackText {
             }
         }
         edit.mark_edited();
+        s.composer_pasted_text(start);
         tx.animated();
         s.composer_on_change(tx);
     }

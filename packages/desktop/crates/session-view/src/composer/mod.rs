@@ -122,6 +122,7 @@ mod ops {
         fn composer_stop(&mut self, tx: &mut Tx);
         fn composer_attachments(&self) -> &[Attachment];
         fn composer_paste_attachment(&mut self, attachment: Attachment) -> bool;
+        fn composer_pasted_text(&mut self, start: usize);
         fn composer_accepts_images(&self) -> bool;
         fn composer_stage_pasted_image(
             &mut self,
@@ -155,6 +156,9 @@ mod ops {
         }
         fn composer_paste_attachment(&mut self, attachment: Attachment) -> bool {
             <S as ComposerHost>::composer_paste_attachment(self, attachment)
+        }
+        fn composer_pasted_text(&mut self, start: usize) {
+            <S as ComposerHost>::composer_pasted_text(self, start);
         }
         fn composer_accepts_images(&self) -> bool {
             <S as ComposerHost>::composer_accepts_images(self)
@@ -489,6 +493,9 @@ pub trait ComposerHost: TimelineHost {
     fn composer_stop(&mut self, tx: &mut Tx);
 
     fn composer_attachments(&self) -> &[Attachment] { &[] }
+    /// Personal patch: a native clipboard read completes outside Rune's input-change event.
+    /// The host can restore local attachment links in the inserted range before publishing it.
+    fn composer_pasted_text(&mut self, _start: usize) {}
     /// Shared surface for the first file card when a file-only draft goes to the queue.
     fn composer_queue_card_key(&self, _file: &str) -> Option<String> { None }
     fn composer_remove_attachment(&mut self, _identity: &str) {}

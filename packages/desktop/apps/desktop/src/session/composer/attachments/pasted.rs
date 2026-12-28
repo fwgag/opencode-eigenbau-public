@@ -44,10 +44,11 @@ pub(crate) fn reconnect(edit: &mut TextEdit, file: &Attachment, queue: &AttachQu
 }
 
 /// Only inspect the pasted range. Never scan ordinary typed text for filenames to delete.
-pub(crate) fn pasted_text(edit: &mut TextEdit, queue: &AttachQueue) {
-    let Some(change) = edit.last_edit() else { return };
-    let start = change.at as usize;
-    let Some(text) = edit.text.get(start..start.saturating_add(change.inserted as usize)) else { return };
+pub(crate) fn pasted_text(edit: &mut TextEdit, queue: &AttachQueue, start: usize) {
+    if edit.has_extra_carets() || edit.anchor != edit.focus {
+        return;
+    }
+    let Some(text) = edit.text.get(start..edit.focus) else { return };
     if !text.contains("@pasted-image-") {
         return;
     }

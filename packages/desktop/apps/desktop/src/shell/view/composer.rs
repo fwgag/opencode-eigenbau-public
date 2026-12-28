@@ -394,6 +394,11 @@ impl ComposerHost for App {
     fn composer_paste_rejected(&mut self, title: &str, description: &str) {
         crate::status_toast::fail(self, title, description);
     }
+    fn composer_pasted_text(&mut self, start: usize) {
+        if !self.composer_ext.attach.files.is_empty() && !self.composer_shell_mode() {
+            crate::attachments::pasted::pasted_text(&mut self.composer, &self.composer_ext.attach, start);
+        }
+    }
     fn composer_paste_attachment(&mut self, a: Attachment) -> bool {
         if !crate::dropzone::accepts_attachments(self) {
             return false;
@@ -609,8 +614,6 @@ impl ComposerHost for App {
         let before = composer_on_change_guards(self);
         if let Some(cause @ (rune::InputCause::Undo | rune::InputCause::Redo)) = tx.input_cause() {
             crate::attachments::undo::sync(self, cause);
-        } else if tx.input_cause() == Some(rune::InputCause::Paste) && !self.composer_ext.attach.files.is_empty() {
-            crate::attachments::pasted::pasted_text(&mut self.composer, &self.composer_ext.attach);
         }
         crate::dictation::dismiss_error(self);
         crate::plugin_host::services::composer_state::on_composer_edit(self);
