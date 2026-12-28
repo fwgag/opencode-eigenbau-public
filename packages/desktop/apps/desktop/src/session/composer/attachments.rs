@@ -6,6 +6,7 @@
 //! sits behind `#[rune::split("composer_input")]` in [`split`].
 
 pub(crate) mod split;
+pub(crate) mod pasted;
 pub(crate) mod undo;
 
 pub use opencode_feature_composer_input::attachments::{

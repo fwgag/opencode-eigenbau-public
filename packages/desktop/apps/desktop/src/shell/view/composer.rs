@@ -609,6 +609,8 @@ impl ComposerHost for App {
         let before = composer_on_change_guards(self);
         if let Some(cause @ (rune::InputCause::Undo | rune::InputCause::Redo)) = tx.input_cause() {
             crate::attachments::undo::sync(self, cause);
+        } else if tx.input_cause() == Some(rune::InputCause::Paste) && !self.composer_ext.attach.files.is_empty() {
+            crate::attachments::pasted::pasted_text(&mut self.composer, &self.composer_ext.attach);
         }
         crate::dictation::dismiss_error(self);
         crate::plugin_host::services::composer_state::on_composer_edit(self);

@@ -454,9 +454,7 @@ impl App {
         // Personal patch: the section the new session was asked for in.
         let section = crate::tabs::sections::sessions::take_joining(self);
         self.open_draft_tab();
-        if let Some(id) = section {
-            crate::tabs::sections::sessions::join_open_draft(self, &id);
-        }
+        crate::tabs::sections::sessions::place_open_draft(self, section.as_deref());
         crate::view::sidebar::rows::start_at_top(self, tx);
     }
 

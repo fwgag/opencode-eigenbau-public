@@ -57,7 +57,7 @@ Pfade stehen ab `packages/desktop/`, `shell/` steht für `apps/desktop/src/shell
 | Zwei Ordnungen: Ein Projekt ist der Ordner einer Sitzung und entsteht von selbst. Eine Gruppe legt man selbst an. Im Code von OpenCode heißen Gruppen `sections`. | `shell/navigation/tab_filter.rs`, `shell/tabs/sections/` | `projekte`, `gruppen` |
 | Gruppen mit kleiner Überschrift, „+“ für eine neue Sitzung und „Ohne Gruppe“ am Ende. Eine leere Gruppe bleibt, bis man sie entfernt. Der Einklappzustand bleibt über Neustarts. | `shell/navigation/folds.rs`, `list/section.rs`, `shell/view/sidebar/` | `liste-eingeklappt` |
 | Neue Gruppe über den Knopf Gruppen oder per Rechtsklick auf eine Sitzung oder einen Tab. | `shell/tabs/sections/sessions.rs`, `shell/view/sidebar/sections/menu.rs` | `gruppe-anlegen` |
-| Was aus einer Sitzung heraus entsteht, kommt in ihre Gruppe: Forks, „Neue Sitzung“ und Sitzungen, die ein Agent startet. | `shell/tabs/sections/sessions.rs` | `neue-sitzung-in-gruppe`, sonst Hand |
+| „Neue Sitzung“ und ⌘N starten ohne Gruppe. Ein aktiver Gruppenfilter wird aufgehoben. Das Plus an einer Gruppe startet die Sitzung dort. Forks und Sitzungen, die ein Agent startet, übernehmen die Gruppe der Ausgangssitzung. | `shell/tabs/sections/sessions.rs` | `neue-sitzung-ohne-gruppe`, `neue-sitzung-mit-gruppenfilter`, sonst Hand |
 | Sitzungen zwischen Gruppen ziehen und darin umordnen. Ihre Forks aus derselben Gruppe gehen mit. Ein Fork in einer anderen Gruppe steht dort als eigene Zeile. | `shell/navigation/section_drag.rs`, `view_model.rs` | Hand |
 | Knöpfe Projekte und Gruppen filtern nach Projekt, Gruppe oder „Wartet auf dich“. Der Knopf nennt den aktiven Filter, ein ✕ hebt ihn auf. Zwei Projekte mit demselben Ordner sind eines. Gezählt werden Hauptsitzungen. | `shell/navigation/tab_filter.rs` | `gruppe-filtern`, `wartet-filter`, `filter-aufheben` |
 | Fuß der Seitenleiste mit Einstellungen, Walk, Sleep und Nutzung. Walk, Sleep und Nutzung kommen aus dem Plugin. | `shell/view/sidebar.rs` | `liste-eingeklappt` |
@@ -80,6 +80,7 @@ Pfade stehen ab `packages/desktop/`, `shell/` steht für `apps/desktop/src/shell
 |---|---|---|
 | Markdown-Listen laufen beim Zeilenumbruch weiter, ein leerer Punkt beendet sie. ⇥ und ⇧⇥ rücken ein und aus, Nummern zählen neu, ⌘Z nimmt alles in einem Schritt zurück. | `shell/view/composer/lists.rs` | `liste-einruecken`, `liste-ausruecken`, `liste-widerrufen` |
 | Umbrochene Listenpunkte beginnen unter ihrem Text. | `view/composer/list_marks.rs` | Bild `liste-einruecken` ansehen |
+| Das ✕ am Screenshot entfernt auch die zugehörigen Verweise im Eingabefeld. Nach dem Laden eines Entwurfs und beim Wiedereinfügen von Text werden eindeutige Bildverweise wieder zugeordnet. ⌘Z stellt Bild und Verweise zusammen wieder her. | `apps/desktop/src/session/composer/attachments/pasted.rs`, `undo.rs` | Hand |
 | Modellwahl als eine Schaltfläche: Anbieterlogo, Kurzname, Denkstufe, Blitz bei Fast. | `shell/view/composer/toolbar.rs`, `crates/opencode-pickers/src/presets/view.rs` | `modellwahl` |
 
 ### Chat

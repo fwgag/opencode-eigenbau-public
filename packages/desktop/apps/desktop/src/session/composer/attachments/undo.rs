@@ -48,6 +48,9 @@ pub(crate) fn remove(s: &mut App, index: usize, file: File) {
         File::Path(p) => path_attachment_key(&p.path),
     };
     let edit = &mut *s.composer;
+    if let File::Inline(f) = &file {
+        super::pasted::reconnect(edit, f, &s.composer_ext.attach);
+    }
     let history = s.kernel.slots.get_mut(&REMOVALS);
     history.retain(|r| !edit.matches_history(&r.draft) || r.key != key);
     if crate::mentions::remove_attachment_pills(edit, &key) {

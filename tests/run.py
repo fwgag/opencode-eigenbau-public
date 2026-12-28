@@ -116,8 +116,10 @@ CASES = {
         "tab-filter-groups", "Gruppen: Wartet auf dich") + s.has(MAIN) + s.lacks("Fork in another group", "Empty group")),
     "gruppe-anlegen": ("closed", LIST, [*GROUPS, write("Angebote"), key("Enter")], lambda s: s.order(
         "Empty group", "Angebote", "Ohne Gruppe")),
-    "neue-sitzung-in-gruppe": ("closed", LIST, [tap("nav-new"), write("Nachfrage")], lambda s: s.order(
-        "Reconnect", "Nachfrage", "Toolchain")),
+    "neue-sitzung-ohne-gruppe": ("closed", LIST, [tap("nav-new"), write("Nachfrage")], lambda s: s.order(
+        "Nachfrage", "Reconnect", "Toolchain")),
+    "neue-sitzung-mit-gruppenfilter": ("closed", LIST, [*GROUPS, write("toolch"), key("Enter"), key("n", **CMD), write("Nachfrage")],
+        lambda s: s.picked("Nachfrage") + s.order("Nachfrage", "Reconnect", "Toolchain")),
     "tabs": ("closed", LIST, [tap("sidebar-toggle")], lambda s: s.shows("↳ Profile scroll jank in long transcripts") + s.lacks("Angeheftet")),
     "antwort-knoepfe": ("closed", LIST, [], lambda s: s.has("fork", "sidechat") + s.shows("Opus 5.5 High", "vor 15 Minuten")),
     "modellwahl": ("closed", LIST, [], lambda s: s.has("model", "model-name", "preset-variant") + s.label("model", "Claude Opus 5.5 High")),

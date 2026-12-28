@@ -2,8 +2,8 @@
 //! goes into a section, a new one or out of its own by its uid (`tabs::session_uid`, its tab's).
 //! A section folds there under the list's own collapse state (`section:<id>`).
 //!
-//! Personal patch: a session takes its forks along, and one started from another (a fork, a new
-//! session, one an agent opens) joins that one's section.
+//! Personal patch: forks and sessions opened by agents inherit the source's section. Only a
+//! section's own + starts a draft in it.
 
 use opencode_i18n::t;
 use opencode_kit::servers::ServerKey;
@@ -125,23 +125,9 @@ pub fn new_in(s: &mut App, id: &str, tx: &mut Tx) {
     start(s, Some(id.to_owned()), tx);
 }
 
-/// New session from wherever the person is: in the section whose filter is on, else in the open
-/// session's or draft's.
+/// A regular New session supersedes any pending request from a section's +.
 pub fn new_here(s: &mut App, tx: &mut Tx) {
-    let id = tab_filter::active_group(s).map(str::to_owned).or_else(|| open_section(s));
-    start(s, id, tx);
-}
-
-fn open_section(s: &App) -> Option<String> {
-    if s.settings_open() {
-        return None;
-    }
-    let uid = match &*s.route {
-        Route::Session { server, id } => session_uid(server, s.root_of(id)),
-        Route::Draft(id) => id.clone(),
-        Route::Home | Route::Automations => return None,
-    };
-    state(s).doc.section_of(&uid).map(|x| x.id.clone())
+    start(s, None, tx);
 }
 
 /// The draft can open later, once the server has made its folder, so where it goes waits with
@@ -158,10 +144,17 @@ pub(crate) fn take_joining(s: &App) -> Option<String> {
     (route == rune::Tracked::version(&s.route)).then_some(id)
 }
 
-/// The open draft goes into section `id`.
-pub(crate) fn join_open_draft(s: &mut App, id: &str) {
-    if let Route::Draft(draft) = (*s.route).clone() {
-        add(s, &draft, id);
+/// An empty draft can be reused. Give it only the requested section and lift a group filter
+/// that would hide it. A project filter still selects the new session's folder.
+pub(crate) fn place_open_draft(s: &mut App, section: Option<&str>) {
+    let Route::Draft(draft) = (*s.route).clone() else { return };
+    let section = section.filter(|id| state(s).doc.get(id).is_some());
+    match section {
+        Some(id) => add(s, &draft, id),
+        None => remove(s, &draft),
+    }
+    if tab_filter::active_group(s).is_some_and(|id| Some(id) != section) {
+        tab_filter::clear(s);
     }
 }
 

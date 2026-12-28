@@ -284,7 +284,8 @@ pub(crate) fn poll_pending_new_session(s: &mut App, tx: &mut rune::Tx) -> bool {
     ) else {
         return false;
     };
-    s.new_session(tx);
+    // Personal patch: resume the original request, including an explicit section's +.
+    s.start_new_session(tx);
     if *s.route != crate::Route::Home && *s.gestures.home_open {
         *s.gestures.home_open = false;
     }

@@ -374,6 +374,7 @@ impl RestoreHost for App {
     fn attach_context(&self) -> &[ContextFile] { &self.composer_ext.attach.context }
     fn push_attach_file(&mut self, file: Attachment) { self.composer_ext.attach.files.push(file); }
     fn insert_attach_file_at(&mut self, index: usize, file: Attachment) {
+        crate::attachments::pasted::reconnect(&mut self.composer, &file, &self.composer_ext.attach);
         let idx = index.min(self.composer_ext.attach.files.len());
         self.composer_ext.attach.files.insert(idx, file);
     }
