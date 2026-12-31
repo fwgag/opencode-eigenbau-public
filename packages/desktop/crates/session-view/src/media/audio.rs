@@ -1,6 +1,6 @@
 //! Click-to-load inline audio players for reply and turn media galleries
 //! (`opencode#68464`). No audio file ever loads into OS decoders without a user click:
-//! before clicking Play, each entry renders a compact control disclosing the sanitized path;
+//! the control exposes the sanitized path through its tooltip and accessible label;
 //! clicking Play verifies the target through `TimelineHost::load_reply_media` and starts
 //! `rune::Player`.
 
@@ -9,10 +9,7 @@ use std::cell::Cell;
 use opencode_kit::path::basename;
 use rune::{El, Player, TextStyle, Tx, WakeKey, el, icon, row, text};
 
-use super::{
-    ClipFace, ClipKey, ClipSlots, PAUSE_ICON, PLAY_ICON, ReplyMediaLoad, format_clock,
-    inline_play_pill, parse::middle_truncate, toggle_player,
-};
+use super::{ClipFace, ClipKey, ClipSlots, PAUSE_ICON, PLAY_ICON, ReplyMediaLoad, format_clock, toggle_player};
 use crate::TimelineHost;
 use crate::focus::FocusExt as _;
 use crate::palette::Pal;
@@ -20,6 +17,7 @@ use crate::style::UI_SMALL;
 
 const MAX_BAR_W: f32 = 576.0;
 const BAR_H: f32 = 36.0;
+const TIME_W: f32 = 100.0;
 const TIME_FONT: TextStyle = TextStyle::new(11.0, 440.0).lh(16.0);
 /// Replaceable, cancellable per-window wake key (`b"aud_pll0"`, LSB `0`) for 4 Hz active
 /// audio-clip playback polls.
@@ -109,22 +107,21 @@ impl AudioClips {
     fn view_inner(&self, s: &dyn ops::AudioOps, p: &Pal, a: AudioViewArgs<'_>) -> El {
         let (key, resolved) = s.resolve(self, &a);
         let name = basename(a.path).to_owned();
-        if let Some(clip) = resolved {
-            if ClipFace::of(&clip.player) == ClipFace::Failed {
+        // Personal patch: keep the same bar and focus target from the first click through playback.
+        let (pres, play_btn) = if let Some(clip) = resolved {
+            let pres = clip.presentation();
+            if pres.face == ClipFace::Failed {
                 return s.failed_button(p, format!("audio-failed-{}", a.index), a.path.to_owned(), &name, clip);
             }
-            let pres = clip.presentation();
-            let play_btn = s.wire_toggle(toggle_button_face(p, pres.face == ClipFace::Playing, &name), clip);
-            return resolved_bar(p, a.index, name, pres, play_btn);
-        }
-        let loading = self.slots.is_loading(&key, a.path);
-        s.wire_load(
-            unloaded_pill(p, a.index, a.display_path, name, loading),
-            key,
-            a.path.to_owned(),
-            a.folder_hint.map(str::to_owned),
-            a.lookup,
-        )
+            let action = if pres.face == ClipFace::Playing { Control::Pause } else { Control::Play };
+            (pres, s.wire_toggle(toggle_button_face(p, &a, action), clip))
+        } else {
+            let action = if self.slots.is_loading(&key, a.path) { Control::Loading } else { Control::Play };
+            let btn = toggle_button_face(p, &a, action);
+            let pres = Presentation { face: ClipFace::Paused, second: 0, total: None };
+            (pres, s.wire_load(btn, key, a.path.to_owned(), a.folder_hint.map(str::to_owned), a.lookup))
+        };
+        audio_bar(p, a.index, name, pres, play_btn)
     }
 
     #[inline]
@@ -233,10 +230,23 @@ fn on_load(s: &mut dyn ops::AudioOps, key: &ClipKey, path: &str, folder: Option<
     tx.instant();
 }
 
+enum Control {
+    Play,
+    Loading,
+    Pause,
+}
+
 #[inline(never)]
-fn toggle_button_face(p: &Pal, playing: bool, name: &str) -> El {
-    let action = if playing { opencode_i18n::t!("lab.pause") } else { opencode_i18n::t!("lab.play") };
-    el().key("toggle")
+fn toggle_button_face(p: &Pal, a: &AudioViewArgs<'_>, control: Control) -> El {
+    let (action, glyph) = match control {
+        Control::Play => (opencode_i18n::t!("lab.play"), icon(&PLAY_ICON, 14.0).color(p.text)),
+        Control::Loading => (
+            opencode_i18n::t!("lab.play"),
+            rune_kit::Loader::new().size(14.0).color(p.text).build(&crate::palette::kit(p)),
+        ),
+        Control::Pause => (opencode_i18n::t!("lab.pause"), icon(&PAUSE_ICON, 14.0).color(p.text)),
+    };
+    el().key(format!("audio-play-{}", a.index))
         .size(26.0, 26.0)
         .center()
         .radius(6.0)
@@ -245,12 +255,13 @@ fn toggle_button_face(p: &Pal, playing: bool, name: &str) -> El {
         .role("button")
         .focusable(true)
         .focus_default(p)
-        .label(format!("{action}: {name}"))
-        .child(icon(if playing { &PAUSE_ICON } else { &PLAY_ICON }, 14.0).color(p.text))
+        .label(format!("{action}: {}", a.display_path))
+        .help(a.display_path.to_owned())
+        .child(glyph)
 }
 
 #[inline(never)]
-fn resolved_bar(p: &Pal, index: usize, name: String, pres: Presentation, play_btn: El) -> El {
+fn audio_bar(p: &Pal, index: usize, name: String, pres: Presentation, play_btn: El) -> El {
     let time_label = match pres.total {
         Some(total) => format!("{} / {}", format_clock(pres.second), format_clock(total)),
         None => format_clock(pres.second),
@@ -291,23 +302,8 @@ fn resolved_bar(p: &Pal, index: usize, name: String, pres: Presentation, play_bt
                 .truncate_fade(),
         )
         .child(track)
-        .child(text(time_label).font(TIME_FONT.features("'tnum' 1")).color(p.muted))
-}
-
-#[inline(never)]
-fn unloaded_pill(p: &Pal, index: usize, display_path: &str, name: String, loading: bool) -> El {
-    let play = opencode_i18n::t!("lab.play");
-    let shown_path = middle_truncate(display_path, 56);
-    inline_play_pill(
-        p,
-        format!("audio-play-{index}"),
-        Some(MAX_BAR_W),
-        true,
-        format!("{play}: {display_path}"),
-        display_path.to_owned(),
-        &PLAY_ICON,
-        name,
-        shown_path,
-        loading,
-    )
+        .child(
+            row().key("time-slot").w(TIME_W).justify_end().center_y()
+                .child(text(time_label).font(TIME_FONT.features("'tnum' 1")).color(p.muted)),
+        )
 }

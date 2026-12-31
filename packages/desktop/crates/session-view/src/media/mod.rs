@@ -18,12 +18,12 @@ use std::collections::{HashMap, HashSet};
 use std::marker::PhantomData;
 use std::rc::{Rc, Weak};
 
-use rune::{Direction, El, Icon, Player, PlayerState, Tx, Waker, el, icon, row, text};
+use rune::{El, Icon, Player, PlayerState, Tx, Waker, el, text};
 
 use crate::TimelineHost;
 use crate::focus::FocusExt as _;
 use crate::palette::Pal;
-use crate::style::{UI, UI_SMALL};
+use crate::style::UI;
 
 pub use knobs::{Config, Dedupe, Placement, Strip};
 
@@ -449,59 +449,6 @@ pub(crate) fn failed_clip_button<S: TimelineHost>(
             s.open_link(&target, tx);
         }
     })
-}
-
-#[allow(clippy::too_many_arguments)]
-pub(crate) fn inline_play_pill(
-    p: &Pal,
-    key: String,
-    max_w: Option<f32>,
-    focus_ring: bool,
-    label: String,
-    help: String,
-    glyph: &'static Icon,
-    title: String,
-    shown_path: String,
-    loading: bool,
-) -> El {
-    let lead = if loading {
-        rune_kit::Loader::new().size(14.0).color(p.text).build(&crate::palette::kit(p))
-    } else {
-        icon(glyph, 14.0).color(p.text)
-    };
-    let mut pill = row()
-        .key(key)
-        .self_start()
-        .shrink()
-        .min_w(0.0)
-        .h(32.0)
-        .px(10.0)
-        .gap(6.0)
-        .radius(8.0)
-        .fill(p.layer2)
-        .hover(p.hover)
-        .press(p.pressed)
-        .border(1.0, p.border_muted)
-        .center_y()
-        .role("button")
-        .focusable(true)
-        .label(label)
-        .help(help)
-        .child(lead)
-        .child(text(title).font(UI).color(p.text))
-        .child(
-            rune::el::text_fmt(format_args!("\u{b7} {shown_path}"))
-                .font(UI_SMALL)
-                .color(p.muted)
-                .dir(Direction::Ltr)
-                .shrink()
-                .min_w(0.0)
-                .truncate_fade(),
-        );
-    if let Some(w) = max_w {
-        pill = pill.max_w(w);
-    }
-    if focus_ring { pill.focus_default(p) } else { pill }
 }
 
 /// Window-lifetime UI state for folded galleries and expanded `+N` overflow galleries.
